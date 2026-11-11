@@ -153,7 +153,7 @@ function LedgerTab({ dateFrom, dateTo }) {
         </span>
         <select className="form-input" style={{ width: 160, appearance: "auto" }} value={mode} onChange={e => { setMode(e.target.value); setPage(1); }}>
           <option value="">All payment modes</option>
-          {modes.map(m => <option key={m.option_list_id} value={m.name}>{m.name}</option>)}
+          {modes.map(m => <option key={m.list_item_id} value={m.name}>{m.name}</option>)}
         </select>
       </div>
       {isLoading ? (

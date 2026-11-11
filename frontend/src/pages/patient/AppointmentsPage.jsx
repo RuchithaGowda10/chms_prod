@@ -1,4 +1,5 @@
 /** pages/patient/AppointmentsPage.jsx */
+import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -32,10 +33,10 @@ const CANCELLABLE_STATUSES = ["scheduled", "waiting", "vitals_done"];
 const RESCHEDULABLE_STATUSES = ["scheduled", "waiting"];
 
 const STATUS_META = {
-  scheduled:   { label: "Confirmed",              color: "var(--color-primary)", bg: "var(--color-primary-light)", icon: CircleCheck },
+  scheduled:   { label: "Scheduled",              color: "var(--color-primary)", bg: "var(--color-primary-light)", icon: CircleCheck },
   waiting:     { label: "Waiting",                color: "var(--color-info)",    bg: "var(--color-info-light)",    icon: Clock },
-  vitals_done: { label: "Vitals Recorded",         color: "var(--color-info)",    bg: "var(--color-info-light)",    icon: CircleCheck },
-  in_progress: { label: "Consultation in Progress",color: "var(--color-accent)",  bg: "var(--color-accent-light)",  icon: Stethoscope },
+  vitals_done: { label: "Vitals Done",             color: "var(--color-info)",    bg: "var(--color-info-light)",    icon: CircleCheck },
+  in_progress: { label: "In Progress",             color: "var(--color-accent)",  bg: "var(--color-accent-light)",  icon: Stethoscope },
   done:        { label: "Completed",               color: "var(--color-success)", bg: "var(--color-success-light)", icon: CircleCheck },
   cancelled:   { label: "Cancelled",                color: "var(--color-error)",   bg: "var(--color-error-light)",   icon: XCircle },
   no_show:     { label: "No Show",                  color: "var(--color-error)",   bg: "var(--color-error-light)",   icon: XCircle },
@@ -397,6 +398,7 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
                 <span style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 22 }}>{formatTime12h(b.time)}</span>
                 <StatusBadge status={b.status} />
+                <AppointmentTimingTag appt={b} />
               </div>
             )}
             <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", lineHeight: 1.8 }}>
@@ -609,6 +611,7 @@ function AppointmentRow({ b, onOpenPrescriptions, ownAwpid, onCancel, onReschedu
 
       <div className="appt-row-actions" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
         <StatusBadge status={displayStatus} />
+        {!isPast && <AppointmentTimingTag appt={b} />}
         {!isPast && <AppointmentActions b={b} onCancel={onCancel} onReschedule={onReschedule} size={11.5} />}
         {isPast && b.status === "done" && (
           <button

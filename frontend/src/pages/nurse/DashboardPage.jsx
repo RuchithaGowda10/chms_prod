@@ -1,5 +1,7 @@
 /** pages/nurse/DashboardPage.jsx */
 
+import { APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
+import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppShell }   from "../../components/layout/AppShell";
@@ -49,9 +51,10 @@ const STATUS_CONFIG = {
   scheduled:    { label: "Scheduled",    color: "#64748b", bg: "#f1f5f9" },
   waiting:      { label: "Waiting",      color: "#d97706", bg: "#fef3c7" },
   vitals_done:  { label: "Vitals Done",  color: "#0891b2", bg: "#e0f2fe" },
-  in_progress:  { label: "With Doctor",  color: "#7c3aed", bg: "#ede9fe" },
-  done:         { label: "Done",         color: "#16a34a", bg: "#dcfce7" },
+  in_progress:  { label: "In Progress",  color: "#7c3aed", bg: "#ede9fe" },
+  done:         { label: "Completed",    color: "#16a34a", bg: "#dcfce7" },
   cancelled:    { label: "Cancelled",    color: "#dc2626", bg: "#fee2e2" },
+  no_show:      { label: "No Show",      color: "#6b7280", bg: "#f3f4f6" },
 };
 
 function StatusBadge({ status }) {
@@ -139,7 +142,7 @@ export default function NurseDashboardPage() {
     { label: "Total",        value: appointments.length, color: "#5B52EE" },
     { label: "Needs Vitals", value: waiting.length,      color: "#d97706" },
     { label: "Vitals Done",  value: vitalsDone.length,   color: "#0891b2" },
-    { label: "With Doctor",  value: withDoctor.length,   color: "#7c3aed" },
+    { label: "In Progress",  value: withDoctor.length,   color: "#7c3aed" },
     { label: "Completed",    value: done.length,         color: "#16a34a" },
   ];
 
@@ -198,6 +201,7 @@ export default function NurseDashboardPage() {
                     )}
                   </div>
                   <StatusBadge status={appt.status} />
+                  <AppointmentTimingTag appt={appt} style={{ marginLeft: 6 }} />
                 </div>
               ))}
             </div>
@@ -233,8 +237,7 @@ export default function NurseDashboardPage() {
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
                 <select className="form-input" style={{ appearance: "auto" }} value={todayStatusFilter} onChange={e => setTodayStatusFilter(e.target.value)}>
                   <option value="">All statuses</option>
-                  <option value="scheduled">Scheduled</option>
-                  <option value="waiting">Waiting</option>
+                  {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   <option value="vitals_done">Vitals Done</option>
                   <option value="in_progress">With Doctor</option>
                   <option value="done">Done</option>
@@ -300,6 +303,7 @@ export default function NurseDashboardPage() {
                           </div>
                         </div>
                         <StatusBadge status={appt.status} />
+                        <AppointmentTimingTag appt={appt} />
                         {(appt.status === "waiting" || appt.status === "scheduled") && (
                           <button onClick={() => navigate("/nurse/vitals")}
                             className="btn-primary"
@@ -348,8 +352,7 @@ export default function NurseDashboardPage() {
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
                 <select className="form-input" style={{ appearance: "auto" }} value={upcomingStatusFilter} onChange={e => setUpcomingStatusFilter(e.target.value)}>
                   <option value="">All (except cancelled/no-show)</option>
-                  <option value="scheduled">Scheduled</option>
-                  <option value="waiting">Waiting</option>
+                  {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   <option value="vitals_done">Vitals Done</option>
                   <option value="in_progress">With Doctor</option>
                   <option value="done">Done</option>

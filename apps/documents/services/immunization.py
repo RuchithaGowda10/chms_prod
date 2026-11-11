@@ -18,6 +18,13 @@ UPCOMING_WINDOW_DAYS = 60
 EARLY_TOLERANCE_DAYS = 4  # IAP allows a short grace before the minimum age
 
 
+def _aliases(cfg):
+    aliases = {k: list(v) for k, v in cfg["immunization_schedule"]["vaccine_aliases"].items()}
+    for vaccine, extra in cfg.get("adult_immunization", {}).get("extra_aliases", {}).items():
+        aliases.setdefault(vaccine, []).extend(extra)
+    return aliases
+
+
 def resolve_vaccines(text: str, cfg=None) -> List[str]:
     """'Pentavalent-2' -> ['DTwP/DTaP', 'Hib', 'Hepatitis B']. The name is also found when the OCR ran it into its neighbours
     ('Hexaximdose2', 'DTPbooster 1'): see text_clean."""
@@ -31,7 +38,7 @@ def resolve_vaccines(text: str, cfg=None) -> List[str]:
             continue
         if any(re.search(rf"\b{re.escape(combo)}\b", v) for v in texts) or glued_in(combo, words, squashed):
             found.update(parts)
-    for vaccine, aliases in sched["vaccine_aliases"].items():
+    for vaccine, aliases in _aliases(cfg).items():
         for alias in aliases:
             if any(re.search(rf"(^|[^a-z]){re.escape(alias)}([^a-z]|$)", v) for v in texts) or glued_in(alias, words, squashed):
                 found.add(vaccine)
@@ -125,3 +132,72 @@ def immunization_status(dob: date, given: List[dict], as_of: date, cfg=None) -> 
 def next_due(status: dict) -> Optional[dict]:
     pending = [r for r in status["rows"] if r["status"] in ("OVERDUE", "DUE", "UPCOMING")]
     return pending[0] if pending else None
+
+
+# ------------------------------------------------------------------ adults
+def adult_immunization_status(dob: date, given: List[dict], as_of: date, chronic_groups, cfg=None) -> dict:
+    """
+    Adult reminders instead of a fixed schedule. Each rule applies when the person is old enough
+    (min_age_years) or has one of its conditions (if_groups). 'every_days' rules are due that long
+    after the last dose (or now, if never given); 'once' rules are done after one recorded dose.
+    Same response shape as immunization_status() so the screens can share code.
+    """
+    from .clinical_rules import expand_groups
+    cfg = cfg or load_config()
+    ac = cfg.get("adult_immunization", {})
+    grace = ac.get("grace_days", 90)
+    age_years = (as_of - dob).days / 365.25
+    have = set(chronic_groups or [])
+    shots: dict = {}
+    unresolved = []
+    for rec in given:
+        vs = resolve_vaccines(rec.get("vaccine_text", ""), cfg)
+        if not vs or not rec.get("given_on"):
+            unresolved.append(rec)
+            continue
+        for v in vs:
+            shots.setdefault(v, []).append(rec)
+    rows = []
+    for rule in ac.get("rules", []):
+        by_age = "min_age_years" in rule and age_years >= rule["min_age_years"]
+        by_condition = bool(have & expand_groups(rule.get("if_groups"), cfg))
+        if not (by_age or by_condition):
+            continue
+        history = sorted(shots.get(rule["vaccine"], []), key=lambda r: r["given_on"])
+        last = history[-1] if history else None
+        reason = "age" if by_age else "condition"
+        row = {"code": rule["code"], "vaccine": rule["vaccine"], "dose": len(history) + 1 if not rule.get("once") else 1,
+               "reason": reason, "given_on": None, "document_id": None, "early": False, "late": False,
+               "delay_days": None, "history": [h["given_on"].isoformat() for h in history]}
+        if rule.get("once") and last:
+            row.update(status="GIVEN", given_on=last["given_on"].isoformat(), due_on=last["given_on"].isoformat(),
+                       document_id=last.get("document_id"), delay_days=0)
+        else:
+            due = (last["given_on"] + timedelta(days=rule["every_days"])) if last and rule.get("every_days") else as_of
+            if last and due > as_of:
+                status = "GIVEN" if (due - as_of).days > 60 else "UPCOMING"
+                row.update(given_on=last["given_on"].isoformat(), document_id=last.get("document_id"))
+            elif last is None:
+                status = "DUE"            # recommended but no record: ask, don't alarm
+            else:
+                status = "OVERDUE" if (as_of - due).days > grace else "DUE"
+            row.update(status=status, due_on=due.isoformat(),
+                       delay_days=max(0, (as_of - due).days) if status in ("DUE", "OVERDUE") else 0)
+        row["due_age"] = "every year" if rule.get("every_days") == 365 else (
+            f"every {round(rule['every_days'] / 365)} years" if rule.get("every_days") else "once")
+        row["status_label"] = cfg.get("patient_labels", {}).get(row["status"], row["status"])
+        rows.append(row)
+    count = lambda s: sum(1 for r in rows if r["status"] == s)  # noqa: E731
+    current = sum(1 for r in rows if r["status"] in ("GIVEN", "UPCOMING"))
+    return {
+        "profile": "adult",
+        "source": ac.get("source"),
+        "rows": rows,
+        "extra_doses": [],
+        "unresolved": [{"vaccine_text": u.get("vaccine_text"), "immunization_record_id": u.get("immunization_record_id")} for u in unresolved],
+        "given_history": sorted(({"vaccine": v, "given_on": r["given_on"].isoformat(), "document_id": r.get("document_id")}
+                                 for v, rs in shots.items() for r in rs), key=lambda x: x["given_on"], reverse=True),
+        "summary": {"given": count("GIVEN") + count("UPCOMING"), "overdue": count("OVERDUE"), "due": count("DUE"),
+                    "upcoming": count("UPCOMING"),
+                    "coverage_pct": round(100 * current / len(rows), 1) if rows else None},
+    }

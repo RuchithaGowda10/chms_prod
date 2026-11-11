@@ -1,7 +1,7 @@
 /** pages/patient/DoctorProfilePage.jsx */
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { Building2, ShieldCheck, CircleCheck, Lock, Clock } from "lucide-react";
+import { Building2, ShieldCheck, CircleCheck, Lock, Clock, TriangleAlert } from "lucide-react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import AvailabilityCalendar from "../../components/common/AvailabilityCalendar";
@@ -80,6 +80,7 @@ export default function PatientDoctorProfilePage() {
   // Pay Online isn't wired to a real payment gateway yet — offered as an
   const [paymentPreference, setPaymentPreference] = useState("pay_at_desk");
   const [booking, setBooking] = useState(false);
+  const [duplicate, setDuplicate] = useState(null);     // set when the server says there is already a visit with this doctor that day
   const [confirmation, setConfirmation] = useState(null);
   // Set when the backend tells us this is the patient's first booking at
 
@@ -97,6 +98,7 @@ export default function PatientDoctorProfilePage() {
   }
 
   useEffect(() => { loadFamily(); }, []);
+  useEffect(() => { setDuplicate(null); }, [date, selectedSlot, bookingFor]);     // the warning belongs to one choice of day, time and person
 
   async function handleAddMember(e) {
     e.preventDefault();
@@ -152,7 +154,7 @@ export default function PatientDoctorProfilePage() {
     return () => clearInterval(id);
   }, [hospitalId, doctorId, date, confirmation]);
 
-  async function book() {
+  async function book(confirmDuplicate = false) {
     if (!selectedSlot) return;
     setBooking(true);
     setConfirmation(null);
@@ -165,11 +167,15 @@ export default function PatientDoctorProfilePage() {
         chief_complaint: reason,
         payment_preference: paymentPreference,
         ...(bookingFor !== "self" ? { patient_awpid: bookingFor } : {}),
+        ...(confirmDuplicate ? { confirm_duplicate: true } : {}),
       });
+      setDuplicate(null);
       setConfirmation(data);
       toastSuccess("Appointment booked!");
     } catch (err) {
-      toastApiError(err, "Could not book the appointment.");
+      // apiClient hands back a flattened error ({ message, status, data }), not the raw axios one
+      if (err?.status === 409 && err?.data?.code === "already_booked_that_day") setDuplicate(err.data);
+      else toastApiError(err, "Could not book the appointment.");
     } finally {
       setBooking(false);
     }
@@ -631,6 +637,45 @@ export default function PatientDoctorProfilePage() {
                 </div>
               )}
 
+              {/* Already booked with this doctor that day: tell them, and let them go ahead if they still want to */}
+              {duplicate && (
+                <div role="alert" style={{
+                  padding: "16px 18px", borderRadius: 12, marginBottom: 16,
+                  background: "var(--color-warning-light, #fff7e0)", border: "1px solid var(--color-warning)",
+                }}>
+                  <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                    <span style={{
+                      flexShrink: 0, width: 32, height: 32, borderRadius: "50%", display: "grid", placeItems: "center",
+                      background: "var(--color-warning)", color: "#fff",
+                    }}>
+                      <TriangleAlert size={17} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14, color: "var(--color-text)" }}>You already have a visit with this doctor that day</div>
+                      <div style={{
+                        display: "inline-flex", alignItems: "center", gap: 6, margin: "8px 0", padding: "4px 10px", borderRadius: 99,
+                        background: "rgba(255,255,255,0.7)", border: "1px solid var(--color-warning)", fontSize: 13, fontWeight: 600,
+                      }}>
+                        <Clock size={13} />
+                        {duplicate.existing?.time || "Already booked"}
+                        {duplicate.existing?.token_number ? <span style={{ fontWeight: 500, color: "var(--color-text-muted)" }}>· token #{duplicate.existing.token_number}</span> : null}
+                      </div>
+                      <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                        Book another at <strong style={{ color: "var(--color-text)" }}>{selectedSlot}</strong> as well?
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
+                    <button type="button" className="btn-primary" style={{ flex: "1 1 160px", padding: "10px 18px" }} disabled={booking} onClick={() => book(true)}>
+                      {booking ? "Booking…" : "Yes, book another"}
+                    </button>
+                    <button type="button" className="btn-outline" style={{ flex: "1 1 160px", padding: "9px 18px" }} disabled={booking} onClick={() => setDuplicate(null)}>
+                      No, keep my visit
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Gold gradient CTA confirm button */}
               <button
                 style={{
@@ -643,7 +688,7 @@ export default function PatientDoctorProfilePage() {
                   transition: "all 140ms ease",
                 }}
                 disabled={!date || !selectedSlot || booking}
-                onClick={book}
+                onClick={() => book()}
               >
                 {booking ? "Booking…" : selectedSlot ? "Confirm booking" : "Pick a slot to continue"}
               </button>

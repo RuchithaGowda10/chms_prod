@@ -55,5 +55,5 @@ export function formatAgeDays(days) {
   const m = Math.round(days / 30.4375 * 100) / 100 | 0;
   if (m < 12) return `${m} m`;
   const y = Math.floor(m / 12), r = m % 12;
-  return r ? `${y} y ${r} m` : `${y} y`;
+  return r && y < 18 ? `${y} y ${r} m` : `${y} y`;
 }

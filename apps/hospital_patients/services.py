@@ -76,7 +76,11 @@ class PatientService:
         except Branch.DoesNotExist:
             raise ValueError("Select an active branch before booking this patient.")
         uhid, _ = NextNumber.next(branch.pk, "uhid", db_name)
-        return HospitalPatient.objects.using(db_name).create(awpid=identity.awpid, uhid=uhid)
+        patient = HospitalPatient.objects.using(db_name).create(awpid=identity.awpid, uhid=uhid)
+        from apps.hospital_master.models import Hospital
+        from apps.patients.patient_lifecycle import link_hospital
+        link_hospital(identity.awpid, Hospital.objects.using("default").filter(db_name=db_name).values_list("pk", flat=True).first())
+        return patient
 
     # ── Registration ──────────────────────────────────────────────────────
     @staticmethod
@@ -171,6 +175,8 @@ class PatientService:
             uhid=uhid,
             created_by_id=getattr(getattr(request, "user", None), "id", None),
         )
+        from apps.patients.patient_lifecycle import link_hospital
+        link_hospital(identity.awpid, hospital_id)
         logger.info(
             "Patient registered: awpid=%s uhid=%s branch=%s (new_identity=%s, dependent=%s)",
             identity.awpid, uhid, branch.name, created, is_dependent,

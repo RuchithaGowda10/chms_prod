@@ -1,6 +1,7 @@
 /** pages/front-desk/TriagePage.jsx */
 import { useNavigate } from "react-router-dom";
 import { AppShell } from "../../components/layout/AppShell";
+import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { PageShell } from "../../components/common/PageShell";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
@@ -79,7 +80,12 @@ export function TriagePageContent({ embedded = false } = {}) {
   );
 
   if (embedded) return content;
-  return <PageShell title="Triage">{content}</PageShell>;
+  return (
+    <PageShell title="">
+      <FrontDeskHeader title="Emergency triage" subtitle="Who is available right now, so an emergency walk-in goes to the right doctor." />
+      {content}
+    </PageShell>
+  );
 }
 
 export default function TriagePage() {

@@ -21,6 +21,7 @@ function ProvisionModal({ onClose, onProvisioned }) {
   const [form, setForm] = useState({
     name: "", city: "", state: "", gstin: "",
     admin_mobile: "", admin_email: "", tier: "starter",
+    solo_practitioner: false, admin_first_name: "", admin_last_name: "",
   });
   const [result, setResult] = useState(null);
 
@@ -188,6 +189,22 @@ function ProvisionModal({ onClose, onProvisioned }) {
                   The temporary password and login instructions are sent here.
                 </div>
                 {errors.admin_email && <div style={{ color: "var(--color-error)", fontSize: 12, marginTop: 4 }}>{errors.admin_email}</div>}
+              </div>
+
+              <div>
+                <label style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                  <input type="checkbox" checked={form.solo_practitioner}
+                    onChange={e => set("solo_practitioner", e.target.checked)} />
+                  Solo practitioner (one login does consultations, nursing, front desk and admin)
+                </label>
+                {form.solo_practitioner && (
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 6 }}>
+                    <input style={inputStyle(false)} value={form.admin_first_name}
+                      onChange={e => set("admin_first_name", e.target.value)} placeholder="Doctor's first name" />
+                    <input style={inputStyle(false)} value={form.admin_last_name}
+                      onChange={e => set("admin_last_name", e.target.value)} placeholder="Last name" />
+                  </div>
+                )}
               </div>
 
               <div>

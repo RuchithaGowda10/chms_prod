@@ -14,15 +14,14 @@ from core.api.permissions import IsHospitalStaff as IsHospitalStaff, IsDoctor, I
 from core.api.pagination import paginate_queryset
 from core.api.response import error as api_error, not_found as api_not_found, forbidden as api_forbidden, success
 
-from apps.hospital_setup.models import OptionList
-from apps.billing.option_list_views import DropdownListCreateView, DropdownDetailView
+from core.api.dropdown_views import DropdownListCreateView, DropdownDetailView
 from apps.documents.lib_vitals import sync_encounter_to_hie
 from apps.opd.services import auto_generate_invoice
 
 from apps.hospital_setup.rbac import acts_as_q
 from apps.hospital_setup.models import StaffUser
 from apps.hospital_patients.models import HospitalPatient
-from apps.opd.models import Appointment, OPDEncounter, Prescription, PrescriptionItem
+from apps.opd.models import Appointment, AppointmentType, OPDEncounter, Prescription, PrescriptionItem
 from apps.hospital_patients.services import PatientService
 from apps.hospital_patients.vitals_service import record_vitals
 from apps.hospital_patients.vitals_service import attach_vitals, recorded
@@ -56,14 +55,14 @@ def _query_date(request, key, default=None):
 
 
 class AppointmentTypeListCreateView(DropdownListCreateView):
-    list_type = OptionList.LIST_APPOINTMENT_TYPE
+    model = AppointmentType
     serializer_class = AppointmentTypeSerializer
     identity_field = "name"
     model_field = "label"
 
 
 class AppointmentTypeDetailView(DropdownDetailView):
-    list_type = OptionList.LIST_APPOINTMENT_TYPE
+    model = AppointmentType
     serializer_class = AppointmentTypeSerializer
     identity_field = "name"
     model_field = "label"
@@ -96,6 +95,23 @@ def _serialize_appointments(items, db):
 
 
 # Appointments / Queue
+
+def _has_visit_that_day(db, patient_id, doctor_id, day, exclude_pk=None):
+    """Whether the patient already has a live (not cancelled, not no-show) visit with this doctor on that day."""
+    qs = Appointment.objects.using(db).filter(patient_id=patient_id, doctor_id=doctor_id, scheduled_date=day) \
+        .exclude(status__in=[Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW])
+    return (qs.exclude(pk=exclude_pk) if exclude_pk else qs).exists()
+
+
+def _slot_is_taken(db, doctor_id, day, time, exclude_pk=None):
+    qs = Appointment.objects.using(db).filter(scheduled_date=day, doctor_id=doctor_id, scheduled_time=time).exclude(status="cancelled")
+    return (qs.exclude(pk=exclude_pk) if exclude_pk else qs).exists()
+
+
+def _lock_doctor(db, doctor_id):
+    """Takes the doctor's row for the rest of the transaction, so two bookings for one doctor are checked and written one after the other."""
+    return StaffUser.objects.using(db).select_for_update().filter(pk=doctor_id).first()
+
 
 class AppointmentListCreateView(APIView):
     """GET  — Today's OPD queue. Doctors see their own; admin sees all."""
@@ -234,6 +250,9 @@ class AppointmentListCreateView(APIView):
         )
         doctor_id = data.pop("doctor_id")
         with transaction.atomic(using=db):
+            _lock_doctor(db, doctor_id)
+            if scheduled_time and _slot_is_taken(db, doctor_id, appt_date, scheduled_time):
+                return api_error(message="That slot was just taken. Please pick another.", status=409)
             appointment = Appointment.objects.using(db).create(
                 **data,
                 patient=patient,
@@ -586,7 +605,7 @@ class AppointmentStatusView(APIView):
     permission_classes = [IsHospitalStaff]
 
     VALID_TRANSITIONS = {
-        Appointment.STATUS_SCHEDULED:   [Appointment.STATUS_WAITING, Appointment.STATUS_CANCELLED],
+        Appointment.STATUS_SCHEDULED:   [Appointment.STATUS_WAITING, Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW],
         Appointment.STATUS_WAITING:     [Appointment.STATUS_VITALS_DONE, Appointment.STATUS_IN_PROGRESS, Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW],
         Appointment.STATUS_VITALS_DONE: [Appointment.STATUS_IN_PROGRESS, Appointment.STATUS_WAITING],
         Appointment.STATUS_IN_PROGRESS: [Appointment.STATUS_DONE, Appointment.STATUS_WAITING],
@@ -616,7 +635,78 @@ class AppointmentStatusView(APIView):
         if serializer.validated_data.get("notes"):
             appt.notes = serializer.validated_data["notes"]
         appt.save(using=db)
-        return Response(_serialize_appointments([appt], db)[0])
+        payload = _serialize_appointments([appt], db)[0]
+        if new_status in (Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW):
+            # A visit that does not happen: its unpaid bills are cancelled; money already paid is for the desk to settle (refund, advance or keep)
+            from apps.billing.services import on_visit_closed
+            payload = {**payload, "billing_needs_decision": on_visit_closed(appt, db)}
+        return Response(payload)
+
+
+class AppointmentChangeDoctorView(APIView):
+    """POST /api/v1/opd/appointments/<id>/change-doctor/ {doctor_id} — the patient is seen by another doctor: the visit's fee becomes that doctor's, and the consultation
+    line on each bill with no money on it follows. Bills with money on them are listed for the desk to settle by hand."""
+    permission_classes = [IsHospitalStaff]
+
+    def post(self, request, pk):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.billing.services import reprice_consultation
+
+        db = request.hospital_db
+        try:
+            appt = _appointments(db).get(pk=pk)
+        except Appointment.DoesNotExist:
+            return api_not_found("Not found.")
+        if appt.status not in (Appointment.STATUS_SCHEDULED, Appointment.STATUS_WAITING, Appointment.STATUS_VITALS_DONE):
+            return api_error(f"The doctor of a visit that is already '{appt.status}' cannot be changed.")
+        doctor = StaffUser.objects.using(db).filter(acts_as_q("doctor"), pk=request.data.get("doctor_id"), is_active=True).first()
+        if doctor is None:
+            return api_error("Choose a doctor.", errors={"doctor_id": "Not an active doctor."})
+        if doctor.pk == appt.doctor_id:
+            return api_error("That doctor already has this visit.")
+        before = appt.doctor.get_full_name()
+        with transaction.atomic(using=db):
+            _lock_doctor(db, doctor.pk)
+            if appt.scheduled_time and _slot_is_taken(db, doctor.pk, appt.scheduled_date, appt.scheduled_time, exclude_pk=appt.pk):
+                return api_error("That doctor already has a patient at that time.", status=409)
+            if _has_visit_that_day(db, appt.patient_id, doctor.pk, appt.scheduled_date, exclude_pk=appt.pk):
+                return api_error("This patient already has a visit with that doctor on that day.", status=409)
+            appt.doctor = doctor
+            try:
+                appt.save(using=db)
+            except DjangoValidationError as exc:
+                transaction.set_rollback(True, using=db)
+                return api_error("That doctor does not work in this department.", errors=getattr(exc, "message_dict", {}))
+            paid_bills = reprice_consultation(appt, db, request.hospital_id)
+            from apps.hospital_setup.compliance_services import log_action
+            log_action(request, db, action="appointment.change_doctor", resource_type="Appointment", resource_id=appt.pk, patient_id=appt.patient_id,
+                       metadata={"from": before, "to": doctor.get_full_name()})
+        return Response({**_serialize_appointments([_appointments(db).get(pk=appt.pk)], db)[0], "bills_with_money": paid_bills})
+
+
+class EncounterChargesView(APIView):
+    """POST /api/v1/opd/encounters/<id>/charges/ {items: [{service, quantity}]} — the doctor adds billable services (a procedure, an injection, a test) to the visit.
+    They go on the visit's open bill, marked as added by the doctor, for the front desk to collect."""
+    permission_classes = [IsDoctor]
+
+    def post(self, request, pk):
+        from apps.billing.serializers import InvoiceSerializer
+        from apps.billing.services import BillingError, add_visit_charges
+
+        db = request.hospital_db
+        try:
+            enc = _encounter(db).get(pk=pk)
+        except OPDEncounter.DoesNotExist:
+            return api_not_found("Not found.")
+        items = request.data.get("items")
+        if not isinstance(items, list) or not items:
+            return api_error("Choose at least one service.", errors={"items": "Required."})
+        try:
+            with transaction.atomic(using=db):
+                invoice = add_visit_charges(enc.appointment, db, items, request.user.pk, request.user.pk)
+        except (BillingError, ValueError, TypeError) as exc:
+            return api_error(str(exc) if isinstance(exc, BillingError) else "Check the services and quantities.")
+        return Response(InvoiceSerializer(invoice).data, status=status.HTTP_201_CREATED)
 
 
 class AppointmentRescheduleView(APIView):
@@ -645,14 +735,10 @@ class AppointmentRescheduleView(APIView):
         if new_date < date.today():
             return api_error("Can't reschedule to a date in the past.")
 
-        if new_time:
-            taken = Appointment.objects.using(db).filter(
-                scheduled_date=new_date,
-                doctor_id=appt.doctor_id,
-                scheduled_time=new_time,
-            ).exclude(status="cancelled").exclude(pk=appt.pk).exists()
-            if taken:
-                return api_error("That slot was just taken. Please pick another.", status=409)
+        if _has_visit_that_day(db, appt.patient_id, appt.doctor_id, new_date, exclude_pk=appt.pk):
+            return api_error("This patient already has a visit with this doctor on that day.", status=409)
+        if new_time and _slot_is_taken(db, appt.doctor_id, new_date, new_time, exclude_pk=appt.pk):
+            return api_error("That slot was just taken. Please pick another.", status=409)
 
         room_id = None
         if new_time:
@@ -662,6 +748,9 @@ class AppointmentRescheduleView(APIView):
                 room_id = room.pk
 
         with transaction.atomic(using=db):
+            _lock_doctor(db, appt.doctor_id)
+            if new_time and _slot_is_taken(db, appt.doctor_id, new_date, new_time, exclude_pk=appt.pk):
+                return api_error("That slot was just taken. Please pick another.", status=409)
             appt.scheduled_date = new_date
             appt.scheduled_time = new_time
             appt.token_number = Appointment.next_token(appt.branch_department_id, new_date, db)
@@ -941,8 +1030,7 @@ def _store_handwriting_pdfs(enc, db, hospital_id, session_id):
         from apps.hospital_master.models import Hospital
         from apps.opd.models import ConsultSession
         from apps.documents.models import MedicalDocument
-        from apps.documents.lib_documents import create_issued_document
-        from core import storage as blob_storage
+        from apps.opd.archive import store_issued_pdf
 
         sess = ConsultSession.objects.using(db).filter(pk=session_id).first()
         if not sess:
@@ -955,39 +1043,35 @@ def _store_handwriting_pdfs(enc, db, hospital_id, session_id):
         rx = Prescription.objects.using(db).filter(encounter_id=enc.pk).first()
         rx_label = (rx.rx_number if rx and rx.rx_number else "")
 
-        # (tab, pages, doc_type, folder, s3_category, title)
+        # (tab, pages, doc_type, folder, s3_category, title, hospital event)
         specs = [
             ("rx", sess.rx_pages, "prescription", "prescriptions", "prescription",
-             f"Handwritten Prescription{(' ' + rx_label) if rx_label else ''} — {visit_date}"),
+             f"Handwritten Prescription{(' ' + rx_label) if rx_label else ''} — {visit_date}", "prescription"),
             ("note", sess.note_pages, "consultation_note", "consult-notes", "consult-note",
-             f"Handwritten Consultation Note — {visit_date}"),
+             f"Handwritten Consultation Note — {visit_date}", "consultation"),
         ]
         cleared = {}
-        for tab, pages, doc_type, prefix, category, title in specs:
+        for tab, pages, doc_type, prefix, category, title, event_type in specs:
             if not pages:
                 continue
-            ref = {"source_type": MedicalDocument.Source.ENCOUNTER_HANDWRITTEN_RX, "source_id": str(enc.pk)}
+            ref = {"source_type": MedicalDocument.Source.ENCOUNTER_HANDWRITTEN_RX,
+                   "source_id": str(enc.pk) if tab == "rx" else f"{enc.pk}:handwritten-note"}
             already = (bool(sess.note_pdf) if tab == "note"
                        else MedicalDocument.objects.using("default").filter(**ref).exists())
             if already:
                 cleared[tab] = True  # already archived on a prior attempt
                 continue
-            pdf_bytes = images_to_pdf(pages, header=f"{title}  ·  {hospital_name}")
+            pdf_bytes = images_to_pdf(pages, header=f"{title}  ·  {hospital_name}", db=db)
             if not pdf_bytes:
                 continue
-            pdf_uri = "data:application/pdf;base64," + base64.b64encode(pdf_bytes).decode("ascii")
-            awpid = getattr(patient, "awpid", "")
-            file_path = blob_storage.upload_data_uri(
-                pdf_uri, prefix=f"patients/{awpid}/{prefix}", mime_type="application/pdf", category=category,
-            )
+            if not getattr(patient, "awpid", ""):
+                continue
+            # the hospital's own copy first, then the patient's; the note is also kept on the consult session
+            row, _ = store_issued_pdf(
+                pdf_bytes, db, patient, hospital_id, folder=prefix, category=category, doc_type=doc_type, event_type=event_type,
+                event_at=timezone.now(), name=f"{title}.pdf", document_date=visit_date, read_facts=(tab == "rx"), **ref)
             if tab == "note":
-                # the doctor's own record: it stays on the consult session, not in the patient's documents
-                ConsultSession.objects.using(db).filter(pk=sess.pk).update(note_pdf=file_path)
-            else:
-                create_issued_document(
-                    awpid=awpid, file_path=file_path, name=f"{title}.pdf", doc_type=doc_type,
-                    source_hospital_id=hospital_id, **ref, document_date=visit_date,
-                )
+                ConsultSession.objects.using(db).filter(pk=sess.pk).update(note_pdf=row.file.name)
             cleared[tab] = True
 
         upd = {}
@@ -1381,8 +1465,8 @@ class EncounterSummaryPDFView(APIView):
     permission_classes = [IsHospitalStaff]
 
     def get(self, request, pk):
-        import base64
-        from apps.opd.archive import build_consultation_summary
+        from core import storage as blob_storage
+        from apps.opd.archive import build_consultation_summary, store_consultation_note_document, upload_hospital_copy
 
         db = request.hospital_db
         try:
@@ -1390,11 +1474,19 @@ class EncounterSummaryPDFView(APIView):
         except OPDEncounter.DoesNotExist:
             return api_not_found("Not found.")
 
-        pdf_bytes, patient, _visit_date = build_consultation_summary(enc, db, request.hospital_id)
-        data_uri = "data:application/pdf;base64," + base64.b64encode(pdf_bytes).decode("ascii")
+        # The note is kept as a document (hospital folder and patient folder); the PDF is opened from there.
+        doc = store_consultation_note_document(enc, db, request.hospital_id)
+        key = doc.file_name.name if doc else ""
+        if not key:                      # a patient without a shared record, or a note with nothing typed yet: the hospital's own copy
+            pdf_bytes, patient, _visit_date = build_consultation_summary(enc, db, request.hospital_id)
+            key = upload_hospital_copy(pdf_bytes, db, patient, "consult-notes", "consult-note") if patient else ""
+        url = blob_storage.signed_url(key)
+        if not url:
+            return api_error("The consultation summary could not be saved as a document. Please try again.")
+        patient = enc.appointment.patient
         uhid = patient.uhid if patient else str(enc.pk)[:8]
         return success(data={
-            "file_data": data_uri,
+            "file_data": url,
             "file_name": f"{uhid}_consultation_summary.pdf",
             "mime_type": "application/pdf",
         })

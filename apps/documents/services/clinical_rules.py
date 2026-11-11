@@ -33,6 +33,11 @@ def age_band(age_days: int, cfg=None) -> str:
     return cfg["age_bands"][-1]["code"]
 
 
+def is_adult(age_days: int, cfg=None) -> bool:
+    cfg = cfg or load_config()
+    return age_days >= cfg.get("adult_from_days", 6575)
+
+
 def format_age(age_days: int) -> str:
     """Human label as pediatricians say it: '12 days', '7 months', '2 y 3 m'."""
     if age_days < 0:
@@ -47,6 +52,8 @@ def format_age(age_days: int) -> str:
     if months < 24:
         return f"{months} month{'s' if months != 1 else ''}"
     years, rem = divmod(months, 12)
+    if years >= 18:                       # adults: whole years only
+        return f"{years} y"
     return f"{years} y {rem} m" if rem else f"{years} y"
 
 
@@ -90,12 +97,22 @@ def classify_condition(icd10: Optional[str], cfg=None) -> dict:
     group = condition_group_for_icd(icd10, cfg)
     if group:
         spec = cfg["condition_groups"][group]
+        parents = list(spec.get("parent_groups", []))
+        if spec.get("parent_from_stem"):
+            # E11.2 -> parent is whatever group the 3-character stem belongs to (E11 -> T2DM)
+            stem_group = condition_group_for_icd(normalise_icd(icd10)[:3], cfg)
+            if stem_group and stem_group != group:
+                parents = [stem_group] + [p for p in parents if p != stem_group]
         return {
             "group": group,
             "label": spec["label"],
             "category": spec["category"],
             "merge_days": spec.get("merge_days", cfg.get("default_acute_merge_days", 14)),
             "known": True,
+            "kind": spec.get("kind", "ILLNESS"),
+            "parent_groups": parents,
+            "implies": spec.get("implies"),
+            "severity_floor": spec.get("severity_floor"),
         }
     stem = normalise_icd(icd10)[:3] or "UNCODED"
     return {
@@ -104,7 +121,21 @@ def classify_condition(icd10: Optional[str], cfg=None) -> dict:
         "category": "ACUTE",
         "merge_days": cfg.get("default_acute_merge_days", 14),
         "known": False,
+        "kind": "ILLNESS", "parent_groups": [], "implies": None, "severity_floor": None,
     }
+
+
+def oncology_groups(cfg=None) -> set:
+    cfg = cfg or load_config()
+    return {g for g, s in cfg["condition_groups"].items() if not g.startswith("_") and s.get("kind") == "ONCOLOGY"}
+
+
+def expand_groups(groups, cfg=None) -> set:
+    """['T2DM', '@ONCOLOGY'] -> {'T2DM', 'CANCER_BREAST', ...}"""
+    out = set()
+    for g in groups or []:
+        out |= oncology_groups(cfg) if g == "@ONCOLOGY" else {g}
+    return out
 
 
 # ------------------------------------------------------------------ lab values
@@ -125,17 +156,20 @@ def resolve_analyte(test_name: str, cfg=None) -> Optional[str]:
     return best
 
 
-def evaluate_lab(analyte: str, value: float, age_days: int, cfg=None) -> dict:
+def evaluate_lab(analyte: str, value: float, age_days: int, cfg=None, sex: Optional[str] = None) -> dict:
     """
     -> {"severity": "CRITICAL"|"ABNORMAL"|"NORMAL", "direction": "LOW"|"HIGH"|None,
-        "band": "INFANT", "limits": {...}}
+        "band": "INFANT", "limits": {...}, "limits_key": "ADULT_female"}
+    Lookup order: <BAND>_<sex>, <BAND>, DEFAULT_<sex>, DEFAULT.
     """
     cfg = cfg or load_config()
     spec = cfg["lab_thresholds"].get(analyte)
     if spec is None or value is None:
-        return {"severity": "NORMAL", "direction": None, "band": None, "limits": {}}
+        return {"severity": "NORMAL", "direction": None, "band": None, "limits": {}, "limits_key": None}
     band = age_band(age_days, cfg)
-    limits = spec.get(band) or spec.get("DEFAULT") or {}
+    keys = [f"{band}_{sex}" if sex else None, band, f"DEFAULT_{sex}" if sex else None, "DEFAULT"]
+    limits_key = next((k for k in keys if k and isinstance(spec.get(k), dict)), None)
+    limits = spec.get(limits_key, {}) if limits_key else {}
     sev, direction = "NORMAL", None
     if "critical_low" in limits and value < limits["critical_low"]:
         sev, direction = "CRITICAL", "LOW"
@@ -145,7 +179,28 @@ def evaluate_lab(analyte: str, value: float, age_days: int, cfg=None) -> dict:
         sev, direction = "ABNORMAL", "LOW"
     elif "high" in limits and value > limits["high"]:
         sev, direction = "ABNORMAL", "HIGH"
-    return {"severity": sev, "direction": direction, "band": band, "limits": limits}
+    return {"severity": sev, "direction": direction, "band": band, "limits": limits, "limits_key": limits_key}
+
+
+def egfr_ckd_epi_2021(creatinine_mg_dl: float, age_years: float, sex: str) -> Optional[float]:
+    """CKD-EPI 2021 (race-free) eGFR in mL/min/1.73m². Adults only."""
+    if not creatinine_mg_dl or creatinine_mg_dl <= 0 or age_years < 18 or sex not in ("male", "female"):
+        return None
+    female = sex == "female"
+    k, a = (0.7, -0.241) if female else (0.9, -0.302)
+    r = creatinine_mg_dl / k
+    egfr = 142 * min(r, 1) ** a * max(r, 1) ** -1.200 * 0.9938 ** age_years * (1.012 if female else 1)
+    return round(egfr, 1)
+
+
+def band_status(value, bands):
+    """First band whose min/max (inclusive, missing = open) contains value -> its status."""
+    if value is None:
+        return None
+    for b in bands:
+        if ("min" not in b or value >= b["min"]) and ("max" not in b or value <= b["max"]):
+            return b["status"]
+    return None
 
 
 # ----------------------------------------------------------- critical keywords

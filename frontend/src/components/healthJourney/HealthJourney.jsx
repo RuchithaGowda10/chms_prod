@@ -1,18 +1,22 @@
 // Health Journey screen for the guardian portal (also usable in the clinician view with view="doctor").
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, FileUp, HeartPulse, Repeat, Stethoscope, Syringe, TrendingUp } from 'lucide-react';
 import { makePedsApi } from './api';
 import { useClientPaging } from '../../hooks/usePagedApi';
 import PaginationControls from '../../components/common/PaginationControls';
 import GrowthChart from './GrowthChart';
+import ConditionsPanel from './ConditionsPanel';
 import ImmunizationCard from './ImmunizationCard';
+import MedicinesPanel, { AllergyBanner } from './MedicinesPanel';
 import TimelineChart from './TimelineChart';
+import VitalsChart from './VitalsChart';
 import './healthJourney.css';
 
 const PERIODS = [
   { key: '6m', label: '6 months', months: 6 },
   { key: '1y', label: '1 year', months: 12 },
   { key: '3y', label: '3 years', months: 36 },
+  { key: '10y', label: '10 years', months: 120 },
   { key: 'all', label: 'Since birth', months: null },
 ];
 
@@ -23,14 +27,21 @@ const monthsAgo = (n) => { const d = new Date(); d.setMonth(d.getMonth() - n); r
 const REPORT_LANES = ['birth', 'growth', 'chronic', 'acute', 'hospital'];
 
 function SummaryTiles({ s, isAdult }) {
-  const tiles = [
+  const tiles = isAdult ? [
+    { label: 'Long-term conditions', value: s.chronic_conditions, Icon: HeartPulse, tone: 'info' },
+    { label: 'Off target now', value: s.uncontrolled_conditions, Icon: TrendingUp, tone: s.uncontrolled_conditions ? 'critical' : 'good' },
+    { label: 'Flare-ups', value: s.flares, Icon: Repeat, tone: s.flares ? 'serious' : 'muted' },
+    { label: 'Hospital stays', value: s.hospital_stays, Icon: Building2, tone: s.critical_events ? 'critical' : 'muted' },
+    { label: 'Medicines now', value: s.active_medications, Icon: Stethoscope, tone: 'muted' },
+    { label: 'Vaccines due', value: (s.vaccines_overdue || 0) + (s.vaccines_due || 0), Icon: Syringe, tone: s.vaccines_overdue ? 'critical' : 'muted' },
+  ] : [
     { label: 'Ongoing conditions', value: s.chronic_conditions, Icon: HeartPulse, tone: 'info' },
     { label: 'Short illnesses', value: s.acute_episodes, Icon: Stethoscope, tone: 'muted' },
     { label: 'Happen often', value: s.recurrent_conditions, Icon: Repeat, tone: s.recurrent_conditions ? 'serious' : 'muted' },
     { label: 'Hospital stays', value: s.hospital_stays, Icon: Building2, tone: s.critical_events ? 'critical' : 'muted' },
     { label: 'Vaccines overdue', value: s.vaccines_overdue, Icon: Syringe, tone: s.vaccines_overdue ? 'critical' : 'good' },
     { label: 'Growth checks to discuss', value: s.growth_flags, Icon: TrendingUp, tone: s.growth_flags ? 'serious' : 'muted' },
-  ].filter((t) => !(isAdult && (t.label === 'Vaccines overdue' || t.label === 'Growth checks to discuss')));    // the vaccine schedule and growth charts are for children
+  ];
   return (
     <div className="phj-tiles">
       {tiles.map(({ label, value, Icon, tone }) => (
@@ -51,10 +62,18 @@ function TimelineList({ payload }) {
   const rows = [];
   payload.lanes.forEach((l) => {
     if (l.type === 'birth') rows.push({ d: l.items[0].date, what: 'Birth', detail: [l.items[0].gestation_weeks && `${l.items[0].gestation_weeks} weeks`, l.items[0].birth_weight_kg && `${l.items[0].birth_weight_kg} kg`, l.items[0].nicu_admission && 'NICU stay'].filter(Boolean).join(' · ') });
-    if (l.type === 'chronic') rows.push({ d: l.episode.start, what: l.label, detail: `Ongoing since age ${l.episode.onset_age} · ${l.episode.event_count} visit(s)` });
+    if (l.type === 'chronic') {
+      rows.push({ d: l.episode.start, what: l.label, detail: `Ongoing since age ${l.episode.onset_age} · ${l.episode.event_count} visit(s)` });
+      (l.control || []).forEach((c) => rows.push({ d: c.from, what: l.label, detail: `${c.label}${c.value != null ? ` (${c.value})` : ''}` }));
+      (l.flares || []).forEach((f) => rows.push({ d: f.start, what: f.label, detail: `flare-up of ${l.label}` }));
+      (l.procedures || []).forEach((p) => rows.push({ d: p.date, what: p.name, detail: `procedure · ${l.label}` }));
+    }
+    if (l.type === 'medication') l.items.forEach((m) => rows.push({ d: m.start, what: m.generic, detail: `${m.dose || ''} started${m.end ? `, ended ${m.end}` : ''}` }));
+    if (l.type === 'vitals' && payload.profile !== 'adult') l.items.forEach((v) => rows.push({ d: v.date, what: 'Blood pressure', detail: `${v.systolic}/${v.diastolic} mmHg` }));
+    if (l.type === 'procedure') l.items.forEach((p) => rows.push({ d: p.date, what: p.name, detail: 'procedure' }));
     if (l.type === 'acute') l.episodes.forEach((e) => rows.push({ d: e.start, what: l.label, detail: `Age ${e.onset_age}${l.is_recurrent ? ' · happens often' : ''}` }));
     if (l.type === 'hospital') l.items.forEach((h) => rows.push({ d: h.start, what: h.label, detail: h.kind === 'ADMISSION' ? `${h.ward}${h.reason ? ` · ${h.reason}` : ''}` : h.analyte }));
-    if (l.type === 'growth') {
+    if (l.type === 'growth' && payload.profile !== 'adult') {
       const byDate = {};
       Object.entries(l.series).forEach(([k, pts]) => pts.forEach((p) => { (byDate[p.date] ||= []).push(`${{ weight_kg: 'Weight', height_cm: 'Height', head_circ_cm: 'Head' }[k]} ${p.value} ${k === 'weight_kg' ? 'kg' : 'cm'}`); }));
       Object.entries(byDate).forEach(([d, parts]) => rows.push({ d, what: 'Growth check', detail: parts.join(' · ') }));
@@ -95,17 +114,19 @@ function EmptyState({ view, emptyAction }) {
 }
 
 export default function HealthJourney({
-  http, children, initialChildId, initialPeriod = 'all', view = 'guardian', onOpenDocument, emptyAction, section, onBookVaccine, isAdult = false,
+  http, children, initialChildId, initialPeriod = 'all', view = 'guardian', onOpenDocument, emptyAction, section, onBookVaccine,
 }) {
   const api = useMemo(() => makePedsApi(http), [http]);
   const [childId, setChildId] = useState(initialChildId || children?.[0]?.id);
   const [period, setPeriod] = useState(initialPeriod);
+  const periodChosen = useRef(false);       // adults open on the last 3 years, unless a period was picked
   const [axisMode, setAxisMode] = useState('age');
   const [tab, setTab] = useState(section || 'timeline');
   const [showList, setShowList] = useState(false);
   const [showDetails, setShowDetails] = useState(true);
   const [payload, setPayload] = useState(null);
   const [error, setError] = useState(null);
+  const [reload, setReload] = useState(0);      // bumped after a vital or medicine entry changes the journey
   const child = children?.find((c) => c.id === childId) || children?.[0];
 
   useEffect(() => {
@@ -114,12 +135,24 @@ export default function HealthJourney({
     const p = PERIODS.find((x) => x.key === period);
     setPayload(null); setError(null);
     api.timeline(childId, { from: p.months ? monthsAgo(p.months) : undefined, to: iso(new Date()), view })
-      .then((d) => live && setPayload(d))
+      .then((d) => {
+        if (!live) return;
+        if (d.profile === 'adult' && !periodChosen.current && p.key !== '3y') { periodChosen.current = true; setPeriod('3y'); return; }
+        setPayload(d);
+      })
       .catch((e) => live && setError((e.status ?? e.response?.status) === 403 ? 'You do not have access to this record.' : 'Could not load the health journey.'));
     return () => { live = false; };
-  }, [api, childId, period, view]);
+  }, [api, childId, period, view, reload]);
 
-  const hasReportData = payload?.lanes.some((l) => REPORT_LANES.includes(l.type));
+  const adult = payload?.profile === 'adult';
+  const doctor = view === 'doctor';
+  const tabs = adult
+    ? [['timeline', 'Timeline'], ['conditions', 'Conditions'], ['medicines', 'Medicines'], ['vitals', 'Vitals'], ['vaccines', 'Vaccinations']]
+    : [['timeline', 'Timeline'], ['growth', 'Growth'], ['vaccines', 'Vaccinations']];
+  useEffect(() => { if (payload && !section && !tabs.some(([k]) => k === tab)) setTab(tabs[0][0]); }, [payload]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // adults: every report lane counts (medicines, vitals, procedures)
+  const hasReportData = payload?.lanes.some((l) => REPORT_LANES.includes(l.type) || (adult && ['medication', 'vitals', 'procedure'].includes(l.type)));
 
   return (
     <div className="phj">
@@ -145,7 +178,7 @@ export default function HealthJourney({
         <div className="phj-seg" role="tablist" aria-label="Period">
           {PERIODS.map((p) => (
             <button key={p.key} role="tab" aria-selected={period === p.key} className={period === p.key ? 'on' : ''}
-              onClick={() => setPeriod(p.key)}>{p.label}</button>
+              onClick={() => { periodChosen.current = true; setPeriod(p.key); }}>{p.label}</button>
           ))}
         </div>
       </header>
@@ -160,11 +193,12 @@ export default function HealthJourney({
 
       {payload && (
         <>
-          {(!section || section === 'timeline') && <SummaryTiles s={payload.summary} isAdult={isAdult} />}
+          {(!section || section === 'timeline') && <SummaryTiles s={payload.summary} isAdult={adult} />}
+          {adult && <AllergyBanner allergies={payload.allergies} doctor={doctor} onOpenDocument={onOpenDocument} />}
           {payload.notes.map((n) => <p key={n} className="phj-callout">{n}</p>)}
 
           {!section && <div className="phj-tabs" role="tablist">
-            {[['timeline', 'Timeline'], ['growth', 'Growth'], ['vaccines', 'Vaccinations']].map(([k, l]) => (
+            {tabs.map(([k, l]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
             ))}
           </div>}
@@ -179,22 +213,28 @@ export default function HealthJourney({
                     <p className="phj-card-sub">Every condition, hospital stay and check-up, in one view</p>
                   </div>
                   <div className="phj-row">
-                    <div className="phj-seg" aria-label="Axis">
+                    {!adult && <div className="phj-seg" aria-label="Axis">
                       <button className={axisMode === 'age' ? 'on' : ''} onClick={() => setAxisMode('age')}>By age</button>
                       <button className={axisMode === 'date' ? 'on' : ''} onClick={() => setAxisMode('date')}>By date</button>
-                    </div>
+                    </div>}
                     <button className="phj-link" onClick={() => setShowList((v) => !v)}>{showList ? 'Show chart' : 'Show as list'}</button>
                 <button className="phj-link" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>{showDetails ? 'Hide details' : 'Show details'}</button>
                   </div>
                 </div>
                 {showDetails && (<>
                 {showList ? <TimelineList payload={payload} />
-                  : <TimelineChart payload={payload} axisMode={axisMode} onOpenDocument={onOpenDocument} />}
+                  : <TimelineChart payload={payload} axisMode={adult ? 'date' : axisMode} onOpenDocument={onOpenDocument} />}
                 <div className="phj-legend">
                   <span><i className="sw phj-c-chronic" />Ongoing condition</span>
                   <span><i className="dot phj-c-acute" />Short illness</span>
                   <span>↻ Happens often</span>
                   <span><span className="phj-c-critical-t">◆</span> Hospital care / needs attention</span>
+                  {adult && <>
+                    <span><i className="sw phj-c-good" /><i className="sw phj-c-warning" /><i className="sw phj-c-critical" /> On target / close / off target</span>
+                    <span><span className="phj-c-serious-t">▲</span> Flare-up</span>
+                    <span><span>■</span> Procedure / treatment</span>
+                    <span><i className="sw phj-c-med" />Medicine taken</span>
+                  </>}
                   <span><span className="phj-c-good-t">✓</span> Vaccine given</span>
                   <span><span className="phj-c-critical-t">✕</span> Vaccine overdue</span>
                 </div>
@@ -202,6 +242,9 @@ export default function HealthJourney({
               </>)}
               </section>
             ))}
+          {tab === 'conditions' && <ConditionsPanel payload={payload} onOpenDocument={onOpenDocument} />}
+          {tab === 'medicines' && <MedicinesPanel api={api} patientId={childId} payload={payload} onChanged={() => setReload((v) => v + 1)} />}
+          {tab === 'vitals' && <VitalsChart api={api} patientId={childId} doctor={doctor} onChanged={() => setReload((v) => v + 1)} />}
           {tab === 'growth' && <GrowthChart api={api} patientId={childId} onOpenDocument={onOpenDocument} />}
           {tab === 'vaccines' && <ImmunizationCard api={api} patientId={childId} onOpenDocument={onOpenDocument} canAdd onBook={onBookVaccine} />}
         </>

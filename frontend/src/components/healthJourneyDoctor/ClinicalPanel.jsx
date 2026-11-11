@@ -27,7 +27,7 @@ function useActions(api, onChanged) {
 function encounterRows(payload) {
   let rows = [];
   payload.lanes.forEach((l) => {
-    const eps = l.type === 'chronic' ? [l.episode] : l.type === 'acute' ? l.episodes : [];
+    const eps = l.type === 'chronic' ? [l.episode, ...(l.flares || [])] : l.type === 'acute' ? l.episodes : [];
     eps.forEach((ep) => ep.events.forEach((e) => rows.push({ ...e, lane: l.label, category: ep.category, recurrent: !!l.is_recurrent, kind: l.type === 'chronic' ? 'Chronic' : l.is_recurrent ? 'Recurrent' : 'Acute' })));
   });
   // a chronic condition is one problem: one row, from the report that first named it
@@ -58,6 +58,7 @@ export default function ClinicalPanel({ api, payload, onChanged, onOpenDocument,
   const dxPaging = useClientPaging(shown, 8);
   const birth = payload.lanes.find((l) => l.type === 'birth')?.items[0];
   const docs = payload.clinical?.documents;
+  const adult = payload.profile === 'adult';
 
   return (
     <div className="dhj-clin">
@@ -91,6 +92,7 @@ export default function ClinicalPanel({ api, payload, onChanged, onOpenDocument,
           </section>
         )}
 
+        {!adult && (
         <section className="dhj-card" aria-labelledby="clin-problems">
           <h3 id="clin-problems" className="dhj-h3">Chronic &amp; recurrent conditions</h3>
           {problems.length === 0 && <p className="dhj-muted">No chronic or recurrent conditions.</p>}
@@ -112,8 +114,8 @@ export default function ClinicalPanel({ api, payload, onChanged, onOpenDocument,
                 .filter(Boolean).join(' · ')}
             </p>
           )}
-          {docs && <p className="dhj-note">Reports: {docs.DONE} read · {docs.PENDING} pending · {docs.FAILED} failed</p>}
         </section>
+        )}
       </div>
 
       <section className="dhj-card" aria-labelledby="clin-enc">
@@ -155,6 +157,7 @@ export default function ClinicalPanel({ api, payload, onChanged, onOpenDocument,
             onPageChange={dxPaging.setPage} onPageSizeChange={dxPaging.setPageSize} pageSizeOptions={[5, 8, 15, 25]} />
         </div>
       </section>
+      {docs && <p className="dhj-note">Reports: {docs.DONE} read · {docs.PENDING} pending · {docs.FAILED} failed</p>}
     </div>
   );
 }

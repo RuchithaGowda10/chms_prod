@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AppShell }      from "../../components/layout/AppShell";
+import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { PageShell }     from "../../components/common/PageShell";
 import QuickRegisterModal from "../../components/front-desk/QuickRegisterModal";
 import { useToast }      from "../../hooks/useToast";
@@ -973,7 +974,12 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
   );
 
   if (embedded) return content;
-  return <PageShell title="Register New Patient">{content}</PageShell>;
+  return (
+    <PageShell title="">
+      <FrontDeskHeader title="Register Patient" subtitle="Register a family member or dependent. For a new walk-in, use Patient arrival." />
+      {content}
+    </PageShell>
+  );
 }
 
 export default function RegisterPatientPage() {

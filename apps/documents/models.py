@@ -99,6 +99,7 @@ class MedicalDocument(models.Model):
             ENCOUNTER_HANDWRITTEN_RX = "encounter_handwritten_rx"
             LAB_REQUEST = "lab_request"
             LAB_REPORT = "lab_report"
+            INVOICE = "invoice"
     
     IN_PROGRESS = (Status.QUEUED, Status.EXTRACTING, Status.CLASSIFYING)
     CREATED_BY_PATIENT, CREATED_BY_HOSPITAL = "P", "H"
@@ -248,6 +249,9 @@ class ClinicalEvent(models.Model):
     verification_status = models.CharField(max_length=10, choices=VERIFICATION_CHOICES, default=VERIFICATION_PENDING)
     verified_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="u_verified_events")
     verified_at = models.DateTimeField(null=True, blank=True)
+    extracted_icd10 = models.CharField(max_length=20, blank=True)       # as first read from the document; survives a clinician's recoding
+    is_primary = models.BooleanField(default=True)                      # the main diagnosis of that visit or admission
+    attributes = models.JSONField(default=dict, blank=True)             # cancer: site, histology, stage, TNM, intent, disease status as stated in this document
 
     class Meta:
         db_table = "clinical_event"
@@ -283,6 +287,8 @@ class GrowthMeasurement(models.Model):
     weight_pct = models.FloatField(null=True, blank=True)
     height_pct = models.FloatField(null=True, blank=True)
     head_circ_pct = models.FloatField(null=True, blank=True)
+    bmi = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    bmi_category = models.CharField(max_length=12, blank=True)          # adults, Asian cut-offs
     flags = models.JSONField(default=dict, blank=True)
     reference_source = models.CharField(max_length=5, choices=[("who", "WHO"), ("iap", "IAP")], blank=True)
     is_rejected = models.BooleanField(default=False)
@@ -369,6 +375,8 @@ class LabResult(models.Model):
     severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES, default="NORMAL")
     direction = models.CharField(max_length=4, choices=[("LOW", "Low"), ("HIGH", "High")], blank=True)
     result_summary = models.TextField(blank=True)
+    limits_used = models.JSONField(default=dict, blank=True)            # {"key": "ADULT_female", "low": 12, ...}
+    is_derived = models.BooleanField(default=False)                     # calculated here, e.g. eGFR from creatinine
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -396,3 +404,162 @@ class Admission(models.Model):
 
     def __str__(self):
         return f"Admission {self.pk} for patient {self.patient_id} on {self.admitted_on}"
+
+
+# ============================================================== adults (and any age)
+# Added for the adult health journey, as designed in the pediatric_health package: VitalSign, ConditionControl, Medication, Allergy, RiskFactor, Procedure.
+# Each row is read from one document (or entered by staff / the patient). A clinician's correction survives a re-read: is_rejected hides a wrong row.
+class VitalSign(models.Model):
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_vital_signs")
+    document = models.ForeignKey(MedicalDocument, null=True, blank=True, on_delete=models.SET_NULL, related_name="d_vital_signs")
+    source_hospital = models.ForeignKey(Hospital, null=True, blank=True, on_delete=models.SET_NULL, related_name="h_vital_signs")
+    measured_on = models.DateField(db_index=True)
+    systolic = models.PositiveSmallIntegerField(null=True, blank=True)
+    diastolic = models.PositiveSmallIntegerField(null=True, blank=True)
+    pulse = models.PositiveSmallIntegerField(null=True, blank=True)
+    spo2 = models.PositiveSmallIntegerField(null=True, blank=True)
+    temperature_c = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    resp_rate = models.PositiveSmallIntegerField(null=True, blank=True)
+    waist_cm = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    bp_category = models.CharField(max_length=12, blank=True)
+    severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES, default="NORMAL")
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="EXTRACTED")
+    is_rejected = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_vital_sign"
+        indexes = [models.Index(fields=["patient", "measured_on"], name="vital_patient_date_idx")]
+
+    def __str__(self):
+        return f"Vitals {self.pk} for Patient {self.patient.awpid} on {self.measured_on}"
+
+
+class ConditionControl(models.Model):
+    """One assessment per measurement; rebuilt by rebuild_patient() from labs / vitals / flares / oncology status."""
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_condition_controls")
+    document = models.ForeignKey(MedicalDocument, null=True, blank=True, on_delete=models.SET_NULL, related_name="d_condition_controls")
+    condition_group = models.CharField(max_length=40)
+    assessed_on = models.DateField()
+    status = models.CharField(max_length=16)          # CONTROLLED | PARTIAL | UNCONTROLLED | G1..G5 | REMISSION ...
+    metric = models.CharField(max_length=24)          # HBA1C_PCT | BP | EGFR_ML_MIN | FLARES_12M | DISEASE_STATUS
+    value = models.CharField(max_length=24, blank=True)
+    target = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "condition_control"
+        indexes = [models.Index(fields=["patient", "condition_group", "assessed_on"], name="control_patient_group_idx")]
+
+    def __str__(self):
+        return f"{self.condition_group} {self.status} for Patient {self.patient.awpid} on {self.assessed_on}"
+
+
+class Medication(models.Model):
+    """One mention of a medicine in one document. Courses are computed (services.medications)."""
+    STATUS = [("start", "Started"), ("continue", "Continued"), ("change", "Changed"), ("stop", "Stopped")]
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_medications")
+    document = models.ForeignKey(MedicalDocument, null=True, blank=True, on_delete=models.SET_NULL, related_name="d_medications")
+    source_hospital = models.ForeignKey(Hospital, null=True, blank=True, on_delete=models.SET_NULL, related_name="h_medications")
+    seen_on = models.DateField(db_index=True)
+    drug_text = models.CharField(max_length=120)               # as written: "Tab Telma 40 1-0-0"
+    generic_name = models.CharField(max_length=80, db_index=True)
+    drug_class = models.CharField(max_length=60, blank=True)
+    course_type = models.CharField(max_length=10, default="CHRONIC")   # CHRONIC | SHORT | COURSE
+    for_groups = models.JSONField(default=list, blank=True)
+    dose = models.CharField(max_length=40, blank=True)
+    frequency = models.CharField(max_length=40, blank=True)
+    route = models.CharField(max_length=20, blank=True)
+    duration_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS, blank=True)
+    is_known_drug = models.BooleanField(default=True)          # False => not in the drug dictionary, review
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="EXTRACTED")
+    is_rejected = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_medication"
+
+    def __str__(self):
+        return f"{self.drug_text} for Patient {self.patient.awpid} on {self.seen_on}"
+
+
+class Allergy(models.Model):
+    CATEGORY = [("DRUG", "Medicine"), ("FOOD", "Food"), ("ENVIRONMENT", "Environment"), ("OTHER", "Other")]
+    SEVERITY = [("MILD", "Mild"), ("MODERATE", "Moderate"), ("SEVERE", "Severe"), ("ANAPHYLAXIS", "Anaphylaxis")]
+    STATUS = [("ACTIVE", "Active"), ("RESOLVED", "Resolved"), ("NONE_KNOWN", "No known allergies")]
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_allergies")
+    document = models.ForeignKey(MedicalDocument, null=True, blank=True, on_delete=models.SET_NULL, related_name="d_allergies")
+    source_hospital = models.ForeignKey(Hospital, null=True, blank=True, on_delete=models.SET_NULL, related_name="h_allergies")
+    recorded_on = models.DateField()
+    substance = models.CharField(max_length=100)
+    category = models.CharField(max_length=12, choices=CATEGORY, default="OTHER")
+    reaction = models.CharField(max_length=120, blank=True)
+    severity = models.CharField(max_length=12, choices=SEVERITY, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS, default="ACTIVE")
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="EXTRACTED")
+    is_rejected = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_allergy"
+
+    def __str__(self):
+        return f"Allergy to {self.substance} for Patient {self.patient.awpid}"
+
+
+class RiskFactor(models.Model):
+    FACTORS = [("SMOKING", "Smoking"), ("TOBACCO_CHEWING", "Chewing tobacco"), ("ALCOHOL", "Alcohol"),
+               ("PHYSICAL_INACTIVITY", "Low physical activity"), ("FAMILY_HISTORY", "Family history"),
+               ("OCCUPATIONAL", "Work exposure")]
+    STATUS = [("CURRENT", "Current"), ("FORMER", "Former"), ("NEVER", "Never")]
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_risk_factors")
+    document = models.ForeignKey(MedicalDocument, null=True, blank=True, on_delete=models.SET_NULL, related_name="d_risk_factors")
+    source_hospital = models.ForeignKey(Hospital, null=True, blank=True, on_delete=models.SET_NULL, related_name="h_risk_factors")
+    recorded_on = models.DateField()
+    factor = models.CharField(max_length=20, choices=FACTORS)
+    status = models.CharField(max_length=8, choices=STATUS, blank=True)
+    detail = models.CharField(max_length=120, blank=True)      # "10 bidis/day, 20 years"
+    relation = models.CharField(max_length=30, blank=True)     # family history: father, mother ...
+    condition = models.CharField(max_length=120, blank=True)   # family history: "heart attack at 52"
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="EXTRACTED")
+    is_rejected = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_risk_factor"
+
+    def __str__(self):
+        return f"{self.factor} for Patient {self.patient.awpid}"
+
+
+class Procedure(models.Model):
+    KINDS = [("SURGERY", "Surgery"), ("CHEMOTHERAPY", "Chemotherapy"), ("RADIOTHERAPY", "Radiotherapy"),
+             ("DIALYSIS", "Dialysis"), ("CARDIAC_PROCEDURE", "Heart procedure"), ("ENDOSCOPY", "Endoscopy"),
+             ("BIOPSY", "Biopsy"), ("OTHER", "Other")]
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_procedures")
+    document = models.ForeignKey(MedicalDocument, null=True, blank=True, on_delete=models.SET_NULL, related_name="d_procedures")
+    source_hospital = models.ForeignKey(Hospital, null=True, blank=True, on_delete=models.SET_NULL, related_name="h_procedures")
+    performed_on = models.DateField()
+    end_on = models.DateField(null=True, blank=True)           # radiotherapy course, admission for dialysis ...
+    kind = models.CharField(max_length=20, choices=KINDS, default="OTHER")
+    name = models.CharField(max_length=150)                     # "Left modified radical mastectomy", "PTCA to LAD"
+    cycle = models.PositiveSmallIntegerField(null=True, blank=True)   # chemotherapy cycle number
+    related_icd10 = models.CharField(max_length=10, blank=True)
+    related_group = models.CharField(max_length=40, blank=True)
+    details = models.CharField(max_length=150, blank=True)
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="EXTRACTED")
+    is_rejected = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_procedure"
+
+    def __str__(self):
+        return f"{self.name} for Patient {self.patient.awpid} on {self.performed_on}"

@@ -14,13 +14,17 @@ Rules
   excluded from recurrence counts and summary numbers.
 * Recurrence     -> sliding window over episode start dates per group, any
   window rule in config satisfied => RECURRENT.
+* Links (adults) -> a group may have kind FLARE / COMPLICATION / PREGNANCY / ONCOLOGY and
+  parent_groups. After grouping, each FLARE or COMPLICATION episode is linked to the parent
+  episode that covers its date (else the nearest one). "implies" creates the parent when it
+  is missing: a heart attack implies coronary artery disease from that date.
 """
 from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import List, Optional
 
-from .clinical_rules import (age_in_days, classify_condition, max_severity)
+from .clinical_rules import (age_in_days, classify_condition, expand_groups, max_severity)
 from .config import load_config
 
 
@@ -34,6 +38,7 @@ class EventIn:
     is_provisional: bool = False
     document_id: Optional[int] = None
     event_type: str = "DIAGNOSIS"
+    attributes: dict = field(default_factory=dict)      # oncology: site, stage, disease_status ...
 
 
 @dataclass
@@ -50,6 +55,12 @@ class Episode:
     document_ids: List[int] = field(default_factory=list)
     is_provisional: bool = True
     known_group: bool = True
+    kind: str = "ILLNESS"                      # ILLNESS | FLARE | COMPLICATION | PREGNANCY | ONCOLOGY
+    parent_groups: List[str] = field(default_factory=list)
+    parent_key: Optional[str] = None
+    implied: bool = False                      # created because a child episode implies it
+    attributes: dict = field(default_factory=dict)
+    attribute_history: List[dict] = field(default_factory=list)
 
     @property
     def event_count(self):
@@ -65,17 +76,23 @@ class Episode:
             "event_ids": self.event_ids,
             "document_ids": sorted(set(d for d in self.document_ids if d)),
             "is_provisional": self.is_provisional, "known_group": self.known_group,
+            "kind": self.kind, "parent_key": self.parent_key, "implied": self.implied,
+            "attributes": self.attributes,
         }
 
 
-def _absorb(ep: Episode, ev: EventIn):
+def _absorb(ep: Episode, ev: EventIn, floor: Optional[str] = None):
     ep.event_ids.append(ev.id)
     if ev.document_id:
         ep.document_ids.append(ev.document_id)
     ep.last_seen = max(ep.last_seen, ev.event_date)
-    ep.peak_severity = max_severity(ep.peak_severity, ev.severity)
+    ep.peak_severity = max_severity(ep.peak_severity, ev.severity, floor)
     if not ev.is_provisional:
         ep.is_provisional = False
+    if ev.attributes:
+        # latest stated value wins per attribute (events arrive in date order)
+        ep.attributes.update({k: v for k, v in ev.attributes.items() if v not in (None, "")})
+        ep.attribute_history.append({"date": ev.event_date.isoformat(), **ev.attributes})
 
 
 def build_episodes(events: List[EventIn], cfg=None) -> List[Episode]:
@@ -85,24 +102,29 @@ def build_episodes(events: List[EventIn], cfg=None) -> List[Episode]:
     open_acute: dict = {}
     episodes: List[Episode] = []
 
+    implied_from = []          # (child_group_cls, event) pairs whose parent may need creating
+
     for ev in events:
         cls = classify_condition(ev.icd10, cfg)
         group = cls["group"]
         label = cls["label"] or ev.condition_text or group
+        if cls.get("implies"):
+            implied_from.append((cls["implies"], ev))
 
         if cls["category"] == "CHRONIC":
             ep = chronic.get(group)
             if ep is None:
                 ep = Episode(key=f"{group}", group=group, label=label, category="CHRONIC",
                              start=ev.event_date, end=None, last_seen=ev.event_date,
-                             peak_severity="NORMAL", known_group=cls["known"])
+                             peak_severity="NORMAL", known_group=cls["known"], kind=cls["kind"],
+                             parent_groups=cls["parent_groups"])
                 chronic[group] = ep
                 episodes.append(ep)
             # A provisional first mention shouldn't fix the onset date once
             # a confirmed mention arrives.
             if ep.is_provisional and not ev.is_provisional:
                 ep.start = ev.event_date
-            _absorb(ep, ev)
+            _absorb(ep, ev, cls["severity_floor"])
             continue
 
         ep = open_acute.get(group)
@@ -111,13 +133,48 @@ def build_episodes(events: List[EventIn], cfg=None) -> List[Episode]:
             ep = Episode(key=f"{group}:{ev.event_date.isoformat()}", group=group, label=label,
                          category="ACUTE", start=ev.event_date, end=ev.event_date,
                          last_seen=ev.event_date, peak_severity="NORMAL",
-                         known_group=cls["known"])
+                         known_group=cls["known"], kind=cls["kind"], parent_groups=cls["parent_groups"])
             open_acute[group] = ep
             episodes.append(ep)
-        _absorb(ep, ev)
+        _absorb(ep, ev, cls["severity_floor"])
         ep.end = ep.last_seen
 
+    # "implies": a heart attack with no recorded CAD still means CAD from that date
+    for parent_group, ev in implied_from:
+        existing = chronic.get(parent_group)
+        if existing is None:
+            pcls = classify_condition(next(iter(cfg["condition_groups"][parent_group]["icd_prefixes"])), cfg)
+            ep = Episode(key=parent_group, group=parent_group, label=pcls["label"], category=pcls["category"],
+                         start=ev.event_date, end=None, last_seen=ev.event_date, peak_severity="NORMAL",
+                         kind=pcls["kind"], parent_groups=pcls["parent_groups"], implied=True,
+                         is_provisional=ev.is_provisional)
+            chronic[parent_group] = ep
+            episodes.append(ep)
+        elif existing.implied or ev.event_date < existing.start:
+            existing.start = min(existing.start, ev.event_date)
+            if not ev.is_provisional:
+                existing.is_provisional = False
+
+    link_parents(episodes, cfg)
     return sorted(episodes, key=lambda e: (e.start, e.group))
+
+
+def link_parents(episodes: List[Episode], cfg=None):
+    """Attach FLARE / COMPLICATION episodes to the parent episode covering their start date."""
+    cfg = cfg or load_config()
+    for ep in episodes:
+        if not ep.parent_groups or ep.kind not in ("FLARE", "COMPLICATION"):
+            continue
+        wanted = expand_groups(ep.parent_groups, cfg)
+        candidates = [p for p in episodes if p is not ep and p.group in wanted]
+        if not candidates:
+            continue
+        covering = [p for p in candidates if p.start <= ep.start and (p.end is None or p.end >= ep.start)]
+        pool = covering or candidates
+        # prefer the order given in parent_groups (stem match first), then the closest start date
+        order = {g: i for i, g in enumerate(ep.parent_groups)}
+        best = min(pool, key=lambda p: (order.get(p.group, len(order)), abs((p.start - ep.start).days)))
+        ep.parent_key = best.key
 
 
 # ------------------------------------------------------------------ recurrence
@@ -155,8 +212,10 @@ def detect_recurrence(episodes: List[Episode], dob: date, as_of: date, cfg=None)
         eps.sort(key=lambda e: e.start)
         rule = rules.get(group, {})
         age_max = rule.get("age_max_days")
+        age_min = rule.get("age_min_days")
         considered = [e for e in eps
-                      if age_max is None or age_in_days(dob, e.start) <= age_max]
+                      if (age_max is None or age_in_days(dob, e.start) <= age_max)
+                      and (age_min is None or age_in_days(dob, e.start) >= age_min)]
         starts = [e.start for e in considered]
 
         triggered_on, trig_rule, trig_keys = None, None, []
@@ -200,3 +259,20 @@ def detect_recurrence(episodes: List[Episode], dob: date, as_of: date, cfg=None)
             "episode_keys": trig_keys,
         })
     return sorted(out, key=lambda r: (not r["is_recurrent"], r["group"]))
+
+
+def recurrence_outcome(rec: dict, episodes: List[Episode], cfg=None) -> Optional[dict]:
+    """'Wheezing led to asthma': first confirmed episode of a leads_to group starting on/after the flag."""
+    cfg = cfg or load_config()
+    if not rec.get("is_recurrent"):
+        return None
+    targets = expand_groups(cfg.get("leads_to", {}).get(rec["group"], []), cfg)
+    if not targets:
+        return None
+    trig = date.fromisoformat(rec["triggered_on"])
+    hits = sorted((e for e in episodes if e.group in targets and not e.is_provisional and e.start >= trig),
+                  key=lambda e: e.start)
+    if not hits:
+        return None
+    return {"group": hits[0].group, "label": hits[0].label, "diagnosed_on": hits[0].start.isoformat(),
+            "episode_key": hits[0].key}

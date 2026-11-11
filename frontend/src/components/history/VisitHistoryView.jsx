@@ -1,4 +1,6 @@
 /** components/history/VisitHistoryView.jsx */
+import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
+import AppointmentTimingTag from "../common/AppointmentTimingTag";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { FolderOpen, Filter, Search, X, FileText, Download } from "lucide-react";
@@ -90,8 +92,9 @@ function HistoryTable({ rows, role, navigate, docActions, tableClass }) {
             </td>
             <td>
               <span className={`badge ${BADGE[r.status] || "badge--neutral"}`}>
-                {r.status?.replace("_", " ")}
+                {appointmentStatusLabel(r.status)}
               </span>
+              <AppointmentTimingTag appt={r} style={{ marginLeft: 6 }} />
             </td>
             {role === "doctor" && (
               <td>
@@ -254,8 +257,7 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
               <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
               <select className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                 <option value="">Any status</option>
-                <option value="scheduled">Scheduled</option>
-                <option value="waiting">Waiting</option>
+                {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 <option value="vitals_done">Vitals Done</option>
                 <option value="in_progress">In Progress</option>
                 <option value="done">Done</option>

@@ -9,7 +9,7 @@ from apps.hospital_master.models import Hospital
 from apps.patients.models import PatientRelationship
 from apps.hospital_patients.models import HospitalPatient
 
-MAX_AGE_DAYS = 6574
+MAX_AGE_DAYS = None        # optional age cap in days; None = children and adults
 
 SEX_MAP = {"M": "male", "F": "female"}
 
@@ -71,6 +71,11 @@ def ask_llm(system: str, user: str, timeout: int = None) -> str:
 
 def patient_dob_sex(patient):
     return patient.date_of_birth, SEX_MAP.get((patient.gender or "").upper(), "male")
+
+
+def patient_sex(patient):
+    """"male" / "female", or None when the sex is not recorded: adult limits and eGFR depend on it and must not be guessed."""
+    return SEX_MAP.get((patient.gender or "").upper())
 
 
 def doc_type(document):

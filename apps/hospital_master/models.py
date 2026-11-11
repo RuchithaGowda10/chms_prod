@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib.auth.models import User
 from django.db import models
 
@@ -39,12 +41,38 @@ class HospitalParameters(models.Model):
     longitude                = models.FloatField(null=True, blank=True)
     logo                     = models.ImageField(upload_to=get_hospital_logo_path, blank=True, null=True)
     fee_ownership            = models.CharField(max_length=10, choices=FEE_OWNERSHIP_CHOICES, default=FEE_OWNERSHIP_DOCTOR)
-    registration_fee_enabled = models.BooleanField(default=False)
-    registration_fee_amount  = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     default_tax_rate         = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    refund_approval_limit    = models.DecimalField(max_digits=10, decimal_places=2, default=1000)    # a refund above this needs a hospital admin
+    discount_approval_percent = models.DecimalField(max_digits=5, decimal_places=2, default=20)    # a discount above this percent of a bill needs a hospital admin
+    cancellation_policy      = models.CharField(max_length=2, default="RF")    # money paid for a cancelled visit: RF refund, AD move to advance, RT keep
+    cashier_shift_required   = models.BooleanField(default=False)    # cash can only be taken while the cashier has an open shift
 
     class Meta:
         db_table  = "hospital_parameters"
+
+class UserSession(models.Model):
+    """One sign-in on one device, for any kind of account (staff, patient, platform). The refresh token carries this row's id (`sid`); logging out or reusing an old
+    refresh token ends the row. Access tokens are checked locally and need no lookup here."""
+    REVOKED_LOGOUT = "LO"
+    REVOKED_ALL    = "LA"
+    REVOKED_REUSE  = "RU"
+    REVOKED_REASONS = [(REVOKED_LOGOUT, "Logged out"), (REVOKED_ALL, "Logged out everywhere"), (REVOKED_REUSE, "Old refresh token reused")]
+    ACCOUNT_TYPES = [("ST", "Staff"), ("PT", "Patient"), ("PL", "Platform")]
+
+    session_id     = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account_type   = models.CharField(max_length=2, choices=ACCOUNT_TYPES)
+    account_id     = models.CharField(max_length=64)
+    refresh_jti    = models.CharField(max_length=32)
+    prev_jti       = models.CharField(max_length=32, blank=True)
+    rotated_at     = models.DateTimeField(null=True, blank=True)
+    created_at     = models.DateTimeField(auto_now_add=True)
+    revoked_at     = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.CharField(max_length=2, choices=REVOKED_REASONS, blank=True)
+
+    class Meta:
+        db_table = "user_session"
+        indexes = [models.Index(fields=["account_type", "account_id"], name="user_session_account_idx")]
+
 
 # not reviewed
 class Subscription(models.Model):

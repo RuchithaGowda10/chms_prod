@@ -1,5 +1,4 @@
 """core/auth/tests_otp.py — one-time codes and signed-out tokens kept in Redis."""
-import time
 
 from django.test import SimpleTestCase
 
@@ -60,15 +59,3 @@ class ActionTokenTests(SimpleTestCase):
             otp.decode_action_token(token, Purpose.PASSWORD_RESET_STAFF)
         with self.assertRaisesMessage(OTPError, "Invalid verification token"):
             otp.decode_action_token("not-a-token", Purpose.LOGIN_PATIENT)
-
-
-class RevokedTokenTests(SimpleTestCase):
-    def test_a_revoked_token_is_refused_until_it_would_have_expired(self):
-        self.assertFalse(otp.is_revoked("jti-never-seen"))
-        otp.revoke_token("jti-revoked-1", time.time() + 60)
-        self.assertTrue(otp.is_revoked("jti-revoked-1"))
-        self.assertTrue(0 < otp._redis().ttl("revoked:jti-revoked-1") <= 60)
-
-    def test_a_token_that_has_already_expired_is_not_stored(self):
-        otp.revoke_token("jti-expired-1", time.time() - 5)
-        self.assertFalse(otp.is_revoked("jti-expired-1"))

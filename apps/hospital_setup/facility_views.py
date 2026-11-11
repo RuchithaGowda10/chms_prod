@@ -13,7 +13,7 @@ from core.api.response import success, created, error, not_found
 
 from django.db.models import Q
 
-from apps.hospital_setup.models import Branch, BranchDepartment, Department, Floor, Room
+from apps.hospital_setup.models import Branch, BranchDepartment, Department, Floor, Room, RoomType
 from apps.hospital_setup.models import StaffBranchAssignment, StaffUser
 from apps.hospital_setup import room_utils
 from apps.hospital_setup.branch_utils import ensure_default_place
@@ -24,7 +24,8 @@ logger = logging.getLogger(__name__)
 
 from apps.hospital_setup.staff_services import seed_next_numbers
 
-from apps.hospital_setup.facility_serializers import BranchSerializer, BranchDepartmentSerializer, DepartmentSerializer, FloorSerializer, RoomSerializer
+from apps.hospital_setup.facility_serializers import BranchSerializer, BranchDepartmentSerializer, DepartmentSerializer, FloorSerializer, RoomSerializer, RoomTypeSerializer
+from core.api.dropdown_views import DropdownDetailView, DropdownListCreateView
 
 # Rough cap on the base64 photo payload — keeps us comfortably under DRF's
 _MAX_PHOTO_BASE64_CHARS = 1_900_000
@@ -303,12 +304,27 @@ class FloorDetailView(APIView):
 
 # ── Rooms & Room Assignments ──────────────────────────────────────────────────
 
+class RoomTypeListCreateView(DropdownListCreateView):
+    """GET/POST /api/v1/org/room-types/"""
+    model = RoomType
+    serializer_class = RoomTypeSerializer
+    identity_field = "value"
+    model_field = "value"
+
+
+class RoomTypeDetailView(DropdownDetailView):
+    """PATCH/DELETE /api/v1/org/room-types/{id}/"""
+    model = RoomType
+    serializer_class = RoomTypeSerializer
+    identity_field = "value"
+    model_field = "value"
+    # Nothing in the backend branches on a specific room type value
+    system_can_deactivate = True
+
+
 def _room_type_option(db, value):
-    """Looks up the billing.OptionList(list_type="room_type") row a room_type"""
-    from apps.hospital_setup.models import OptionList
-    return OptionList.objects.using(db).filter(
-        list_type=OptionList.LIST_ROOM_TYPE, value=value, is_active=True
-    ).first()
+    """The active room type a room's room_type names, or None."""
+    return RoomType.objects.using(db).filter(value=value, is_active=True).first()
 
 
 def _place_of_department(db, branch_id, department):

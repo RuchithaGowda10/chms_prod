@@ -86,10 +86,10 @@ def doctor_details(staff):
 def sync_catalog(staff, hospital_id):
     """Keep the shared sign-in catalog (mobile or email -> hospital -> login) in step with the staff row."""
     from apps.hospital_master.models import GlobalStaffUserIndexCatalog
-    from apps.hospital_setup.models import ROLE_DOCTOR
+    from apps.hospital_setup.models import ROLE_ALL, ROLE_DOCTOR
     from apps.hospital_setup.rbac import resolve_acts_as
     login = staff.login
-    is_doctor = "doctor" in resolve_acts_as(staff) and staff.get_role() == ROLE_DOCTOR
+    is_doctor = "doctor" in resolve_acts_as(staff) and staff.get_role() in (ROLE_DOCTOR, ROLE_ALL)
     GlobalStaffUserIndexCatalog.objects.using("default").update_or_create(
         user_id=login.pk,
         defaults={"mobile": staff.phone, "email": staff.email or None, "hospital_id": hospital_id,

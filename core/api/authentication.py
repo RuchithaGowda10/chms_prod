@@ -60,12 +60,8 @@ class JWTHospitalAuthentication(BaseAuthentication):
         if token_type and token_type not in ("access",):
             raise AuthenticationFailed("Invalid token type — use an access token.")
 
-        # Revocation check — makes logout actually invalidate a still-unexpired
-        jti = payload.get("jti")
-        if jti:
-            from core.auth.otp import is_revoked
-            if is_revoked(jti):
-                raise AuthenticationFailed("Token has been revoked. Please log in again.")
+        # Logout ends the session behind the refresh token (core/auth/sessions.py); an access token already issued simply runs out its short life,
+        # so no lookup is needed here and Redis is not on the request path.
 
         user = MockUser(payload)
 
@@ -99,9 +95,10 @@ class JWTHospitalAuthentication(BaseAuthentication):
 
         # ── Stale-token / reused-ID guard (patients) ────────────────────────
         if user.role == "patient":
+            from apps.patients.models import Patient
             from apps.patients.services import accounts
             current_awpid = accounts().filter(
-                pk=user.pk, is_active=True
+                pk=user.pk, account_status=Patient.ACCOUNT_ACTIVE
             ).values_list("awpid", flat=True).first()
             if not current_awpid or current_awpid != user.awpid:
                 raise AuthenticationFailed(

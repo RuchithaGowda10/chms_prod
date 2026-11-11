@@ -62,6 +62,7 @@ from apps.patients.views import (
     RecordsShareCloseView,
 )
 from apps.patients.views import EmergencySummaryView
+from apps.patients.deletion import PortalDeleteRequestView
 from apps.patients.views import ConsultPadView
 
 
@@ -92,6 +93,7 @@ portal_urlpatterns = [
     path("prescriptions/<str:hospital_db>/<uuid:pk>/receipt/", PortalPrescriptionReceiptPDFView.as_view(), name="portal-prescription-receipt"),
     path("profile/",                        PortalProfileView.as_view(),      name="portal-profile"),
     path("profile/change-password/",        PortalChangePasswordView.as_view(), name="portal-change-password"),
+    path("profile/delete-request/",         PortalDeleteRequestView.as_view(), name="portal-delete-request"),
     path("profile/mobile-change/request-otp/", PortalMobileChangeRequestOTPView.as_view(), name="portal-mobile-change-request-otp"),
     path("family/",                         PortalFamilyListCreateView.as_view(), name="portal-family"),
     path("family/<str:awpid>/",             PortalFamilyDetailView.as_view(), name="portal-family-detail"),

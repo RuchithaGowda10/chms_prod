@@ -2,8 +2,9 @@
 #   1. Constants           roles, modules, the initial password
 #   2. Facility            Branch, NextNumber, Floor, Department, BranchDepartment, Room
 #   3. Staff and access    UserGroup, StaffUser, StaffBranchAssignment, UserPermission
-#   4. Option lists        OptionList
-#   5. Compliance          RecordAmendment, AuditLog, NotificationLog
+#   4. Option lists        OptionList (payment modes), RoomType
+#   5. Document templates  DocumentTemplate
+#   6. Compliance          RecordAmendment, AuditLog, NotificationLog
 # The hospital's patients, their events and their documents are in apps/hospital_patients.
 
 import uuid
@@ -55,12 +56,10 @@ def hospital_folder(instance_or_alias):
 def staff_file_path(instance, filename):
     return f"{hospital_folder(instance)}/staff/{instance.user_id}/{filename}"
 
-def new_temp_password(length=12):
-    """A one-time password for a new or reset login (shown once to the admin and emailed); the staff member must change it at first sign-in."""
-    import secrets
-    import string
-    chars = string.ascii_letters + string.digits + "!@#$"
-    return "".join(secrets.choice(chars) for _ in range(length))
+# Password of a new or reset login, changed at first sign-in (must_change_password)
+INITIAL_PASSWORD = "atomwalk@123"
+# Password of the demo hospital admins made by the management commands and of an admin password reset
+DEMO_PASSWORD = "demo@123"
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -229,7 +228,7 @@ class StaffUser(models.Model):
     employee_id          = models.CharField(max_length=50, unique=True, null=True, blank=True)
     date_of_birth        = models.DateField(null=True, blank=True)
     gender               = models.CharField(max_length=1, choices=GENDER_CHOICES, blank=True)
-    photo                = models.FileField(upload_to=staff_file_path, blank=True)
+    photo                = models.FileField(upload_to=staff_file_path, max_length=255, blank=True)
     is_active            = models.BooleanField(default=True)
     must_change_password = models.BooleanField(default=True)
     date_joined          = models.DateTimeField(auto_now_add=True)
@@ -245,7 +244,8 @@ class StaffUser(models.Model):
     specialisation       = models.CharField(max_length=100, blank=True)
     consultation_fee     = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     followup_fee         = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
-    digital_signature    = models.FileField(upload_to=staff_file_path, blank=True)
+    followup_free_days   = models.PositiveSmallIntegerField(default=0)    # a follow-up within this many days of the last completed visit with this doctor is free (0: never free)
+    digital_signature    = models.FileField(upload_to=staff_file_path, max_length=255, blank=True)
     known_for            = models.CharField(max_length=300, blank=True)
     prescription_favourites = models.JSONField(default=dict, blank=True)
     updated_at           = models.DateTimeField(auto_now=True)
@@ -290,7 +290,7 @@ class StaffUser(models.Model):
         if self.user_id is None:
             self.user_id = uuid.uuid4()
             login = User.objects.db_manager("default").create_user(
-                username=str(self.user_id), email=pending.get("email") or "", password=new_temp_password(),
+                username=str(self.user_id), email=pending.get("email") or "", password=INITIAL_PASSWORD,
                 first_name=pending.get("first_name", ""), last_name=pending.get("last_name", ""))
             self.__dict__["login"] = login
             self.__dict__.pop("_new_login", None)
@@ -370,22 +370,14 @@ class UserPermission(models.Model):
 
 # ────────────────────────────────────────────────────────────────────────────
 # OPTION LISTS
-# Dropdown lists a hospital can edit: service categories, payment modes, invoice statuses, room types and appointment types.
+# Dropdown lists a hospital can edit: payment modes (OptionList) and room types (RoomType). Service categories are billing.ServiceCategory;
 # ────────────────────────────────────────────────────────────────────────────
+# appointment types are opd.AppointmentType; invoice statuses are constants on billing.Invoice.
 # not reviewed
 class OptionList(models.Model):
-    LIST_SERVICE_CATEGORY = "service_category"
+    """The hospital's editable list of the payment modes it accepts, one row per mode."""
     LIST_PAYMENT_MODE     = "payment_mode"
-    LIST_INVOICE_STATUS   = "invoice_status"
-    LIST_ROOM_TYPE        = "room_type"
-    LIST_APPOINTMENT_TYPE = "appointment_type"
-    LIST_TYPE_CHOICES = [
-        (LIST_SERVICE_CATEGORY, "Service Category"),
-        (LIST_PAYMENT_MODE, "Payment Mode"),
-        (LIST_INVOICE_STATUS, "Invoice Status"),
-        (LIST_ROOM_TYPE, "Room Type"),
-        (LIST_APPOINTMENT_TYPE, "Appointment Type"),
-    ]
+    LIST_TYPE_CHOICES = [(LIST_PAYMENT_MODE, "Payment Mode")]
 
     list_type    = models.CharField(max_length=20, choices=LIST_TYPE_CHOICES)
     value        = models.CharField(max_length=20)
@@ -405,6 +397,49 @@ class OptionList(models.Model):
 
     def __str__(self):
         return f"{self.list_type}:{self.label}"
+
+
+class RoomType(models.Model):
+    """The kinds of room the hospital has (consultation, procedure, ...): its own editable list, chosen when a room is created."""
+    value        = models.CharField(max_length=20, unique=True)
+    label        = models.CharField(max_length=50)
+    is_active    = models.BooleanField(default=True)
+    is_system    = models.BooleanField(default=False)
+    sort_order   = models.PositiveSmallIntegerField(default=0)
+    created_at   = models.DateTimeField(auto_now_add=True)
+    updated_at   = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table  = "room_type"
+        ordering  = ["sort_order", "label"]
+
+    def __str__(self):
+        return self.label
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# DOCUMENT TEMPLATES
+# The HTML a hospital uploaded for one kind of document; without a row (or with it switched off) the built-in default template is used.
+# ────────────────────────────────────────────────────────────────────────────
+class DocumentTemplate(models.Model):
+    """A hospital's own HTML template for one document type (prescription, consultation_note, invoice, handwritten_pages)."""
+    document_type = models.CharField(max_length=30)    # one of apps.hospital_setup.document_templates.DOCUMENT_TYPES
+    name          = models.CharField(max_length=100)
+    html          = models.TextField()
+    is_active     = models.BooleanField(default=True)
+    uploaded_by   = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_document_templates")
+    created_at    = models.DateTimeField(auto_now_add=True)
+    updated_at    = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "document_template"
+        ordering = ["document_type"]
+        constraints = [
+            models.UniqueConstraint(fields=["document_type"], name="uniq_document_template_type"),
+        ]
+
+    def __str__(self):
+        return f"{self.document_type}: {self.name}"
 
 
 # ────────────────────────────────────────────────────────────────────────────

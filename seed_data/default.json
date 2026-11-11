@@ -213,7 +213,6 @@
   "preferred_language": "en",
   "password": "pbkdf2_sha256$600000$lpulw2i8YaIER3plukyUj6$KspX6cKR1GS1BCx2lu0+Y9HKN2ZWyLpUDwhjek7Btmg=",
   "photo": "",
-  "is_active": true,
   "last_login": "2026-10-28T11:13:37.962Z",
   "emergency_contact_name": "",
   "emergency_contact_phone": "",
@@ -247,7 +246,6 @@
   "preferred_language": "en",
   "password": "",
   "photo": "",
-  "is_active": true,
   "last_login": null,
   "emergency_contact_name": "",
   "emergency_contact_phone": "",
@@ -281,7 +279,6 @@
   "preferred_language": "en",
   "password": "",
   "photo": "",
-  "is_active": true,
   "last_login": null,
   "emergency_contact_name": "",
   "emergency_contact_phone": "",
@@ -315,7 +312,6 @@
   "preferred_language": "en",
   "password": "pbkdf2_sha256$600000$rJ6iDuUS2lG0WcNqOxWc7o$Ou7HLoXT8CC+QQJVLXaK7u/5/C74gNsQJ7ahGNQvkT8=",
   "photo": "",
-  "is_active": true,
   "last_login": "2026-10-28T10:39:55.056Z",
   "emergency_contact_name": "",
   "emergency_contact_phone": "",
@@ -349,7 +345,6 @@
   "preferred_language": "en",
   "password": "pbkdf2_sha256$600000$svRQUHeOMF7HXrmaI6WPSj$pdcGU0n/PBKEjl3A87JSSrCCiesFv1VwHLb5qb9GGo4=",
   "photo": "",
-  "is_active": true,
   "last_login": "2026-10-28T11:07:34.197Z",
   "emergency_contact_name": "Gopica Yadav",
   "emergency_contact_phone": "7070707070",
@@ -8656,8 +8651,6 @@
   "longitude": null,
   "logo": "",
   "fee_ownership": "hospital",
-  "registration_fee_enabled": false,
-  "registration_fee_amount": "0.00",
   "default_tax_rate": "0.00"
  }
 },
@@ -8672,8 +8665,6 @@
   "longitude": null,
   "logo": "",
   "fee_ownership": "hospital",
-  "registration_fee_enabled": false,
-  "registration_fee_amount": "0.00",
   "default_tax_rate": "0.00"
  }
 },

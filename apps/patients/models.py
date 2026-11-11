@@ -10,6 +10,13 @@ class Patient(models.Model):
     BLOOD_GROUP_CHOICES = [(g, g) for g in ("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")]
     CREATED_BY_PATIENT, CREATED_BY_HOSPITAL = "patient", "hospital"
     CREATED_BY_CHOICES = [(CREATED_BY_PATIENT, "Patient"), (CREATED_BY_HOSPITAL, "Hospital")]
+    # Where the patient is in closing their account. Anything but "A" cannot sign in.
+    ACCOUNT_ACTIVE, ACCOUNT_DELETE_REQUESTED, ACCOUNT_READY_FOR_VERIFICATION, ACCOUNT_VERIFIED, ACCOUNT_CLOSED = (
+        "A", "DR", "RV", "VD", "CL")
+    ACCOUNT_STATUS_CHOICES = [
+        (ACCOUNT_ACTIVE, "Active"), (ACCOUNT_DELETE_REQUESTED, "Delete requested"), (ACCOUNT_READY_FOR_VERIFICATION, "Ready for verification"),
+        (ACCOUNT_VERIFIED, "Verified"), (ACCOUNT_CLOSED, "Closed"),
+    ]
 
     awpid               = models.CharField(max_length=30, unique=True)
     full_name           = models.CharField(max_length=100)
@@ -23,9 +30,10 @@ class Patient(models.Model):
     preferred_language  = models.CharField(max_length=10, default="en")
     password      = models.CharField(max_length=128, blank=True)
     photo         = models.ImageField(upload_to=patient_photo_path, blank=True, null=True)
-    is_active     = models.BooleanField(default=True)
+    account_status      = models.CharField(max_length=2, choices=ACCOUNT_STATUS_CHOICES, default=ACCOUNT_ACTIVE)
+    hospital_counts     = models.JSONField(default=list, blank=True)    # ids of the hospitals that hold this patient; how many is the length
     last_login    = models.DateTimeField(null=True, blank=True)
-    emergency_contact_name     = models.CharField(max_length=100, blank=True)
+    emergency_contact_name    = models.CharField(max_length=100, blank=True)
     emergency_contact_phone    = models.CharField(max_length=15, blank=True)
     emergency_contact_relation = models.CharField(max_length=30, blank=True)
     alternate_mobile           = models.CharField(max_length=15, blank=True, default="")
@@ -50,6 +58,61 @@ class Patient(models.Model):
 
     def __str__(self):
         return f"{self.full_name} ({self.awpid})"
+
+
+class PatientDeletionRequest(models.Model):
+    """A patient's request to close their account. The Atomwalk admin accepts it, then the nightly batch copies the patient's details to
+    every hospital that holds them, checks the copies, and removes what the patient made. The patient row itself stays."""
+    STATUS_PENDING_REVIEW, STATUS_ACCEPTED, STATUS_COMPLETED = "PR", "AC", "CO"
+    STATUS_CHOICES = [(STATUS_PENDING_REVIEW, "Pending review"), (STATUS_ACCEPTED, "Accepted"), (STATUS_COMPLETED, "Completed")]
+
+    patient             = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="p_deletion_requests")
+    status              = models.CharField(max_length=2, choices=STATUS_CHOICES, default=STATUS_PENDING_REVIEW)
+    requested_at        = models.DateTimeField(auto_now_add=True)
+    reviewed_by_email   = models.EmailField(blank=True)
+    reviewed_at         = models.DateTimeField(null=True, blank=True)
+    hospital_ids_copied = models.JSONField(default=list, blank=True)    # hospitals whose copy is done, so a run that stops part way carries on
+    closed_at           = models.DateTimeField(null=True, blank=True)
+    last_error          = models.TextField(blank=True)
+
+    class Meta:
+        db_table  = "patient_deletion_request"
+        ordering  = ["-requested_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["patient"], condition=~models.Q(status="CO"), name="uniq_open_deletion_request_per_patient"),
+            models.CheckConstraint(check=models.Q(status="PR") | models.Q(reviewed_at__isnull=False), name="deletion_request_decision_is_dated"),
+            models.CheckConstraint(check=~models.Q(status="CO") | models.Q(closed_at__isnull=False), name="deletion_request_completed_is_dated"),
+        ]
+
+    def __str__(self):
+        return f"{self.patient.awpid}: {self.status}"
+
+
+class PatientLifecycleBatch(models.Model):
+    """One nightly run of the batch that marks dormant hospital patients inactive and carries out account closures. Counts and
+    per-hospital results are kept in `details`."""
+    class Status(models.TextChoices):
+        RUNNING = "RN", "Running"
+        COMPLETED = "CO", "Completed"
+        COMPLETED_WITH_ERRORS = "CE", "Completed with errors"
+        FAILED = "FL", "Failed"
+
+    status      = models.CharField(max_length=2, choices=Status.choices, default=Status.RUNNING)
+    started_at  = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    error_count = models.PositiveIntegerField(default=0)
+    details     = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table  = "patient_lifecycle_batch"
+        ordering  = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["status"], condition=models.Q(status="RN"), name="only_one_lifecycle_batch_running"),      # the lock
+            models.CheckConstraint(check=models.Q(status="RN") | models.Q(finished_at__isnull=False), name="lifecycle_batch_finished_is_dated"),
+        ]
+
+    def __str__(self):
+        return f"Batch {self.pk}: {self.status}"
 
 # not reviewed
 class PatientRelationship(models.Model):

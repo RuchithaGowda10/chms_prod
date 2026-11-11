@@ -26,6 +26,8 @@ from apps.opd.views import (
     PrescriptionItemView,
     FavouriteListCreateView,
     FavouriteDeleteView,
+    AppointmentChangeDoctorView,
+    EncounterChargesView,
     AppointmentTypeListCreateView,
     AppointmentTypeDetailView,
 )
@@ -54,6 +56,8 @@ urlpatterns = [
     path("appointments/", in_module(AppointmentListCreateView, "opd").as_view(), name="appointment-list-create"),
     path("appointments/<uuid:pk>/", in_module(AppointmentDetailView, "opd").as_view(), name="appointment-detail"),
     path("appointments/<uuid:pk>/status/", in_module(AppointmentStatusView, "opd").as_view(), name="appointment-status"),
+    path("appointments/<uuid:pk>/change-doctor/", in_module(AppointmentChangeDoctorView, "opd").as_view(), name="appointment-change-doctor"),
+    path("encounters/<uuid:pk>/charges/", in_module(EncounterChargesView, "opd").as_view(), name="encounter-charges"),
     path("appointments/<uuid:pk>/reschedule/", in_module(AppointmentRescheduleView, "opd").as_view(), name="appointment-reschedule"),
     path("appointments/<uuid:pk>/vitals/", in_module(VitalsView, "opd").as_view(), name="vitals"),
 

@@ -16,42 +16,11 @@ from core.api.permissions import IsHospitalStaff, IsDoctorOrNurse, IsFrontDesk
 from apps.hospital_patients.serializers import (
     PatientRegisterSerializer,
     PatientDetailSerializer,
+    PatientEditSerializer,
     PatientSearchSerializer,
 )
 from apps.hospital_patients.services import PatientService
 from apps.hospital_patients.models import HospitalPatient
-
-
-def _maybe_charge_registration_fee(patient, branch_id, hospital_id, db, user):
-    """If this hospital has registration_fee_enabled (Hospital Admin → Settings,"""
-    try:
-        from apps.hospital_master.models import Hospital
-        from apps.hospital_master.services import parameters_of
-        from apps.billing.models import Invoice
-        from apps.billing.services import line_from_request, recompute_invoice_totals
-        from apps.hospital_setup.models import NextNumber
-
-        hospital = Hospital.objects.using("default").get(pk=hospital_id)
-        params = parameters_of(hospital)
-        if not params.registration_fee_enabled or not params.registration_fee_amount:
-            return
-        if not branch_id:
-            return
-
-        invoice_number, _ = NextNumber.next(branch_id, "invoice", db)
-        invoice = Invoice.objects.using(db).create(
-            patient=patient,
-            branch_id=branch_id,
-            invoice_number=invoice_number,
-            status="draft",
-            created_by_id=getattr(user, "id", None),
-            notes="Auto-generated registration fee",
-            lines=[line_from_request({"description": "Registration Fee", "quantity": 1, "unit_price": params.registration_fee_amount,
-                                      "tax_rate": params.default_tax_rate})],
-        )
-        recompute_invoice_totals(invoice, db)
-    except Exception as exc:
-        logger.warning("Could not auto-generate registration fee invoice: %s", exc)
 
 
 class PatientRegisterView(APIView):
@@ -77,7 +46,6 @@ class PatientRegisterView(APIView):
                 message=f"Registration failed: {exc}",
                 status=500,
             )
-        _maybe_charge_registration_fee(patient, request.data.get("branch_id"), request.hospital_id, request.hospital_db, request.user)
 
         from apps.hospital_setup.compliance_services import log_action
         log_action(request, request.hospital_db, action="patient.register",
@@ -188,8 +156,34 @@ class PatientFamilyTreeView(APIView):
         return success(data=result)
 
 
+class PatientActivityStatusView(APIView):
+    """PATCH /api/v1/patients/<id>/activity-status/   {"activity_status": "A" | "NA"}
+    Front desk brings back a patient the hospital had marked inactive (or marks one inactive). Reactivating counts as activity today, so the patient stays
+    active for a full new period."""
+    permission_classes = [IsAuthenticated, IsHospitalStaff]
+
+    def patch(self, request, pk):
+        from datetime import date
+        status = request.data.get("activity_status")
+        if status not in (HospitalPatient.ACTIVITY_ACTIVE, HospitalPatient.ACTIVITY_INACTIVE):
+            return error("activity_status must be A (active) or NA (inactive).", errors={"activity_status": "Invalid."})
+        patient = HospitalPatient.objects.using(request.hospital_db).filter(pk=pk).first()
+        if patient is None:
+            return not_found("Patient not found.")
+        patient.activity_status = status
+        fields = ["activity_status", "updated_at"]
+        if status == HospitalPatient.ACTIVITY_ACTIVE:
+            patient.last_activity_on = date.today()
+            fields.append("last_activity_on")
+        patient.save(using=request.hospital_db, update_fields=fields)
+        from apps.hospital_setup.compliance_services import log_action
+        log_action(request, request.hospital_db, action="patient.activity_status", resource_type="Patient", resource_id=patient.pk, patient_id=patient)
+        return success(data={"patient_id": patient.pk, "activity_status": patient.activity_status, "last_activity_on": patient.last_activity_on},
+                       message="Patient is active again." if status == HospitalPatient.ACTIVITY_ACTIVE else "Patient marked inactive.")
+
+
 class PatientDetailView(APIView):
-    """GET /api/v1/patients/<id>/"""
+    """GET /api/v1/patients/<id>/   PATCH /api/v1/patients/<id>/ (front desk and hospital admin: contact details, or identity with a reason)"""
     permission_classes = [IsAuthenticated, IsHospitalStaff]
 
     def get(self, request, pk):
@@ -203,6 +197,66 @@ class PatientDetailView(APIView):
                     resource_type="Patient", resource_id=patient.pk, patient_id=patient)
 
         return success(data=PatientDetailSerializer(patient).data)
+
+    def patch(self, request, pk):
+        from core.api.permissions import _acts_as, ROLE_FRONT_DESK, ROLE_HOSPITAL_ADMIN
+        from django.db import transaction
+        from apps.hospital_patients.services import _normalize_gender
+        from apps.patients.models import Patient
+
+        if not _acts_as(request.user, ROLE_FRONT_DESK, ROLE_HOSPITAL_ADMIN):
+            return error(message="Only front desk or the hospital admin can edit a patient's details.", status=403)
+        db = request.hospital_db
+        try:
+            hp = HospitalPatient.objects.using(db).get(pk=pk)
+        except HospitalPatient.DoesNotExist:
+            return not_found("Patient not found.")
+        person = Patient.objects.using("default").filter(awpid=hp.awpid).first()
+        if person is None:
+            return not_found("This patient has no shared record.")
+
+        data = request.data.dict() if hasattr(request.data, "dict") else dict(request.data)
+        if "gender" in data:
+            data["gender"] = _normalize_gender(str(data["gender"]))
+        ser = PatientEditSerializer(data=data)
+        if not ser.is_valid():
+            return error(message="Validation error.", errors=ser.errors)
+        new = ser.validated_data
+        reason = (new.pop("reason", "") or "").strip()
+
+        changes = {}
+        for field, value in new.items():
+            old = getattr(person, field)
+            if (old or "") != (value or ""):
+                changes[field] = (old, value)
+        if not changes:
+            return success(data=PatientDetailSerializer(hp).data, message="Nothing was changed.")
+
+        identity_changed = [f for f in PatientEditSerializer.IDENTITY_FIELDS if f in changes]
+        if identity_changed and len(reason) < 3:
+            return error(message="Say why the name, date of birth or gender is being changed.", errors={"reason": ["A reason is required to change the patient's name, date of birth or gender."]})
+
+        with transaction.atomic(using="default"):
+            for field, (_, value) in changes.items():
+                setattr(person, field, value)
+            person.save(using="default", update_fields=list(changes))
+        # a patient whose app account is closed keeps the copy their hospital holds; keep that copy in step
+        snap = hp.patient_identity_snapshot
+        if snap and any(f in changes for f in PatientEditSerializer.IDENTITY_FIELDS):
+            for f in PatientEditSerializer.IDENTITY_FIELDS:
+                if f in changes:
+                    v = changes[f][1]
+                    snap[f] = v.isoformat() if hasattr(v, "isoformat") else v
+            hp.patient_identity_snapshot = snap
+        hp.updated_by_id = getattr(request.user, "id", None)
+        hp.save(using=db, update_fields=["patient_identity_snapshot", "updated_by", "updated_at"] if snap else ["updated_by", "updated_at"])
+
+        from apps.hospital_setup.compliance_services import log_action
+        shown = lambda v: v.isoformat() if hasattr(v, "isoformat") else v
+        log_action(request, db, action="patient.update", resource_type="Patient", resource_id=hp.pk, patient_id=hp,
+                   metadata={"changed": {f: [shown(o), shown(n)] for f, (o, n) in changes.items()}, "reason": reason})
+        hp.__dict__.pop("_patient_details", None)
+        return success(data=PatientDetailSerializer(hp).data, message="Patient details updated.")
 
 
 class PatientHistoryView(APIView):

@@ -83,6 +83,46 @@ class PatientRegisterSerializer(serializers.Serializer):
         return data
 
 
+class PatientEditSerializer(serializers.Serializer):
+    """What the front desk may change on a registered patient. Contact details save directly; name, date of birth and gender (the patient's
+    identity) also need a reason. The main mobile number is not here: it is the patient's sign-in and is changed from their own account."""
+    CONTACT_FIELDS = ("alternate_mobile", "email", "address_line1", "city", "state", "pincode", "blood_group", "marital_status", "nationality",
+                      "occupation", "preferred_language", "emergency_contact_name", "emergency_contact_phone", "emergency_contact_relation")
+    IDENTITY_FIELDS = ("full_name", "date_of_birth", "gender")
+
+    full_name       = serializers.CharField(max_length=100, required=False)
+    date_of_birth   = serializers.DateField(required=False)
+    gender          = serializers.ChoiceField(choices=["M", "F", "O"], required=False)
+    reason          = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+    alternate_mobile = serializers.CharField(max_length=15, required=False, allow_blank=True, validators=[mobile_validator])
+    email            = serializers.EmailField(required=False, allow_blank=True)
+    address_line1    = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    city             = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    state            = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    pincode          = serializers.CharField(max_length=10, required=False, allow_blank=True)
+    blood_group      = serializers.ChoiceField(choices=["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"], required=False, allow_blank=True)
+    marital_status   = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    nationality      = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    occupation       = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    preferred_language = serializers.CharField(max_length=10, required=False)
+    emergency_contact_name     = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    emergency_contact_phone    = serializers.CharField(max_length=15, required=False, allow_blank=True, validators=[mobile_validator])
+    emergency_contact_relation = serializers.CharField(max_length=30, required=False, allow_blank=True)
+
+    def validate_full_name(self, value):
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise serializers.ValidationError("Enter the patient's full name.")
+        return value
+
+    def validate_date_of_birth(self, value):
+        from datetime import date
+        if value > date.today() or value.year < date.today().year - 130:
+            raise serializers.ValidationError("Enter a real date of birth: not in the future and not more than 130 years ago.")
+        return value
+
+
 class PatientDetailSerializer(serializers.BaseSerializer):
     """Full patient detail, read-only: the hospital's own row plus everything from `patient.get_patient_details()`.
     Never exposes internal IDs from other hospitals."""
@@ -97,6 +137,7 @@ class PatientDetailSerializer(serializers.BaseSerializer):
         row = {
             "patient_id": patient.pk, "awpid": patient.awpid, "uhid": patient.uhid,
             "registered_at": patient.registered_at,
+            "activity_status": patient.activity_status, "last_activity_on": patient.last_activity_on,
         }
         details = patient.get_patient_details()
         return {**row, **{name: details[name] for name in self.FROM_DETAILS}}
@@ -109,6 +150,7 @@ class PatientSearchSerializer(serializers.BaseSerializer):
     def to_representation(self, patient):
         row = {
             "patient_id": patient.pk, "awpid": patient.awpid, "uhid": patient.uhid, "registered_at": patient.registered_at,
+            "activity_status": patient.activity_status,
         }
         details = patient.get_patient_details()
         return {**row, **{name: details[name] for name in self.FROM_DETAILS}}

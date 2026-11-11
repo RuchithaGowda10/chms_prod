@@ -141,6 +141,7 @@ const NAV_BY_ROLE = {
     { type: "link",  label: "Hospitals",      iconKey: "hospitals",     to: ROUTES.PLATFORM.HOSPITALS },
     { type: "link",  label: "Subscriptions",  iconKey: "subscriptions", to: ROUTES.PLATFORM.SUBSCRIPTIONS },
     { type: "link",  label: "Users",          iconKey: "users",         to: ROUTES.PLATFORM.USERS },
+    { type: "link",  label: "Patient deletions", iconKey: "compliance", to: ROUTES.PLATFORM.PATIENT_DELETIONS },
     { type: "link",  label: "Vaccination Templates", iconKey: "vaccination", to: ROUTES.PLATFORM.VACCINATION_TEMPLATES },
     { type: "link",  label: "Document Classification", iconKey: "platform", to: ROUTES.PLATFORM.CLASSIFICATION_RULES },
   ],
@@ -159,6 +160,7 @@ const NAV_BY_ROLE = {
     { type: "link",    label: "Billing Reports", iconKey: "reports", to: ROUTES.ADMIN.BILLING_REPORTS },
     { type: "link",    label: "Compliance",   iconKey: "compliance", to: ROUTES.ADMIN.COMPLIANCE },
     { type: "section", label: "System" },
+    { type: "link",    label: "Document Templates", iconKey: "billing", to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
     { type: "link",    label: "Settings",     iconKey: "settings", to: ROUTES.ADMIN.SETTINGS },
     { type: "link",    label: "My Profile",   iconKey: "settings", to: ROUTES.ADMIN.MY_PROFILE },
   ],
@@ -184,19 +186,15 @@ const NAV_BY_ROLE = {
 
   // Redesigned per direct feedback: the old "Patient Intake" nested dropdown
   [ROLES.FRONT_DESK]: [
-    { type: "link",    label: "Dashboard",             iconKey: "fd_dashboard",         to: ROUTES.FRONT_DESK.DASHBOARD },
+    { type: "link",    label: "Overview",              iconKey: "fd_dashboard",         to: ROUTES.FRONT_DESK.DASHBOARD },
+    { type: "link",    label: "Patient arrival",       iconKey: "fd_register",          to: ROUTES.FRONT_DESK.ARRIVAL },
 
-    { type: "section", label: "Patients" },
-    { type: "link",    label: "Search Patients",       iconKey: "fd_search",            to: ROUTES.FRONT_DESK.PATIENTS },
-    { type: "link",    label: "Register Patient",      iconKey: "fd_register",          to: ROUTES.FRONT_DESK.REGISTER_PATIENT },
+    { type: "link",    label: "OPD",                   iconKey: "fd_opd_queue",         to: ROUTES.FRONT_DESK.OPD },
+    { type: "link",    label: "Billing",               iconKey: "fd_billing",           to: ROUTES.FRONT_DESK.BILLING },
 
-    { type: "section", label: "OPD" },
-    { type: "link",    label: "Appointments & Booking",iconKey: "fd_appointments",      to: ROUTES.FRONT_DESK.APPOINTMENTS },
-    { type: "link",    label: "OPD Queue",             iconKey: "fd_opd_queue",         to: ROUTES.FRONT_DESK.QUEUE },
-
-    { type: "section", label: "Records & Finance" },
+    { type: "section", label: "Patients & records" },
+    { type: "link",    label: "Patients",              iconKey: "fd_search",            to: ROUTES.FRONT_DESK.PATIENTS },
     { type: "link",    label: "Visit History",         iconKey: "fd_visit_history",     to: ROUTES.FRONT_DESK.HISTORY },
-    { type: "link",    label: "Billing",                iconKey: "fd_billing",          to: ROUTES.FRONT_DESK.BILLING },
 
     { type: "link",    label: "My Profile",            iconKey: "fd_my_profile",        to: ROUTES.FRONT_DESK.MY_PROFILE },
   ],
@@ -245,6 +243,8 @@ function buildCustomNav(actsAs) {
     roleNav.forEach(item => {
       if (item.type === "link") {
         if (idx > 0 && item.label === "Dashboard") return; // one Dashboard link total
+        // A doctor's own profile is kept on the doctor page; the staff profile page refuses anyone who acts as a doctor.
+        if (item.label === "My Profile" && roles.includes(ROLES.DOCTOR)) item = { ...item, to: ROUTES.DOCTOR.MY_PROFILE };
         if (seenRoutes.has(item.to)) return;
         seenRoutes.add(item.to);
         items.push(item);
@@ -476,7 +476,7 @@ export function AppShell({ children }) {
   const topSearchRef = useRef(null);
 
   // role="custom" staff (a hospital-defined Role — see apps/org/rbac.py)
-  const baseNav = user?.role === "custom"
+  const baseNav = (user?.role === "custom" || user?.role === "all")
     ? buildCustomNav(user?.acts_as)
     : (NAV_BY_ROLE[user?.role] || []);
   const navItems = [...baseNav, ...buildModuleNav(user?.granted_modules, baseNav)];
@@ -491,7 +491,9 @@ export function AppShell({ children }) {
   const initials = (user?.full_name || user?.email || "U")[0].toUpperCase();
   const displayName = user?.full_name || user?.email?.split("@")[0] || "User";
   // role="custom" has no fixed label of its own — the JWT carries the
-  const roleLabel = user?.role === "custom"
+  const roleLabel = user?.role === "all"
+    ? "Solo Practitioner"
+    : user?.role === "custom"
     ? (user?.custom_role_name || "Custom Role")
     : (ROLE_LABELS[user?.role] || "Staff");
   // Front Desk gets a light, search-forward topbar (see the reference
@@ -690,7 +692,7 @@ export function AppShell({ children }) {
                 </button>
                 {profileMenuOpen && (
                   <div className="fdc-profile-menu">
-                    <button onClick={() => { setProfileMenuOpen(false); navigate(ROUTES.FRONT_DESK.MY_PROFILE); }}>
+                    <button onClick={() => { setProfileMenuOpen(false); navigate(user?.role === "all" ? ROUTES.DOCTOR.MY_PROFILE : ROUTES.FRONT_DESK.MY_PROFILE); }}>
                       <UserCircle2Lucide size={15} /> My Profile
                     </button>
                     <button className="danger" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}>

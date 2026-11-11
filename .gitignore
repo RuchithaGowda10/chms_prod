@@ -72,3 +72,17 @@ logs/
 e2e_report*.xlsx
 logs/
 seed_data_trial/
+
+# Local spreadsheets in the repo root (pricing sheets, test reports): working files, not part of the product
+/*.xlsx
+~$*
+
+# Exploratory test scripts that only record what happened; they assert nothing
+core/tests/tests_destructive_probe*.py
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+frontend/.eslintcache
+frontend/.vite/

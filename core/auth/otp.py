@@ -1,14 +1,12 @@
-"""One-time codes, the signed "this identifier just verified a code" tokens, and revoked sign-in tokens — all kept in Redis (settings.REDIS_URL),
+"""One-time codes, the signed "this identifier just verified a code" tokens, kept in Redis (settings.REDIS_URL),
 so they expire on their own and need no database table.
 
 Keys:  otp:<purpose>:<identifier>         the pending code (hash + who it is for + wrong attempts so far), lives OTP_TTL_SECONDS
-       otp-wait:<purpose>:<identifier>    present while a new code may not yet be asked for (RESEND_COOLDOWN_SECONDS)
-       revoked:<jti>                      a signed-out token, lives until that token would have expired anyway"""
+       otp-wait:<purpose>:<identifier>    present while a new code may not yet be asked for (RESEND_COOLDOWN_SECONDS)"""
 
 import hashlib
 import logging
 import secrets
-import time
 from datetime import timedelta
 from functools import lru_cache
 from types import SimpleNamespace
@@ -25,7 +23,6 @@ OTP_TTL_SECONDS = 600
 ACTION_TOKEN_TTL_MINUTES = 10
 MAX_VERIFY_ATTEMPTS = 5
 RESEND_COOLDOWN_SECONDS = 60
-DEFAULT_REVOKE_SECONDS = 7 * 24 * 3600
 
 
 class Purpose:
@@ -45,7 +42,7 @@ class OTPError(Exception):
 
 @lru_cache(maxsize=1)
 def _redis():
-    return redis.Redis.from_url(settings.REDIS_URL, decode_responses=True)
+    return redis.Redis.from_url(settings.REDIS_URL, decode_responses=True, socket_connect_timeout=0.3, socket_timeout=0.5)
 
 
 def generate_code() -> str:
@@ -122,22 +119,6 @@ def decode_action_token(token, expected_purpose):
     if payload.get("token_type") != "otp_action" or payload.get("purpose") != expected_purpose:
         raise OTPError("Invalid verification token.")
     return payload
-
-
-def revoke_token(jti, exp=None):
-    """Sign a token out: it is refused from now until the time it would have expired anyway (`exp`, seconds since 1970)."""
-    seconds = int(exp - time.time()) if exp else DEFAULT_REVOKE_SECONDS
-    if seconds > 0:
-        _redis().set(f"revoked:{jti}", 1, ex=seconds)
-
-
-def is_revoked(jti):
-    """True when the token was signed out. If Redis cannot be reached the check passes (and is logged): the access tokens are short-lived."""
-    try:
-        return bool(_redis().exists(f"revoked:{jti}"))
-    except redis.RedisError:
-        logger.exception("could not check whether token %s was revoked", jti)
-        return False
 
 
 def mask_identifier(identifier: str) -> str:

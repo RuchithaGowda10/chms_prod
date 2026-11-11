@@ -63,7 +63,7 @@ function TabBar({ active, onChange, isAdult }) {
 }
 
 // Sir's health-journey views (insights timeline, growth, immunisation record) for the patient being viewed, one section per tab.
-function InsightsPanel({ awpid, name, section, isAdult = false }) {
+function InsightsPanel({ awpid, name, section }) {
   const navigate = useNavigate();
   // Carries the vaccine to the booking form, which fills the reason from it.
   const bookVaccine = (r) => {
@@ -77,7 +77,7 @@ function InsightsPanel({ awpid, name, section, isAdult = false }) {
   );
   if (!awpid) return null;
   return (
-    <HealthJourney key={`${awpid}-${section}`} http={apiClient} children={children} section={section} isAdult={isAdult} onOpenDocument={openDocument}
+    <HealthJourney key={`${awpid}-${section}`} http={apiClient} children={children} section={section} onOpenDocument={openDocument}
       onBookVaccine={bookVaccine}
       emptyAction={{ label: "Upload a report", onClick: () => navigate(ROUTES.PATIENT.MY_REPORTS) }} />
   );
@@ -139,7 +139,7 @@ export default function PatientRecordsPage() {
 
         {/* ── Health Timeline tab ────────────────────────────────── */}
         {activeTab === "health-timeline" && (
-          <InsightsPanel awpid={patientAwpid || profile?.awpid || ""} name={patientName} section="timeline" isAdult={isAdult} />
+          <InsightsPanel awpid={patientAwpid || profile?.awpid || ""} name={patientName} section={isAdult ? undefined : "timeline"} />
         )}
 
         {/* ── Medicines tab: what each hospital prescribed, newest first ─────────── */}

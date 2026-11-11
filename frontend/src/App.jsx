@@ -27,6 +27,7 @@ const PlatformHospitals  = lazy(() => import("./pages/platform-admin/HospitalsPa
 const PlatformHospitalDetail = lazy(() => import("./pages/platform-admin/HospitalDetailPage"));
 const PlatformSubscriptions = lazy(() => import("./pages/platform-admin/SubscriptionsPage"));
 const PlatformUsers      = lazy(() => import("./pages/platform-admin/UsersPage"));
+const PlatformPatientDeletions = lazy(() => import("./pages/platform-admin/PatientDeletionsPage"));
 const PlatformVaccinationTemplates = lazy(() => import("./pages/platform-admin/VaccinationTemplatesPage"));
 const PlatformClassificationRules = lazy(() => import("./pages/platform-admin/ClassificationRulesPage"));
 
@@ -36,6 +37,7 @@ const AdminStaff     = lazy(() => import("./pages/hospital-admin/StaffPage"));
 const AdminBranches  = lazy(() => import("./pages/hospital-admin/BranchesPage"));
 const AdminRooms     = lazy(() => import("./pages/hospital-admin/RoomsPage"));
 const AdminBillingSetup = lazy(() => import("./pages/hospital-admin/BillingSetupPage"));
+const AdminDocumentTemplates = lazy(() => import("./pages/hospital-admin/DocumentTemplatesPage"));
 const AdminBillingReports = lazy(() => import("./pages/hospital-admin/BillingReportsPage"));
 const AdminCompliance = lazy(() => import("./pages/hospital-admin/CompliancePage"));
 const AdminRoles     = lazy(() => import("./pages/hospital-admin/RolesPage"));
@@ -59,11 +61,11 @@ const NurseHistory   = lazy(() => import("./pages/nurse/HistoryPage"));
 
 // Front Desk
 const FrontDeskDashboard      = lazy(() => import("./pages/front-desk/DashboardPage"));
+const FrontDeskArrival        = lazy(() => import("./pages/front-desk/ArrivalPage"));
 const FrontDeskTriage         = lazy(() => import("./pages/front-desk/TriagePage"));
 const FrontDeskRegisterPatient= lazy(() => import("./pages/front-desk/RegisterPatientPage"));
 const FrontDeskPatients       = lazy(() => import("./pages/front-desk/PatientsPage"));
-const FrontDeskAppointments   = lazy(() => import("./pages/front-desk/AppointmentsPage"));
-const FrontDeskQueue          = lazy(() => import("./pages/front-desk/QueuePage"));
+const FrontDeskOpd            = lazy(() => import("./pages/front-desk/OpdPage"));
 const FrontDeskBilling        = lazy(() => import("./pages/front-desk/BillingPage"));
 const FrontDeskHistory        = lazy(() => import("./pages/front-desk/HistoryPage"));
 
@@ -103,7 +105,7 @@ function ProtectedRoute({ children, roles = [] }) {
 function roleAllowed(user, roles, pathname) {
   if (roles.includes(user.role)) return true;
   if (moduleAllows(user, roles, pathname)) return true;
-  if (user.role !== "custom") return false;
+  if (user.role !== "custom" && user.role !== "all") return false;
   return (user.acts_as || []).some(r => roles.includes(r));
 }
 
@@ -117,7 +119,7 @@ function getDefaultRoute(user) {
     [ROLES.FRONT_DESK]:      ROUTES.FRONT_DESK.DASHBOARD,
     [ROLES.PATIENT]:         ROUTES.PATIENT.DASHBOARD,
   };
-  if (user.role === "custom") {
+  if (user.role === "custom" || user.role === "all") {
     const primary = ACTS_AS_PRIORITY.find(r => (user.acts_as || []).includes(r));
     return primary ? map[primary] : ROUTES.LOGIN;
   }
@@ -150,6 +152,12 @@ function RootRedirect() {
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
+/** An old address that now lives inside another page: go there, keeping what the caller passed along (a selected patient, a hint). */
+function RedirectKeepState({ to }) {
+  const location = useLocation();
+  return <Navigate to={to} replace state={location.state} />;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -184,6 +192,8 @@ export default function App() {
             element={<ProtectedRoute roles={[ROLES.PLATFORM_ADMIN]}><PlatformSubscriptions /></ProtectedRoute>} />
           <Route path={ROUTES.PLATFORM.USERS}
             element={<ProtectedRoute roles={[ROLES.PLATFORM_ADMIN]}><PlatformUsers /></ProtectedRoute>} />
+          <Route path={ROUTES.PLATFORM.PATIENT_DELETIONS}
+            element={<ProtectedRoute roles={[ROLES.PLATFORM_ADMIN]}><PlatformPatientDeletions /></ProtectedRoute>} />
           <Route path={ROUTES.PLATFORM.VACCINATION_TEMPLATES}
             element={<ProtectedRoute roles={[ROLES.PLATFORM_ADMIN]}><PlatformVaccinationTemplates /></ProtectedRoute>} />
           <Route path={ROUTES.PLATFORM.CLASSIFICATION_RULES}
@@ -200,6 +210,8 @@ export default function App() {
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminRooms /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.SERVICES}
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminBillingSetup /></ProtectedRoute>} />
+          <Route path={ROUTES.ADMIN.DOCUMENT_TEMPLATES}
+            element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminDocumentTemplates /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.BILLING_REPORTS}
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminBillingReports /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.COMPLIANCE}
@@ -243,16 +255,18 @@ export default function App() {
           <Route path={ROUTES.FRONT_DESK.DASHBOARD}
             element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskDashboard /></ProtectedRoute>} />
           {/* Kept mounted for backward compatibility / deep links — no longer */}
+          <Route path={ROUTES.FRONT_DESK.ARRIVAL}
+            element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskArrival /></ProtectedRoute>} />
           <Route path={ROUTES.FRONT_DESK.TRIAGE}
             element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskTriage /></ProtectedRoute>} />
           <Route path={ROUTES.FRONT_DESK.REGISTER_PATIENT}
             element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskRegisterPatient /></ProtectedRoute>} />
           <Route path={ROUTES.FRONT_DESK.PATIENTS}
             element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskPatients /></ProtectedRoute>} />
-          <Route path={ROUTES.FRONT_DESK.APPOINTMENTS}
-            element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskAppointments /></ProtectedRoute>} />
-          <Route path={ROUTES.FRONT_DESK.QUEUE}
-            element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskQueue /></ProtectedRoute>} />
+          <Route path={ROUTES.FRONT_DESK.OPD}
+            element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskOpd /></ProtectedRoute>} />
+          <Route path={ROUTES.FRONT_DESK.APPOINTMENTS} element={<RedirectKeepState to={`${ROUTES.FRONT_DESK.OPD}?tab=book`} />} />
+          <Route path={ROUTES.FRONT_DESK.QUEUE} element={<RedirectKeepState to={`${ROUTES.FRONT_DESK.OPD}?tab=queue`} />} />
           <Route path={ROUTES.FRONT_DESK.BILLING}
             element={<ProtectedRoute roles={[ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN]}><FrontDeskBilling /></ProtectedRoute>} />
           <Route path={ROUTES.FRONT_DESK.HISTORY}

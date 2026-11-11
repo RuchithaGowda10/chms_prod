@@ -1,4 +1,4 @@
-"""The generic OptionList views moved to billing.option_list_views; every consumer must still list."""
+"""The generic dropdown views (core/api/dropdown_views.py); every list built on them must still list."""
 
 from core.tests.testing import HospitalDBTestCase, requires_hospital_db
 
@@ -7,7 +7,7 @@ from apps.opd.views import AppointmentTypeListCreateView
 
 
 @requires_hospital_db
-class OptionListViewTests(HospitalDBTestCase):
+class DropdownListViewTests(HospitalDBTestCase):
     def get(self, view, role="front_desk"):
         return self.call_view(view.as_view(), "get", "/x/", user_id=1, role=role)
 

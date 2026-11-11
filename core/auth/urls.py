@@ -7,6 +7,7 @@ from core.auth.views import (
     PermissionsView,
     TokenRefreshView,
     LogoutView,
+    LogoutAllView,
     SetupPasswordView,
     ChangePasswordView,
 )
@@ -25,6 +26,7 @@ urlpatterns = [
     path("login/patient/otp/", PatientOTPLoginView.as_view(), name="patient-login-otp"),
     path("token/refresh/",    TokenRefreshView.as_view(),   name="token-refresh"),
     path("logout/",           LogoutView.as_view(),          name="logout"),
+    path("logout-all/",       LogoutAllView.as_view(),       name="logout-all"),
     path("setup-password/",   SetupPasswordView.as_view(),  name="setup-password"),
     path("change-password/",  ChangePasswordView.as_view(), name="change-password"),
     path("otp/request/",      OTPRequestView.as_view(),      name="otp-request"),

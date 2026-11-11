@@ -14,9 +14,15 @@ from apps.hospital_setup.models import BranchDepartment, StaffUser, hospital_fol
 # ────────────────────────────────────────────────────────────────────────────
 
 class HospitalPatient(models.Model):
+    ACTIVITY_ACTIVE, ACTIVITY_INACTIVE = "A", "NA"
+    ACTIVITY_STATUS_CHOICES = [(ACTIVITY_ACTIVE, "Active"), (ACTIVITY_INACTIVE, "Inactive")]
+
     uhid          = models.CharField(max_length=30, unique=True)
     awpid         = models.CharField(max_length=30, unique=True)
     is_active     = models.BooleanField(default=True)
+    activity_status = models.CharField(max_length=2, choices=ACTIVITY_STATUS_CHOICES, default=ACTIVITY_ACTIVE)    # A active, NA not active: no visit for the hospital's set number of months
+    last_activity_on = models.DateField(null=True, blank=True)    # newest visit, invoice or event; set by the nightly batch and when front desk reactivates
+    patient_identity_snapshot = models.JSONField(null=True, blank=True)    # name, birth date, gender, mobile: copied here when the patient closes their account
     created_by    = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_patients_registered")
     updated_by    = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_patients_updated")
     registered_at = models.DateTimeField(auto_now_add=True)

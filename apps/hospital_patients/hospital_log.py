@@ -80,3 +80,8 @@ def connect(apps):
     ]:
         post_save.connect(receiver, sender=sender, weak=False, dispatch_uid=f"hospital_event_{sender.__name__}")
     pre_save.connect(_remember_signed, sender=OPDEncounter, weak=False, dispatch_uid="hospital_event_encounter_signed")
+
+
+def add_document(db, event, file_key):
+    """Keep `file_key` as one more document of an event (record_document replaces the event's one document instead). Returns the new row."""
+    return HospitalDocument.objects.using(db).create(event=event, file=file_key)

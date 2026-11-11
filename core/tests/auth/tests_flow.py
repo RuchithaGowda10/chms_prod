@@ -7,9 +7,10 @@ from django.conf import settings
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from core.auth.views import LogoutView, TokenRefreshView, _make_tokens
+from core.auth import sessions
+from core.auth.views import LogoutView, LogoutAllView, TokenRefreshView, _make_tokens, _login_tokens
 from apps.hospital_setup.models import StaffUser
-from core.auth.otp import revoke_token
+from apps.hospital_master.models import UserSession
 from apps.hospital_master.models import Subscription, Hospital
 from core.api.authentication import JWTHospitalAuthentication
 from core.tests.testing import HospitalDBTestCase, make_branch, make_staff, requires_hospital_db
@@ -71,23 +72,14 @@ class AuthenticationTests(HospitalDBTestCase):
         with self.assertRaisesMessage(AuthenticationFailed, "access token"):
             self.authenticate(refresh)
 
-    def test_a_revoked_token(self):
-        token = self.access()
-        jti = jwt.decode(token, settings.JWT_SIGNING_KEY, algorithms=["HS256"])["jti"]
-        revoke_token(jti)
-        with self.assertRaisesMessage(AuthenticationFailed, "revoked"):
-            self.authenticate(token)
-
-    def test_logout_revokes_the_access_token_it_was_called_with(self):
-        token = self.access()
-        request = APIRequestFactory().post(
-            "/api/v1/auth/logout/", {}, format="json", HTTP_AUTHORIZATION=f"Bearer {token}",
-        )
-        user, _ = self.authenticate(token)
+    def test_logout_ends_the_session_behind_the_refresh_token(self):
+        pair = _login_tokens(self.staff_payload)
+        sid = jwt.decode(pair["refresh"], settings.JWT_SIGNING_KEY, algorithms=["HS256"])["sid"]
+        user, _ = self.authenticate(pair["access"])
+        request = APIRequestFactory().post("/api/v1/auth/logout/", {"refresh": pair["refresh"]}, format="json", HTTP_AUTHORIZATION=f"Bearer {pair['access']}")
         force_authenticate(request, user=user)
         self.assertEqual(LogoutView.as_view()(request).status_code, 200)
-        with self.assertRaisesMessage(AuthenticationFailed, "revoked"):
-            self.authenticate(token)
+        self.assertIsNotNone(UserSession.objects.using("default").get(pk=sid).revoked_at)
 
     # ── hospital subscription ────────────────────────────────────────────────
     def test_a_frozen_or_suspended_hospital_is_locked_out(self):
@@ -133,7 +125,7 @@ class AuthenticationTests(HospitalDBTestCase):
 
     def test_a_deactivated_patient_account_is_rejected(self):
         acct = self.make_patient()
-        accounts().filter(pk=acct.pk).update(is_active=False)
+        accounts().filter(pk=acct.pk).update(account_status="DR")
         token = _make_tokens({"user_id": acct.pk, "role": "patient", "awpid": acct.awpid})["access"]
         with self.assertRaises(AuthenticationFailed):
             self.authenticate(token)
@@ -159,8 +151,33 @@ class RefreshTests(HospitalDBTestCase):
     def test_an_access_token_is_not_accepted_for_refresh(self):
         self.assertEqual(self.refresh(_make_tokens({"user_id": 7})["access"]).status_code, 401)
 
-    def test_a_revoked_refresh_token_is_refused(self):
-        pair = _make_tokens({"user_id": 7})
-        jti = jwt.decode(pair["refresh"], settings.JWT_SIGNING_KEY, algorithms=["HS256"])["jti"]
-        revoke_token(jti)
+    def test_a_logged_out_session_cannot_refresh(self):
+        pair = _login_tokens({"user_id": 7})
+        sessions.end(jwt.decode(pair["refresh"], settings.JWT_SIGNING_KEY, algorithms=["HS256"])["sid"])
         self.assertEqual(self.refresh(pair["refresh"]).status_code, 401)
+
+    def test_each_refresh_replaces_the_refresh_token(self):
+        pair = _login_tokens({"user_id": 7})
+        first = self.refresh(pair["refresh"])
+        self.assertEqual(first.status_code, 200)
+        self.assertNotEqual(first.data["data"]["refresh"], pair["refresh"])
+
+    def test_reusing_an_old_refresh_token_ends_the_session(self):
+        pair = _login_tokens({"user_id": 7})
+        newer = self.refresh(pair["refresh"]).data["data"]["refresh"]
+        UserSession.objects.using("default").update(rotated_at=sessions.timezone.now() - sessions.GRACE * 2)
+        self.assertEqual(self.refresh(pair["refresh"]).status_code, 401)
+        self.assertEqual(self.refresh(newer).status_code, 401)
+
+    def test_a_second_tab_refreshing_with_the_token_just_replaced_is_let_through(self):
+        pair = _login_tokens({"user_id": 7})
+        self.assertEqual(self.refresh(pair["refresh"]).status_code, 200)
+        self.assertEqual(self.refresh(pair["refresh"]).status_code, 200)
+
+    def test_logout_all_ends_every_device(self):
+        one, two = _login_tokens({"user_id": 7}), _login_tokens({"user_id": 7})
+        request = APIRequestFactory().post("/api/v1/auth/logout-all/", {}, format="json")
+        force_authenticate(request, user=type("U", (), {"pk": 7, "role": "", "is_platform": False, "is_authenticated": True})())
+        self.assertEqual(LogoutAllView.as_view()(request).status_code, 200)
+        self.assertEqual(self.refresh(one["refresh"]).status_code, 401)
+        self.assertEqual(self.refresh(two["refresh"]).status_code, 401)

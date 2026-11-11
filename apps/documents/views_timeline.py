@@ -17,13 +17,16 @@ from apps.patients.models import Patient, RecurrenceFlag
 
 from . import integration as ig
 from .lib_documents import confirmed_q
-from .lib_processing import SHOWN_VACCINES, build_timeline_payload, growth_dob, rebuild_patient
-from .models import BirthHistory, ClinicalEvent, GrowthMeasurement, ImmunizationRecord, MedicalDocument
-from .services.clinical_rules import age_in_months, classify_condition
+from .lib_processing import SHOWN_VACCINES, build_timeline_payload, chronic_groups_of, growth_dob, medication_courses, rebuild_patient
+from .models import (Allergy, BirthHistory, ClinicalEvent, GrowthMeasurement, ImmunizationRecord, MedicalDocument, Medication, Procedure, RiskFactor,
+                     VitalSign)
+from .services.clinical_rules import age_in_days, age_in_months, classify_condition, is_adult, oncology_groups
 from .services.config import load_config
 from .services.config import GROWTH_REFERENCE_DIR
 from .services.growth import INDICATORS, get_table, reference_curves
-from .services.immunization import immunization_status, next_due, resolve_vaccines
+from .services.immunization import adult_immunization_status, immunization_status, next_due, resolve_vaccines
+from .services.records import summarise_allergies
+from .services.vitals import evaluate_vitals
 from .tasks import rebuild_patient_task
 from . import lib_clinical
 
@@ -48,6 +51,9 @@ class PatientAccess:
 
     def clinician_error(self, request):
         return _clinician_or_403(request)
+
+    def shape_payload(self, payload):
+        return payload
 
     def medications(self, request, patient):
         return _medications_prescribed_here(request, patient)
@@ -113,7 +119,7 @@ class PatientHealthTimelineView(PatientAccess, APIView):
         if not p_from or p_from > p_to:
             return Response({"detail": "Invalid period"}, status=status.HTTP_400_BAD_REQUEST)
         audience = self.audience_of(request)
-        return Response(build_timeline_payload(patient, p_from, p_to, audience, hospital_id=None))
+        return Response(self.shape_payload(build_timeline_payload(patient, p_from, p_to, audience, hospital_id=None)))
 
 
 def _medications_prescribed_here(request, patient):
@@ -256,8 +262,13 @@ class PatientImmunizationView(PatientAccess, APIView):
                   "immunization_record_id": v.pk, "source": v.source}
                  for v in ImmunizationRecord.objects.filter(confirmed_q(), patient_id=patient.pk, verification_status__in=SHOWN_VACCINES,
                                                             administered_date__isnull=False)]
-        st = immunization_status(dob, given, date.today())
-        labels = load_config().get("patient_labels", {})
+        cfg = load_config()
+        if is_adult(age_in_days(dob, date.today()), cfg):
+            st = adult_immunization_status(dob, given, date.today(), chronic_groups_of(patient, cfg), cfg)
+        else:
+            st = immunization_status(dob, given, date.today())
+            st["profile"] = "pediatric"
+        labels = cfg.get("patient_labels", {})
         for r in st["rows"]:
             r["status_label"] = labels.get(r["status"], r["status"])
         st["next_due"] = next_due(st)
@@ -348,6 +359,169 @@ class PatientRebuildView(APIView):
         return Response({"status": "queued"}, status=status.HTTP_202_ACCEPTED)
 
 
+# ------------------------------------------------------------------- adults
+VITAL_METRICS = ("bp", "pulse", "spo2", "weight", "bmi")
+
+
+class VitalIn(serializers.Serializer):
+    measured_on = serializers.DateField()
+    systolic = serializers.IntegerField(required=False, allow_null=True, min_value=50, max_value=300)
+    diastolic = serializers.IntegerField(required=False, allow_null=True, min_value=20, max_value=200)
+    pulse = serializers.IntegerField(required=False, allow_null=True, min_value=20, max_value=250)
+    spo2 = serializers.IntegerField(required=False, allow_null=True, min_value=50, max_value=100)
+
+    def validate(self, attrs):
+        if (attrs.get("systolic") is None) != (attrs.get("diastolic") is None):
+            raise serializers.ValidationError("Enter both systolic and diastolic BP")
+        if attrs["measured_on"] > date.today():
+            raise serializers.ValidationError({"measured_on": "Cannot be in the future"})
+        return attrs
+
+
+def _vital_bands(metric, cfg):
+    """Shaded ranges behind a vitals chart, from the same limits that judge each reading: [{"series", "from", "to", "label", "tone"}], an open end is None."""
+    v = cfg.get("vitals", {})
+    if metric == "bp":
+        cats = {c["code"]: c for c in v.get("bp_categories", [])}
+        out = []
+        for series, key in (("systolic", "sys_min"), ("diastolic", "dia_min")):
+            hn, s1, cr = (cats.get(c, {}).get(key) for c in ("HIGH_NORMAL", "STAGE1", "CRISIS"))
+            if None in (hn, s1, cr):
+                continue
+            out += [{"series": series, "from": None, "to": hn, "label": "Normal", "tone": "good"},
+                    {"series": series, "from": hn, "to": s1, "label": "High-normal", "tone": "warning"},
+                    {"series": series, "from": s1, "to": cr, "label": "Raised", "tone": "serious"},
+                    {"series": series, "from": cr, "to": None, "label": "Very high", "tone": "critical"}]
+        return out
+    if metric == "bmi":
+        edges = [round(c["max"] + 0.01, 1) for c in v.get("bmi_categories_asian", []) if "max" in c]
+        if len(edges) == 3:
+            return [{"from": None, "to": edges[0], "label": "Underweight", "tone": "warning"}, {"from": edges[0], "to": edges[1], "label": "Healthy", "tone": "good"},
+                    {"from": edges[1], "to": edges[2], "label": "Overweight", "tone": "warning"}, {"from": edges[2], "to": None, "label": "Obese", "tone": "serious"}]
+        return []
+    if metric == "pulse":
+        lim = v.get("pulse", {})
+        if "low" in lim and "high" in lim:
+            return [{"from": None, "to": lim["low"], "label": "Low", "tone": "warning"}, {"from": lim["low"], "to": lim["high"], "label": "Normal", "tone": "good"},
+                    {"from": lim["high"], "to": None, "label": "High", "tone": "warning"}]
+    return []
+
+
+class PatientVitalsView(PatientAccess, APIView):
+    """GET ?metric=bp|pulse|spo2|weight|bmi -> points + reference lines. POST: a manual reading (clinician or self)."""
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request, awpid):
+        patient, err = self.resolve_patient(request, awpid)
+        if err:
+            return err
+        metric = request.query_params.get("metric", "bp")
+        if metric not in VITAL_METRICS:
+            return Response({"detail": f"metric must be one of {list(VITAL_METRICS)}"}, status=status.HTTP_400_BAD_REQUEST)
+        cfg = load_config()
+        dob, _ = ig.patient_dob_sex(patient)
+        if metric in ("weight", "bmi"):
+            field = "weight_kg" if metric == "weight" else "bmi"
+            points = [{"date": g.measured_on.isoformat(), "value": float(getattr(g, field)), "category": g.bmi_category or None,
+                       "document_id": g.document_id, "source": g.source}
+                      for g in GrowthMeasurement.objects.filter(confirmed_q(), patient=patient, is_rejected=False)
+                      .exclude(**{f"{field}__isnull": True}).order_by("measured_on", "pk")]
+            ref = ([{"value": 23, "label": "Overweight from 23"}, {"value": 25, "label": "Obese from 25"},
+                    {"value": 18.5, "label": "Underweight below 18.5"}] if metric == "bmi" else [])
+            return Response({"metric": metric, "unit": "kg" if metric == "weight" else "kg/m²", "points": points, "reference_lines": ref,
+                             "bands": _vital_bands(metric, cfg), "reference_note": "Asian Indian BMI cut-offs" if metric == "bmi" else None})
+        rows = VitalSign.objects.filter(confirmed_q(), patient=patient, is_rejected=False).order_by("measured_on", "pk")
+        if metric == "bp":
+            points = [{"date": v.measured_on.isoformat(), "systolic": v.systolic, "diastolic": v.diastolic, "category": v.bp_category or None,
+                       "severity": v.severity, "document_id": v.document_id, "source": v.source}
+                      for v in rows if v.systolic is not None]
+            ref = [{"value": 140, "label": "Systolic 140", "series": "systolic"}, {"value": 90, "label": "Diastolic 90", "series": "diastolic"}]
+            return Response({"metric": "bp", "unit": "mmHg", "points": points, "reference_lines": ref,
+                             "bands": _vital_bands("bp", cfg), "reference_note": "High BP from 140/90 (Indian practice)"})
+        points = [{"date": v.measured_on.isoformat(), "value": getattr(v, metric), "document_id": v.document_id,
+                   "severity": evaluate_vitals({metric: getattr(v, metric)}, (v.measured_on - dob).days, cfg)[metric]}
+                  for v in rows if getattr(v, metric) is not None]
+        limits = cfg.get("vitals", {}).get(metric, {})
+        ref = [{"value": value, "label": key.replace("_", " ")} for key, value in limits.items() if key in ("low", "high")]
+        return Response({"metric": metric, "unit": "bpm" if metric == "pulse" else "%", "points": points, "reference_lines": ref, "bands": _vital_bands(metric, cfg), "reference_note": None})
+
+    def post(self, request, awpid):
+        patient, err = self.resolve_patient(request, awpid)
+        if err:
+            return err
+        ser = VitalIn(data=request.data)
+        ser.is_valid(raise_exception=True)
+        dob, _ = ig.patient_dob_sex(patient)
+        judged = evaluate_vitals(ser.validated_data, (ser.validated_data["measured_on"] - dob).days)
+        VitalSign.objects.create(patient_id=patient.pk, source="MANUAL", severity=judged["severity"], bp_category=(judged["bp"] or {}).get("code", ""),
+                                 **ser.validated_data)
+        rebuild_patient(patient.pk)   # BP feeds hypertension control
+        return Response({"status": "created"}, status=status.HTTP_201_CREATED)
+
+
+class PatientMedicationsView(PatientAccess, APIView):
+    """Courses (active first) and allergies."""
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request, awpid):
+        patient, err = self.resolve_patient(request, awpid)
+        if err:
+            return err
+        cfg = load_config()
+        courses = medication_courses(patient, date.today(), cfg, {})
+        allergies = summarise_allergies([
+            {"substance": a.substance, "category": a.category, "reaction": a.reaction, "severity": a.severity, "status": a.status,
+             "recorded_on": a.recorded_on, "document_id": a.document_id, "id": a.pk}
+            for a in Allergy.objects.filter(confirmed_q(), patient=patient, is_rejected=False)])
+        groups = {g: s["label"] for g, s in cfg["condition_groups"].items() if not g.startswith("_")}
+        # show only the indications this patient actually has (metoprolol is "for" HTN, CAD, HF, AF in the dictionary; for this patient it is for HTN and CAD)
+        has = chronic_groups_of(patient, cfg)
+        onc = set(oncology_groups(cfg))
+        for c in courses:
+            mine = [g for g in c.get("for", []) if g in has]
+            if "@ONCOLOGY" in c.get("for", []):
+                mine += sorted(has & onc)
+            c["for_labels"] = [groups.get(g, g) for g in dict.fromkeys(mine)]
+        return Response({"courses": courses, "allergies": allergies, "active": sum(1 for c in courses if c["active"] and c["type"] != "SHORT")})
+
+
+RECORD_MODELS = {"medication": Medication, "allergy": Allergy, "risk-factor": RiskFactor, "vital": VitalSign, "procedure": Procedure,
+                 "growth": GrowthMeasurement}
+
+
+class RecordPatch(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["reject", "restore", "resolve"])
+
+
+class RecordView(APIView):
+    """PATCH /records/<kind>/<id>/  {action: reject | restore | resolve (allergy only)} - clinicians."""
+    permission_classes = (IsAuthenticated,)
+
+    def patch(self, request, kind, record_id):
+        err = _clinician_or_403(request)
+        if err:
+            return err
+        model = RECORD_MODELS.get(kind)
+        if model is None:
+            return Response({"detail": f"kind must be one of {list(RECORD_MODELS)}"}, status=status.HTTP_400_BAD_REQUEST)
+        obj = get_object_or_404(model, pk=record_id)
+        _, err = _patient_or_403(request, obj.patient.awpid)
+        if err:
+            return err
+        ser = RecordPatch(data=request.data)
+        ser.is_valid(raise_exception=True)
+        action = ser.validated_data["action"]
+        if action == "resolve":
+            if model is not Allergy:
+                return Response({"detail": "Only allergies can be resolved"}, status=status.HTTP_400_BAD_REQUEST)
+            obj.status = "RESOLVED"
+        else:
+            obj.is_rejected = action == "reject"
+        obj.save()
+        rebuild_patient_task.delay(obj.patient_id)
+        return Response({"status": "ok", "kind": kind, "id": obj.pk})
+
+
 # ------------------------------------------------------------- emergency code
 # The same four read views, opened by an emergency code (the QR a patient shows) instead of a sign-in. The code names the patient and expires
 # after a short while; nothing can be changed through it.
@@ -374,6 +548,10 @@ class EmergencyAccess(PatientAccess):
 
     def clinician_error(self, request):
         return None
+
+    def shape_payload(self, payload):
+        payload.pop("risk_factors", None)           # lifestyle and family history are not for an emergency responder
+        return payload
 
     def medications(self, request, patient):
         return [{"date": rx["prescribed_on"], "drug_name": it["drug_name"], "dose": it["dose"], "unit": it["unit"], "frequency": it["frequency"],

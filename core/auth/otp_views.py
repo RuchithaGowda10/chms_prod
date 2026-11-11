@@ -69,10 +69,10 @@ def _resolve_patient_target(identifier):
 
     try:
         if identifier.upper().startswith("AWPID-"):
-            return accounts().get(awpid__iexact=identifier, is_active=True)
+            return accounts().get(awpid__iexact=identifier, account_status=Patient.ACCOUNT_ACTIVE)
         if "@" in identifier:
-            return accounts().get(email__iexact=identifier, is_active=True)
-        return accounts_with_mobile(identifier).get(is_active=True)
+            return accounts().get(email__iexact=identifier, account_status=Patient.ACCOUNT_ACTIVE)
+        return accounts_with_mobile(identifier).get(account_status=Patient.ACCOUNT_ACTIVE)
     except Patient.DoesNotExist:
         return None
 
@@ -247,7 +247,7 @@ class PatientForgotPasswordResetView(APIView):
             return error(str(exc))
 
         try:
-            acct = accounts().get(pk=payload.get("target_id"), is_active=True)
+            acct = accounts().get(pk=payload.get("target_id"), account_status=Patient.ACCOUNT_ACTIVE)
         except Patient.DoesNotExist:
             return error("Account not found.")
 
@@ -273,14 +273,14 @@ class PatientOTPLoginView(APIView):
 
         from django.utils import timezone
         try:
-            acct = accounts().get(pk=payload.get("target_id"), is_active=True)
+            acct = accounts().get(pk=payload.get("target_id"), account_status=Patient.ACCOUNT_ACTIVE)
         except Patient.DoesNotExist:
             return error("Account not found.")
 
         acct.last_login = timezone.now()
         acct.save(using="default", update_fields=["last_login"])
 
-        from core.auth.views import _make_tokens
+        from core.auth.views import _login_tokens
         jwt_payload = {
             "user_id":     acct.pk,
             "email":       acct.email,
@@ -292,4 +292,4 @@ class PatientOTPLoginView(APIView):
             "is_platform": False,
         }
         logger.info("Patient OTP login: account_id=%s awpid=%s", acct.pk, acct.awpid)
-        return success(data=_make_tokens(jwt_payload), message="Signed in successfully.")
+        return success(data=_login_tokens(jwt_payload), message="Signed in successfully.")

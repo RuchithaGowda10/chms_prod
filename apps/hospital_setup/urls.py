@@ -23,6 +23,12 @@ from apps.hospital_setup.staff_views import (
     StaffResendInviteView,
 )
 
+from apps.hospital_setup.document_template_views import (
+    DocumentTemplateDefaultView,
+    DocumentTemplateDetailView,
+    DocumentTemplateListView,
+    DocumentTemplatePreviewView,
+)
 from apps.hospital_setup.facility_views import (
     BranchDepartmentDetailView,
     BranchDetailView,
@@ -34,6 +40,8 @@ from apps.hospital_setup.facility_views import (
     FloorListCreateView,
     RoomDetailView,
     RoomListCreateView,
+    RoomTypeDetailView,
+    RoomTypeListCreateView,
 )
 
 urlpatterns = [
@@ -62,9 +70,15 @@ urlpatterns = [
     path("departments/",           in_module(DepartmentListCreateView, "facility").as_view(), name="dept-list-create"),
     path("departments/<int:pk>/",  in_module(DepartmentDetailView, "facility").as_view(),     name="dept-detail"),
     path("branch-departments/<int:pk>/", in_module(BranchDepartmentDetailView, "facility").as_view(), name="branch-dept-detail"),
+    path("room-types/",                        in_module(RoomTypeListCreateView, "facility").as_view(),   name="room-type-list"),
+    path("room-types/<int:pk>/",               in_module(RoomTypeDetailView, "facility").as_view(),       name="room-type-detail"),
     path("rooms/",                             in_module(RoomListCreateView, "facility").as_view(),       name="room-list-create"),
     path("rooms/<int:pk>/",                    in_module(RoomDetailView, "facility").as_view(),           name="room-detail"),
     path("floors/",                            in_module(FloorListCreateView, "facility").as_view(),      name="floor-list-create"),
     path("floors/<int:pk>/",                   in_module(FloorDetailView, "facility").as_view(),          name="floor-detail"),
+    path("document-templates/",                DocumentTemplateListView.as_view(),                        name="document-template-list"),
+    path("document-templates/<str:document_type>/",         DocumentTemplateDetailView.as_view(),         name="document-template-detail"),
+    path("document-templates/<str:document_type>/default/", DocumentTemplateDefaultView.as_view(),        name="document-template-default"),
+    path("document-templates/<str:document_type>/preview/", DocumentTemplatePreviewView.as_view(),        name="document-template-preview"),
     path("departments/availability/",          in_module(DepartmentAvailabilityView, "facility").as_view(), name="dept-availability"),
 ]

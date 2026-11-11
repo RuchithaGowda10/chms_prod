@@ -4,8 +4,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from rest_framework import serializers
 from core.api.serializers import PkModelSerializer
 from core.utils import age_years_months as _age_years_months
-from apps.hospital_setup.models import OptionList
-from apps.opd.models import Appointment, OPDEncounter, Prescription, PrescriptionItem
+from apps.opd.models import Appointment, AppointmentType, OPDEncounter, Prescription, PrescriptionItem
 
 
 def _within(low, high):
@@ -66,7 +65,8 @@ class AppointmentSerializer(PkModelSerializer):
             "doctor_id", "doctor_name", "branch_id", "branch_department_id", "department_name",
             "appointment_type", "visit_type", "status",
             "scheduled_date", "scheduled_time",
-            "token_number", "chief_complaint", "notes", "payment_preference",
+            "token_number", "chief_complaint", "notes", "payment_preference", "consultation_fee",
+            "booked_by_name", "booked_by_phone", "booked_by_relation",
             "room_id", "room_name", "floor",
             "started_at", "completed_at",
             "vitals", "has_encounter", "encounter", "created_at",
@@ -136,13 +136,12 @@ class AppointmentCreateSerializer(PkModelSerializer):
         fields = [
             "patient_id", "doctor_id",
             "appointment_type", "scheduled_date", "scheduled_time", "chief_complaint", "notes",
+            "booked_by_name", "booked_by_phone", "booked_by_relation",
         ]
 
     def validate_appointment_type(self, value):
         hospital_db = self.context.get("hospital_db")
-        if hospital_db and not OptionList.objects.using(hospital_db).filter(
-            list_type=OptionList.LIST_APPOINTMENT_TYPE, value=value, is_active=True,
-        ).exists():
+        if hospital_db and not AppointmentType.objects.using(hospital_db).filter(value=value, is_active=True).exists():
             raise serializers.ValidationError("Not a configured appointment type for this hospital.")
         return value
 
@@ -154,12 +153,13 @@ class AppointmentCreateSerializer(PkModelSerializer):
 
 class AppointmentTypeSerializer(PkModelSerializer):
     """Generic read/write serializer for the appointment-type catalog."""
+    list_item_id = serializers.IntegerField(source="pk", read_only=True)
     name = serializers.CharField(source="label")
 
     class Meta:
-        model  = OptionList
-        fields = ["option_list_id", "name", "value", "is_active", "is_system", "sort_order"]
-        read_only_fields = ["option_list_id", "value", "is_system"]
+        model  = AppointmentType
+        fields = ["list_item_id", "name", "value", "is_active", "is_system", "sort_order"]
+        read_only_fields = ["value", "is_system"]
 
 
 class AppointmentStatusUpdateSerializer(serializers.Serializer):

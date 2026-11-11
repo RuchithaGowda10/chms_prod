@@ -1,6 +1,6 @@
 export const STAFF_ROLE_LABELS = {
   hospital_admin: "Hospital Admin", doctor: "Doctor", nurse: "Nurse",
-  front_desk: "Front Desk",
+  front_desk: "Front Desk", all: "All roles (solo practitioner)",
 };
 
 export const TEST_CATEGORY_LABELS = {

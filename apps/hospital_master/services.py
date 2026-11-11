@@ -4,7 +4,7 @@ import logging
 import threading
 from django.db import connections
 from django.conf import settings
-from apps.hospital_setup.models import ROLE_DOCTOR, StaffUser
+from apps.hospital_setup.models import ROLE_ALL, ROLE_DOCTOR, StaffUser
 from apps.hospital_setup.models import Branch
 
 
@@ -149,9 +149,9 @@ LIMIT_LABELS = {
 def get_usage_counts(db_name):
     """Live counts from one hospital's own database: {doctors, branches, staff}."""
     active = StaffUser.objects.using(db_name).filter(is_active=True)
-    doctors = active.filter(user_group__role=ROLE_DOCTOR).count()
+    doctors = active.filter(user_group__role__in=(ROLE_DOCTOR, ROLE_ALL)).count()
     branches = Branch.objects.using(db_name).filter(is_active=True).count()
-    staff = active.exclude(user_group__role=ROLE_DOCTOR).count()
+    staff = active.exclude(user_group__role__in=(ROLE_DOCTOR, ROLE_ALL)).count()
 
     return {"doctors": doctors, "branches": branches, "staff": staff}
 class LimitCheckFailed(Exception):
@@ -198,17 +198,18 @@ def check_limit(hospital, db_name, resource, increment=1):
         )
 
 
+# The patient portal is on in every plan: a clinic cannot take online bookings or share records without it.
 TIER_FEATURE_DEFAULTS = {
     "starter": {
         "feat_whatsapp": False,
-        "feat_multi_branch": False, "feat_ai_voice": False, "feat_patient_app": False,
+        "feat_multi_branch": False, "feat_ai_voice": False, "feat_patient_app": True,
         "feat_analytics": False, "feat_video": False, "feat_face_recog": False,
         "feat_custom_roles": False,
         "max_doctors": 3, "max_branches": 1, "max_staff": 5,
     },
     "growth": {
         "feat_whatsapp": True,
-        "feat_multi_branch": False, "feat_ai_voice": False, "feat_patient_app": False,
+        "feat_multi_branch": False, "feat_ai_voice": False, "feat_patient_app": True,
         "feat_analytics": False, "feat_video": False, "feat_face_recog": False,
         "feat_custom_roles": False,
         "max_doctors": 10, "max_branches": 1, "max_staff": 15,

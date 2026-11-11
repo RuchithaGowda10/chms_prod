@@ -59,7 +59,7 @@ const QUALIFICATIONS_BY_ROLE = {
 // role="custom" has no fixed label/color of its own (it's a hospital-defined
 function roleDisplay(staff) {
   if (staff.role !== "custom") {
-    return ROLE_LABELS[staff.role] || { label: staff.role, color: "#64748b" };
+    return ROLE_LABELS[staff.role] || (staff.role === "all" ? { label: "Solo Practitioner", color: "#0f766e" } : { label: staff.role, color: "#64748b" });
   }
   const actsAs = staff.custom_role_acts_as || [];
   const color = actsAs.length === 1 ? ROLE_LABELS[actsAs[0]]?.color : "#64748b";
@@ -238,7 +238,7 @@ function InviteModal({ branches, onClose, onInvited, atCapacity, permissions }) 
     phone: "", branch_id: "", department_id: "",
     registration_no: "", specialisation: "", qualification: "", experience_years: "",
     council_name: "", registration_expiry: "",
-    consultation_fee: "", followup_fee: "",
+    consultation_fee: "", followup_fee: "", followup_free_days: "",
   });
 
   // Custom roles (enterprise add-on) — offered in the Role dropdown below
@@ -376,6 +376,8 @@ function InviteModal({ branches, onClose, onInvited, atCapacity, permissions }) 
         } else {
           delete payload.followup_fee;
         }
+        if (form.followup_free_days !== "") payload.followup_free_days = Number(form.followup_free_days) || 0;
+        else delete payload.followup_free_days;
         // Working-hours schedule
         const activeDays = schedule.filter(d => d.is_available);
         if (activeDays.length > 0) {
@@ -691,6 +693,15 @@ function InviteModal({ branches, onClose, onInvited, atCapacity, permissions }) 
                             placeholder="defaults to above"
                           />
                         </div>
+                        <div>
+                          <label style={{ ...labelStyle, marginBottom: 4 }}>Free follow-up (days)</label>
+                          <input
+                            style={inputStyle} type="number" min="0" step="1"
+                            value={form.followup_free_days}
+                            onChange={set("followup_free_days")}
+                            placeholder="0 = never free"
+                          />
+                        </div>
                       </div>
                     )}
                   </div>
@@ -798,7 +809,7 @@ function DoctorProfileModal({ staff, onClose, onSaved }) {
   const { toastSuccess, toastApiError } = useToast();
   const [form, setForm] = useState({
     registration_no: "", specialisation: "", qualification: "",
-    gender: "", experience_years: "", consultation_fee: "", followup_fee: "",
+    gender: "", experience_years: "", consultation_fee: "", followup_fee: "", followup_free_days: "",
   });
   const [schedule, setSchedule] = useState(defaultSchedule());
   const [slotDuration, setSlotDuration] = useState(15);
@@ -941,6 +952,7 @@ function DoctorProfileModal({ staff, onClose, onSaved }) {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div><label style={labelStyle}>New Consultation Fee (₹)</label><input style={inputStyle} type="number" step="0.01" value={form.consultation_fee || ""} onChange={set("consultation_fee")} placeholder="500.00" /></div>
                 <div><label style={labelStyle}>Follow-up Fee (₹, optional)</label><input style={inputStyle} type="number" step="0.01" value={form.followup_fee || ""} onChange={set("followup_fee")} placeholder="defaults to consultation fee" /></div>
+                <div><label style={labelStyle}>Free follow-up (days)</label><input style={inputStyle} type="number" min="0" step="1" value={form.followup_free_days ?? ""} onChange={set("followup_free_days")} placeholder="0 = never free" /></div>
               </div>
 
               {/* Working hours + room tagging — editable here any time, same shape as at invite time */}
@@ -1039,7 +1051,7 @@ function StaffProfileModal({ staff, onClose, onSaved }) {
           <h2 style={{ margin: 0, fontSize: 18 }}>
             Profile — {staff.first_name} {staff.last_name}
             <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 400, color: "var(--color-text-muted)" }}>
-              ({ROLE_LABELS[staff.role]?.label || staff.role})
+              ({ROLE_LABELS[staff.role]?.label || (staff.role === "all" ? "Solo Practitioner" : staff.role)})
             </span>
           </h2>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer" }}>✕</button>
@@ -1188,7 +1200,7 @@ function EditStaffModal({ staff, branches, onClose, onSaved }) {
           <h2 style={{ margin: 0, fontSize: 18 }}>
             Edit — {staff.first_name} {staff.last_name}
             <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 400, color: "var(--color-text-muted)" }}>
-              ({ROLE_LABELS[staff.role]?.label || staff.role})
+              ({ROLE_LABELS[staff.role]?.label || (staff.role === "all" ? "Solo Practitioner" : staff.role)})
             </span>
           </h2>
           <button type="button" onClick={onClose}
@@ -1439,7 +1451,7 @@ export default function StaffPage() {
                     style={{ padding: "6px 12px", borderRadius: 8, border: "1.5px solid var(--color-border)", background: "none", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>
                     Edit
                   </button>
-                  <button onClick={() => s.role === "doctor" ? setDoctorModal(s) : setProfileModal(s)}
+                  <button onClick={() => (s.role === "doctor" || s.role === "all") ? setDoctorModal(s) : setProfileModal(s)}
                     style={{ padding: "6px 12px", borderRadius: 8, border: "1.5px solid var(--color-primary)", background: "none", color: "var(--color-primary)", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>
                     Profile
                   </button>

@@ -30,6 +30,7 @@ import HealthJourney from "../../components/healthJourneyDoctor/HealthJourney";
 import DoctorInsights from "../../components/healthJourneyDoctor/DoctorInsights";
 import { openDocumentWith } from "../../components/healthJourney/openDocument";
 import { FollowUpModal } from "./encounter/FollowUpModal";
+import { AddChargesModal } from "./encounter/AddChargesModal";
 import { DocumentViewerDrawer } from "./encounter/DocumentViewerDrawer";
 import { ConsultPadQRModal } from "./encounter/ConsultPadQRModal";
 import { RecognisedTextModal } from "./encounter/RecognisedTextModal";
@@ -74,6 +75,7 @@ export default function EncounterPage() {
   const [viewerDoc, setViewerDoc] = useState(null); // document currently open in the resizable viewer
   const [activeTab, setActiveTab] = useState("consultation"); // "past" | "consultation" | "timeline"
   const [followUpModalOpen, setFollowUpModalOpen] = useState(false);
+  const [chargesOpen, setChargesOpen] = useState(false);
 
   // Handwriting session — the doctor starts it from this encounter
   const [qrData, setQrData] = useState(null); // { qr_image, pad_url, session_id }
@@ -696,6 +698,9 @@ export default function EncounterPage() {
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <button className="btn-outline" onClick={() => setFollowUpModalOpen(true)} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
               Book Follow-up
+            </button>
+            <button className="btn-outline" onClick={() => setChargesOpen(true)} title="Add a procedure, injection or test to this visit's bill" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+              Add charges
             </button>
             {isClosed ? (
               <>
@@ -1377,6 +1382,7 @@ export default function EncounterPage() {
           onOpenDocument={setViewerDoc}
         />
       </div>
+      {chargesOpen && <AddChargesModal encounterId={id} patientName={enc.patient_name} onClose={() => setChargesOpen(false)} />}
       {followUpModalOpen && (
         <FollowUpModal
           enc={enc}

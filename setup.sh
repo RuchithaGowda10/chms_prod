@@ -8,7 +8,8 @@ echo "=== Atomwalk Healthcare Platform Setup ==="
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 
-# 2. Install dependencies
+# 2. Install dependencies. PDFs are printed by WeasyPrint, which needs the Pango libraries:
+#    Linux: sudo apt install libpango-1.0-0 libpangoft2-1.0-0   Windows: install MSYS2, then in its shell: pacman -S mingw-w64-x86_64-pango
 pip install -r requirements.txt
 
 # 3. Copy .env

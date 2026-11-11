@@ -17,6 +17,7 @@ import API_ENDPOINTS from "../../config/api.config";
 import ROUTES        from "../../config/routes.config";
 import { formatAgeYM } from "../../utils/age";
 import { labelStyle, inputStyle } from "../../styles/formStyles";
+import DeleteAccountCard from "../../components/patient/DeleteAccountCard";
 
 
 const cardStyle = { padding: 0, marginTop: 16, overflow: "hidden" };
@@ -831,6 +832,8 @@ export default function MyProfilePage() {
             </div>
           )}
         </div>
+
+        <DeleteAccountCard />
       </PageShell>
     </AppShell>
   );

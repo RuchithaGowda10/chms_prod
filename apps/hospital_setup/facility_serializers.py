@@ -2,7 +2,7 @@ import re
 
 from rest_framework import serializers
 from core.api.serializers import PkModelSerializer
-from apps.hospital_setup.models import Branch, BranchDepartment, Department, Floor, Room
+from apps.hospital_setup.models import Branch, BranchDepartment, Department, Floor, Room, RoomType
 
 
 class BranchSerializer(PkModelSerializer):
@@ -97,3 +97,12 @@ class RoomSerializer(PkModelSerializer):
 
     def get_department_name(self, obj):
         return obj.branch_department.department.name if obj.branch_department_id else ""
+
+
+class RoomTypeSerializer(PkModelSerializer):
+    list_item_id = serializers.IntegerField(source="pk", read_only=True)
+
+    class Meta:
+        model  = RoomType
+        fields = ["list_item_id", "value", "label", "is_active", "is_system", "sort_order"]
+        read_only_fields = ["is_system"]

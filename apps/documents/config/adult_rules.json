@@ -1,0 +1,279 @@
+{
+  "_meta": {
+    "version": "2026.11.1",
+    "status": "SEED VALUES - require sign-off by a consultant physician (and an oncologist for the oncology section) before production use",
+    "merge": "Loaded after pediatric_health_config.json. condition_groups, recurrence_rules and lab_thresholds are merged key by key (lab analytes merge per age band); every other key is added."
+  },
+
+  "adult_from_days": 6575,
+
+  "condition_groups": {
+    "T2DM":               {"label": "Type 2 diabetes",            "icd_prefixes": ["E11", "E13", "E14"], "category": "CHRONIC"},
+    "HYPERTENSION":       {"label": "High blood pressure",        "icd_prefixes": ["I10", "I11", "I12", "I13", "I15"], "category": "CHRONIC"},
+    "CKD":                {"label": "Chronic kidney disease",     "icd_prefixes": ["N18"], "category": "CHRONIC"},
+    "COPD":               {"label": "COPD",                       "icd_prefixes": ["J44"], "category": "CHRONIC"},
+    "CAD":                {"label": "Coronary artery disease",    "icd_prefixes": ["I20", "I25"], "category": "CHRONIC"},
+    "HEART_FAILURE":      {"label": "Heart failure",              "icd_prefixes": ["I50"], "category": "CHRONIC"},
+    "ATRIAL_FIBRILLATION":{"label": "Atrial fibrillation",        "icd_prefixes": ["I48"], "category": "CHRONIC"},
+    "DYSLIPIDEMIA":       {"label": "High cholesterol",           "icd_prefixes": ["E78"], "category": "CHRONIC"},
+    "HYPERTHYROID":       {"label": "Overactive thyroid",         "icd_prefixes": ["E05"], "category": "CHRONIC"},
+    "OBESITY":            {"label": "Obesity",                    "icd_prefixes": ["E66"], "category": "CHRONIC"},
+    "RHEUMATOID":         {"label": "Rheumatoid arthritis",       "icd_prefixes": ["M05", "M06"], "category": "CHRONIC"},
+    "OSTEOARTHRITIS":     {"label": "Osteoarthritis",             "icd_prefixes": ["M15", "M16", "M17", "M18", "M19"], "category": "CHRONIC"},
+    "GOUT":               {"label": "Gout",                       "icd_prefixes": ["M10"], "category": "CHRONIC"},
+    "LIVER_DISEASE":      {"label": "Chronic liver disease",      "icd_prefixes": ["K70", "K74", "K76.0"], "category": "CHRONIC"},
+    "HIV":                {"label": "HIV",                        "icd_prefixes": ["B20", "B21", "B22", "B23", "B24"], "category": "CHRONIC"},
+    "DEPRESSION":         {"label": "Depression",                 "icd_prefixes": ["F32", "F33"], "category": "CHRONIC"},
+
+    "DIABETIC_KIDNEY":    {"label": "Diabetic kidney disease",    "icd_prefixes": ["E10.2", "E11.2", "E13.2", "E14.2", "N08.3"], "category": "CHRONIC", "kind": "COMPLICATION", "parent_groups": ["T2DM", "T1DM"], "parent_from_stem": true},
+    "DIABETIC_EYE":       {"label": "Diabetic eye disease",       "icd_prefixes": ["E10.3", "E11.3", "E13.3", "E14.3", "H36.0"], "category": "CHRONIC", "kind": "COMPLICATION", "parent_groups": ["T2DM", "T1DM"], "parent_from_stem": true},
+    "DIABETIC_NERVE":     {"label": "Diabetic nerve damage",      "icd_prefixes": ["E10.4", "E11.4", "E13.4", "E14.4", "G63.2"], "category": "CHRONIC", "kind": "COMPLICATION", "parent_groups": ["T2DM", "T1DM"], "parent_from_stem": true},
+    "DIABETIC_FOOT":      {"label": "Diabetic foot / circulation","icd_prefixes": ["E10.5", "E11.5", "E13.5", "E14.5"], "category": "CHRONIC", "kind": "COMPLICATION", "parent_groups": ["T2DM", "T1DM"], "parent_from_stem": true},
+
+    "DKA":                {"label": "Diabetic ketoacidosis",      "icd_prefixes": ["E10.1", "E11.1", "E13.1", "E14.1"], "category": "ACUTE", "merge_days": 7, "kind": "FLARE", "parent_groups": ["T1DM", "T2DM"], "parent_from_stem": true, "severity_floor": "CRITICAL"},
+    "HYPOGLYCEMIA":       {"label": "Low blood sugar episode",    "icd_prefixes": ["E16.0", "E16.1", "E16.2"], "category": "ACUTE", "merge_days": 2, "kind": "FLARE", "parent_groups": ["T2DM", "T1DM"]},
+    "COPD_EXACERBATION":  {"label": "COPD flare-up",              "icd_prefixes": ["J44.0", "J44.1"], "category": "ACUTE", "merge_days": 21, "kind": "FLARE", "parent_groups": ["COPD"], "implies": "COPD"},
+    "HEART_ATTACK":       {"label": "Heart attack",               "icd_prefixes": ["I21", "I22"], "category": "ACUTE", "merge_days": 28, "kind": "FLARE", "parent_groups": ["CAD"], "implies": "CAD", "severity_floor": "CRITICAL"},
+    "UNSTABLE_ANGINA":    {"label": "Unstable angina",            "icd_prefixes": ["I20.0"], "category": "ACUTE", "merge_days": 14, "kind": "FLARE", "parent_groups": ["CAD"], "implies": "CAD"},
+    "HYPERTENSIVE_CRISIS":{"label": "Very high BP episode",       "icd_prefixes": ["I16"], "category": "ACUTE", "merge_days": 3, "kind": "FLARE", "parent_groups": ["HYPERTENSION"], "implies": "HYPERTENSION"},
+    "HF_DECOMPENSATION":  {"label": "Heart failure flare-up",     "icd_prefixes": ["I50.1", "I50.9"], "category": "ACUTE", "merge_days": 21, "kind": "FLARE", "parent_groups": ["HEART_FAILURE"], "implies": "HEART_FAILURE"},
+
+    "STROKE":             {"label": "Stroke",                     "icd_prefixes": ["I61", "I63", "I64"], "category": "ACUTE", "merge_days": 30, "severity_floor": "CRITICAL"},
+    "AKI":                {"label": "Sudden kidney injury",       "icd_prefixes": ["N17"], "category": "ACUTE", "merge_days": 21, "severity_floor": "ABNORMAL"},
+    "SEPSIS":             {"label": "Sepsis",                     "icd_prefixes": ["A40", "A41"], "category": "ACUTE", "merge_days": 21, "severity_floor": "CRITICAL"},
+    "TUBERCULOSIS":       {"label": "Tuberculosis",               "icd_prefixes": ["A15", "A16", "A17", "A18", "A19"], "category": "ACUTE", "merge_days": 300},
+    "MALARIA":            {"label": "Malaria",                    "icd_prefixes": ["B50", "B51", "B52", "B53", "B54"], "category": "ACUTE", "merge_days": 21},
+    "COVID":              {"label": "COVID-19",                   "icd_prefixes": ["U07.1", "U07.2"], "category": "ACUTE", "merge_days": 21},
+    "CELLULITIS":         {"label": "Skin infection",             "icd_prefixes": ["L03"], "category": "ACUTE", "merge_days": 14},
+
+    "PREGNANCY":          {"label": "Pregnancy",                  "icd_prefixes": ["O", "Z33", "Z34", "Z35", "Z36"], "category": "ACUTE", "merge_days": 300, "kind": "PREGNANCY"},
+    "GESTATIONAL_DIABETES":{"label": "Diabetes in pregnancy",     "icd_prefixes": ["O24.4"], "category": "ACUTE", "merge_days": 300, "kind": "COMPLICATION", "parent_groups": ["PREGNANCY"]},
+    "PREECLAMPSIA":       {"label": "High BP in pregnancy",       "icd_prefixes": ["O13", "O14", "O15"], "category": "ACUTE", "merge_days": 300, "kind": "COMPLICATION", "parent_groups": ["PREGNANCY"], "severity_floor": "ABNORMAL"},
+
+    "CANCER_ORAL":        {"label": "Mouth cancer",               "icd_prefixes": ["C00", "C01", "C02", "C03", "C04", "C05", "C06"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_BREAST":      {"label": "Breast cancer",              "icd_prefixes": ["C50"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_CERVIX":      {"label": "Cervical cancer",            "icd_prefixes": ["C53"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_LUNG":        {"label": "Lung cancer",                "icd_prefixes": ["C33", "C34"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_COLORECTAL":  {"label": "Bowel cancer",               "icd_prefixes": ["C18", "C19", "C20"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_PROSTATE":    {"label": "Prostate cancer",            "icd_prefixes": ["C61"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_HEAD_NECK":   {"label": "Throat / head and neck cancer","icd_prefixes": ["C09", "C10", "C11", "C12", "C13", "C14", "C32"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_BLOOD":       {"label": "Blood cancer",               "icd_prefixes": ["C81", "C82", "C83", "C84", "C85", "C88", "C90", "C91", "C92", "C93", "C94", "C95"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_OTHER":       {"label": "Cancer",                     "icd_prefixes": ["C"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "CANCER_IN_SITU":     {"label": "Early (in situ) cancer",     "icd_prefixes": ["D00", "D01", "D02", "D03", "D04", "D05", "D06", "D07", "D09"], "category": "CHRONIC", "kind": "ONCOLOGY"},
+    "METASTASIS":         {"label": "Cancer spread",              "icd_prefixes": ["C77", "C78", "C79"], "category": "CHRONIC", "kind": "COMPLICATION", "parent_groups": ["@ONCOLOGY"], "severity_floor": "ABNORMAL"}
+  },
+
+  "recurrence_rules": {
+    "COPD_EXACERBATION":  {"windows": [{"min_count": 2, "window_months": 12}], "clinical_hint": "Frequent exacerbator - review inhaled therapy and pulmonary rehab"},
+    "HYPOGLYCEMIA":       {"windows": [{"min_count": 2, "window_months": 12}], "clinical_hint": "Recurrent hypoglycaemia - review insulin / sulfonylurea dose"},
+    "HF_DECOMPENSATION":  {"windows": [{"min_count": 2, "window_months": 12}], "clinical_hint": "Repeated heart failure admissions - review GDMT"},
+    "CELLULITIS":         {"windows": [{"min_count": 3, "window_months": 12}]}
+  },
+
+  "leads_to": {
+    "_doc": "When a recurrence flag fires and a confirmed episode of one of these groups starts on/after it, the flag records it as the outcome ('Wheezing led to asthma').",
+    "WHEEZE": ["ASTHMA"],
+    "UTI": ["CKD"],
+    "HYPOGLYCEMIA": [],
+    "COPD_EXACERBATION": []
+  },
+
+  "readmission_days": 30,
+
+  "lab_thresholds": {
+    "HEMOGLOBIN_G_DL":  {"ADULT_male": {"critical_low": 7.0, "low": 13.0, "high": 17.5, "critical_high": 20.0},
+                         "ADULT_female": {"critical_low": 7.0, "low": 12.0, "high": 15.5, "critical_high": 20.0}},
+    "CREATININE_MG_DL": {"ADULT_male": {"high": 1.3, "critical_high": 4.0},
+                         "ADULT_female": {"high": 1.1, "critical_high": 4.0}},
+    "HBA1C_PCT":        {"aliases": ["hba1c", "hb a1c", "a1c", "glycated haemoglobin", "glycated hemoglobin", "glycosylated haemoglobin", "glycosylated hemoglobin"],
+                         "DEFAULT": {"high": 5.6, "critical_high": 14.0}},
+    "EGFR_ML_MIN":      {"aliases": ["egfr", "gfr", "estimated gfr"],
+                         "DEFAULT": {"low": 60, "critical_low": 15}},
+    "LDL_MG_DL":        {"aliases": ["ldl", "ldl cholesterol", "ldl-c", "ldl c"], "DEFAULT": {"high": 130}},
+    "HDL_MG_DL":        {"aliases": ["hdl", "hdl cholesterol", "hdl-c"], "ADULT_male": {"low": 40}, "ADULT_female": {"low": 50}, "DEFAULT": {"low": 40}},
+    "TRIGLYCERIDES_MG_DL": {"aliases": ["triglycerides", "triglyceride", "tg", "s. triglycerides"], "DEFAULT": {"high": 150, "critical_high": 1000}},
+    "TOTAL_CHOLESTEROL_MG_DL": {"aliases": ["total cholesterol", "cholesterol", "s. cholesterol"], "DEFAULT": {"high": 200}},
+    "TSH_MIU_L":        {"aliases": ["tsh", "thyroid stimulating hormone"], "DEFAULT": {"low": 0.4, "high": 4.5, "critical_high": 50}},
+    "ALT_U_L":          {"aliases": ["alt", "sgpt"], "DEFAULT": {"high": 45, "critical_high": 1000}},
+    "AST_U_L":          {"aliases": ["ast", "sgot"], "DEFAULT": {"high": 40, "critical_high": 1000}},
+    "INR":              {"aliases": ["inr", "pt inr", "pt/inr"], "DEFAULT": {"high": 1.2, "critical_high": 5.0}},
+    "TROPONIN_NG_L":    {"aliases": ["troponin", "hs troponin", "hs-trop i", "troponin i", "trop i", "trop t", "hs-ctni"],
+                         "ADULT_male": {"high": 34, "critical_high": 1000}, "ADULT_female": {"high": 16, "critical_high": 1000}, "DEFAULT": {"high": 26, "critical_high": 1000}},
+    "URIC_ACID_MG_DL":  {"aliases": ["uric acid", "s. uric acid"], "ADULT_male": {"high": 7.0}, "ADULT_female": {"high": 6.0}, "DEFAULT": {"high": 6.5}},
+    "URINE_ACR_MG_G":   {"aliases": ["acr", "urine albumin creatinine ratio", "urine albumin-creatinine ratio", "albumin-creatinine ratio", "uacr", "microalbumin creatinine ratio"], "DEFAULT": {"high": 30, "critical_high": 3000}},
+    "PSA_NG_ML":        {"aliases": ["psa", "prostate specific antigen"], "DEFAULT": {"high": 4.0}}
+  },
+
+  "control_rules": {
+    "_doc": "Per chronic condition group. First band that matches wins (min/max inclusive, missing = open). metric: lab:<ANALYTE> | bp | flares | oncology. Status codes map to patient wording in patient_labels.",
+    "T2DM":         {"metric": "lab:HBA1C_PCT", "target": "HbA1c below 7%", "bands": [{"max": 6.99, "status": "CONTROLLED"}, {"max": 8.99, "status": "PARTIAL"}, {"status": "UNCONTROLLED"}]},
+    "T1DM":         {"metric": "lab:HBA1C_PCT", "target": "HbA1c below 7%", "bands": [{"max": 6.99, "status": "CONTROLLED"}, {"max": 8.99, "status": "PARTIAL"}, {"status": "UNCONTROLLED"}]},
+    "HYPERTENSION": {"metric": "bp", "target": "BP below 140/90", "bands": [{"sys_max": 139, "dia_max": 89, "status": "CONTROLLED"}, {"sys_max": 159, "dia_max": 99, "status": "PARTIAL"}, {"status": "UNCONTROLLED"}]},
+    "CKD":          {"metric": "lab:EGFR_ML_MIN", "target": "Kidney function stage (KDIGO)", "kind": "stage",
+                     "bands": [{"min": 90, "status": "G1"}, {"min": 60, "status": "G2"}, {"min": 45, "status": "G3a"}, {"min": 30, "status": "G3b"}, {"min": 15, "status": "G4"}, {"status": "G5"}]},
+    "DIABETIC_KIDNEY": {"metric": "lab:EGFR_ML_MIN", "target": "Kidney function stage (KDIGO)", "kind": "stage",
+                     "bands": [{"min": 90, "status": "G1"}, {"min": 60, "status": "G2"}, {"min": 45, "status": "G3a"}, {"min": 30, "status": "G3b"}, {"min": 15, "status": "G4"}, {"status": "G5"}]},
+    "DYSLIPIDEMIA": {"metric": "lab:LDL_MG_DL", "target": "LDL below 100 mg/dL", "bands": [{"max": 99, "status": "CONTROLLED"}, {"max": 129, "status": "PARTIAL"}, {"status": "UNCONTROLLED"}]},
+    "CAD":          {"metric": "lab:LDL_MG_DL", "target": "LDL below 70 mg/dL", "bands": [{"max": 69, "status": "CONTROLLED"}, {"max": 99, "status": "PARTIAL"}, {"status": "UNCONTROLLED"}]},
+    "HYPOTHYROID":  {"metric": "lab:TSH_MIU_L", "target": "TSH 0.4–4.5", "bands": [{"min": 0.4, "max": 4.5, "status": "CONTROLLED"}, {"min": 0.1, "max": 10, "status": "PARTIAL"}, {"status": "UNCONTROLLED"}]},
+    "COPD":         {"metric": "flares", "flare_group": "COPD_EXACERBATION", "window_days": 365, "target": "No flare-ups in 12 months",
+                     "bands": [{"max": 0, "status": "CONTROLLED"}, {"max": 1, "status": "PARTIAL"}, {"status": "UNCONTROLLED"}]},
+    "HEART_FAILURE":{"metric": "flares", "flare_group": "HF_DECOMPENSATION", "window_days": 365, "target": "No admissions in 12 months",
+                     "bands": [{"max": 0, "status": "CONTROLLED"}, {"max": 1, "status": "PARTIAL"}, {"status": "UNCONTROLLED"}]},
+    "@ONCOLOGY":    {"metric": "oncology", "target": "Disease status stated by the oncologist"}
+  },
+
+  "control_tone": {
+    "CONTROLLED": "good", "PARTIAL": "warning", "UNCONTROLLED": "critical",
+    "G1": "good", "G2": "good", "G3a": "warning", "G3b": "warning", "G4": "critical", "G5": "critical",
+    "NEW": "info", "ON_TREATMENT": "info", "STABLE": "good", "REMISSION": "good",
+    "PROGRESSION": "critical", "RECURRENCE": "critical", "PALLIATIVE": "warning"
+  },
+
+  "vitals": {
+    "_doc": "Adult BP categories (ESH/ISH style, 140/90 diagnostic threshold as used in Indian practice). First match wins. Children's BP needs percentile tables and is not flagged.",
+    "bp_categories": [
+      {"code": "CRISIS",      "sys_min": 180, "dia_min": 110, "severity": "CRITICAL", "label": "Very high"},
+      {"code": "STAGE2",      "sys_min": 160, "dia_min": 100, "severity": "ABNORMAL", "label": "High"},
+      {"code": "STAGE1",      "sys_min": 140, "dia_min": 90,  "severity": "ABNORMAL", "label": "Raised"},
+      {"code": "HIGH_NORMAL", "sys_min": 130, "dia_min": 85,  "severity": "NORMAL",   "label": "High-normal"},
+      {"code": "NORMAL",      "severity": "NORMAL", "label": "Normal"}
+    ],
+    "spo2":  {"low": 94, "critical_low": 90},
+    "pulse": {"low": 50, "high": 100, "critical_low": 40, "critical_high": 130},
+    "bmi_categories_asian": [
+      {"code": "UNDERWEIGHT", "max": 18.49, "label": "Underweight"},
+      {"code": "NORMAL",      "max": 22.99, "label": "Healthy"},
+      {"code": "OVERWEIGHT",  "max": 24.99, "label": "Overweight"},
+      {"code": "OBESE",       "label": "Obese"}
+    ],
+    "plausible": {"systolic": [50, 300], "diastolic": [20, 200], "pulse": [20, 250], "spo2": [50, 100],
+                  "temperature_c": [30, 45], "resp_rate": [4, 80], "waist_cm": [40, 200]}
+  },
+
+  "medications": {
+    "_doc": "generic -> class, what it is usually for, course type (CHRONIC long-term / SHORT course / COURSE = fixed multi-month treatment such as chemotherapy or TB), brand aliases. Courses: mentions of the same generic merge while the gap is below gap_days (long for CHRONIC: uploads are often years apart, and a gap in records is not a stop) and no 'stop' was written.",
+    "gap_days": {"CHRONIC": 1095, "SHORT": 30, "COURSE": 120},
+    "active_within_days": {"CHRONIC": 365, "SHORT": 14, "COURSE": 60},
+    "drugs": {
+      "metformin":          {"class": "Diabetes - metformin", "for": ["T2DM"], "type": "CHRONIC", "aliases": ["glycomet", "glucophage", "gluconorm", "obimet"]},
+      "glimepiride":        {"class": "Diabetes - sulfonylurea", "for": ["T2DM"], "type": "CHRONIC", "aliases": ["amaryl", "glimy", "glimisave"]},
+      "gliclazide":         {"class": "Diabetes - sulfonylurea", "for": ["T2DM"], "type": "CHRONIC", "aliases": ["diamicron", "reclide", "glizid"]},
+      "sitagliptin":        {"class": "Diabetes - DPP-4", "for": ["T2DM"], "type": "CHRONIC", "aliases": ["januvia", "istavel"]},
+      "vildagliptin":       {"class": "Diabetes - DPP-4", "for": ["T2DM"], "type": "CHRONIC", "aliases": ["galvus", "jalra", "zomelis"]},
+      "teneligliptin":      {"class": "Diabetes - DPP-4", "for": ["T2DM"], "type": "CHRONIC", "aliases": ["tenepure", "teneza", "tenglyn"]},
+      "dapagliflozin":      {"class": "Diabetes - SGLT2", "for": ["T2DM", "HEART_FAILURE", "CKD"], "type": "CHRONIC", "aliases": ["forxiga", "oxra", "dapanorm"]},
+      "empagliflozin":      {"class": "Diabetes - SGLT2", "for": ["T2DM", "HEART_FAILURE", "CKD"], "type": "CHRONIC", "aliases": ["jardiance", "gibtulio"]},
+      "insulin glargine":   {"class": "Insulin", "for": ["T2DM", "T1DM"], "type": "CHRONIC", "aliases": ["lantus", "basalog", "glaritus", "toujeo"]},
+      "insulin aspart":     {"class": "Insulin", "for": ["T2DM", "T1DM"], "type": "CHRONIC", "aliases": ["novorapid"]},
+      "human insulin":      {"class": "Insulin", "for": ["T2DM", "T1DM"], "type": "CHRONIC", "aliases": ["actrapid", "human mixtard", "huminsulin", "insugen"]},
+
+      "telmisartan":        {"class": "BP - ARB", "for": ["HYPERTENSION"], "type": "CHRONIC", "aliases": ["telma", "telmikind", "telvas"]},
+      "losartan":           {"class": "BP - ARB", "for": ["HYPERTENSION"], "type": "CHRONIC", "aliases": ["losar", "repace", "covance"]},
+      "olmesartan":         {"class": "BP - ARB", "for": ["HYPERTENSION"], "type": "CHRONIC", "aliases": ["olmy", "olmezest"]},
+      "ramipril":           {"class": "BP - ACE inhibitor", "for": ["HYPERTENSION", "HEART_FAILURE", "CAD"], "type": "CHRONIC", "aliases": ["cardace", "ramistar"]},
+      "enalapril":          {"class": "BP - ACE inhibitor", "for": ["HYPERTENSION", "HEART_FAILURE"], "type": "CHRONIC", "aliases": ["envas", "enam"]},
+      "amlodipine":         {"class": "BP - calcium channel blocker", "for": ["HYPERTENSION"], "type": "CHRONIC", "aliases": ["amlong", "stamlo", "amlokind", "amlopres"]},
+      "cilnidipine":        {"class": "BP - calcium channel blocker", "for": ["HYPERTENSION"], "type": "CHRONIC", "aliases": ["cilacar", "cinod"]},
+      "metoprolol":         {"class": "Beta blocker", "for": ["HYPERTENSION", "CAD", "HEART_FAILURE", "ATRIAL_FIBRILLATION"], "type": "CHRONIC", "aliases": ["metolar", "met xl", "betaloc", "prolomet"]},
+      "bisoprolol":         {"class": "Beta blocker", "for": ["HYPERTENSION", "CAD", "HEART_FAILURE"], "type": "CHRONIC", "aliases": ["concor", "biselect"]},
+      "carvedilol":         {"class": "Beta blocker", "for": ["HEART_FAILURE", "HYPERTENSION"], "type": "CHRONIC", "aliases": ["cardivas", "carloc"]},
+      "chlorthalidone":     {"class": "Diuretic", "for": ["HYPERTENSION"], "type": "CHRONIC", "aliases": ["thalizide", "ctd"]},
+      "hydrochlorothiazide":{"class": "Diuretic", "for": ["HYPERTENSION"], "type": "CHRONIC", "aliases": ["hctz", "aquazide"]},
+      "furosemide":         {"class": "Diuretic", "for": ["HEART_FAILURE", "CKD"], "type": "CHRONIC", "aliases": ["lasix", "frusemide"]},
+      "torsemide":          {"class": "Diuretic", "for": ["HEART_FAILURE", "CKD"], "type": "CHRONIC", "aliases": ["dytor", "tide"]},
+      "spironolactone":     {"class": "Diuretic", "for": ["HEART_FAILURE"], "type": "CHRONIC", "aliases": ["aldactone"]},
+
+      "atorvastatin":       {"class": "Cholesterol - statin", "for": ["DYSLIPIDEMIA", "CAD"], "type": "CHRONIC", "aliases": ["atorva", "lipvas", "storvas", "tonact"]},
+      "rosuvastatin":       {"class": "Cholesterol - statin", "for": ["DYSLIPIDEMIA", "CAD"], "type": "CHRONIC", "aliases": ["rosuvas", "rozavel", "crestor"]},
+      "aspirin":            {"class": "Antiplatelet", "for": ["CAD", "STROKE"], "type": "CHRONIC", "aliases": ["ecosprin", "disprin"]},
+      "clopidogrel":        {"class": "Antiplatelet", "for": ["CAD", "STROKE"], "type": "CHRONIC", "aliases": ["clopilet", "plavix", "deplatt"]},
+      "ticagrelor":         {"class": "Antiplatelet", "for": ["CAD"], "type": "CHRONIC", "aliases": ["brilinta", "axcer"]},
+      "apixaban":           {"class": "Anticoagulant", "for": ["ATRIAL_FIBRILLATION"], "type": "CHRONIC", "aliases": ["eliquis"]},
+      "warfarin":           {"class": "Anticoagulant", "for": ["ATRIAL_FIBRILLATION"], "type": "CHRONIC", "aliases": ["warf", "uniwarfin"]},
+      "isosorbide mononitrate": {"class": "Nitrate", "for": ["CAD"], "type": "CHRONIC", "aliases": ["monotrate", "ismo"]},
+
+      "levothyroxine":      {"class": "Thyroid hormone", "for": ["HYPOTHYROID"], "type": "CHRONIC", "aliases": ["thyronorm", "eltroxin", "thyrox", "lethyrox"]},
+      "carbimazole":        {"class": "Antithyroid", "for": ["HYPERTHYROID"], "type": "CHRONIC", "aliases": ["neo-mercazole", "thyrozole"]},
+
+      "tiotropium":         {"class": "Inhaler - long-acting", "for": ["COPD"], "type": "CHRONIC", "aliases": ["tiova", "spiriva"]},
+      "budesonide formoterol": {"class": "Inhaler - steroid combination", "for": ["ASTHMA", "COPD"], "type": "CHRONIC", "aliases": ["foracort", "symbicort", "budamate"]},
+      "fluticasone salmeterol": {"class": "Inhaler - steroid combination", "for": ["ASTHMA", "COPD"], "type": "CHRONIC", "aliases": ["seroflo", "seretide"]},
+      "budesonide":         {"class": "Inhaler - steroid", "for": ["ASTHMA"], "type": "CHRONIC", "aliases": ["budecort", "pulmicort"]},
+      "montelukast":        {"class": "Leukotriene antagonist", "for": ["ASTHMA"], "type": "CHRONIC", "aliases": ["montair", "romilast", "montek"]},
+      "salbutamol":         {"class": "Inhaler - reliever", "for": ["ASTHMA", "COPD", "WHEEZE"], "type": "SHORT", "aliases": ["asthalin", "ventolin", "levolin", "levosalbutamol"]},
+
+      "methotrexate":       {"class": "DMARD", "for": ["RHEUMATOID"], "type": "CHRONIC", "aliases": ["folitrax", "imutrex"]},
+      "hydroxychloroquine": {"class": "DMARD", "for": ["RHEUMATOID"], "type": "CHRONIC", "aliases": ["hcqs", "plaquenil"]},
+      "febuxostat":         {"class": "Gout", "for": ["GOUT"], "type": "CHRONIC", "aliases": ["febutaz", "zurig"]},
+      "allopurinol":        {"class": "Gout", "for": ["GOUT"], "type": "CHRONIC", "aliases": ["zyloric"]},
+      "sertraline":         {"class": "Antidepressant", "for": ["DEPRESSION"], "type": "CHRONIC", "aliases": ["daxid", "serta"]},
+      "escitalopram":       {"class": "Antidepressant", "for": ["DEPRESSION"], "type": "CHRONIC", "aliases": ["nexito", "cipralex", "stalopam"]},
+      "pantoprazole":       {"class": "Acid reducer", "for": [], "type": "SHORT", "aliases": ["pan", "pantocid", "pan-d"]},
+
+      "isoniazid":          {"class": "TB treatment", "for": ["TUBERCULOSIS"], "type": "COURSE", "aliases": ["inh"]},
+      "rifampicin":         {"class": "TB treatment", "for": ["TUBERCULOSIS"], "type": "COURSE", "aliases": ["r-cin", "rifampin"]},
+      "akt-4":              {"class": "TB treatment", "for": ["TUBERCULOSIS"], "type": "COURSE", "aliases": ["akt 4", "forecox", "hrze"]},
+
+      "amoxicillin clavulanate": {"class": "Antibiotic", "for": [], "type": "SHORT", "aliases": ["augmentin", "moxikind-cv", "clavam"]},
+      "amoxicillin":        {"class": "Antibiotic", "for": [], "type": "SHORT", "aliases": ["mox", "novamox"]},
+      "azithromycin":       {"class": "Antibiotic", "for": [], "type": "SHORT", "aliases": ["azithral", "azee", "zithromax"]},
+      "cefixime":           {"class": "Antibiotic", "for": [], "type": "SHORT", "aliases": ["taxim-o", "zifi", "mahacef"]},
+      "ceftriaxone":        {"class": "Antibiotic", "for": [], "type": "SHORT", "aliases": ["monocef", "oframax", "intacef"]},
+      "nitrofurantoin":     {"class": "Antibiotic", "for": ["UTI"], "type": "SHORT", "aliases": ["niftran", "martifur"]},
+      "paracetamol":        {"class": "Fever / pain", "for": [], "type": "SHORT", "aliases": ["dolo", "crocin", "calpol", "pcm"]},
+
+      "cyclophosphamide":   {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["endoxan", "cytoxan"]},
+      "doxorubicin":        {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["adriamycin", "doxorubicin hcl"]},
+      "paclitaxel":         {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["taxol", "intaxel", "paclitax"]},
+      "docetaxel":          {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["taxotere", "docetere"]},
+      "carboplatin":        {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["paraplatin", "kemocarb"]},
+      "cisplatin":          {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["cisplat", "platinol"]},
+      "5-fluorouracil":     {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["5-fu", "fluorouracil", "5fu"]},
+      "capecitabine":       {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["xeloda", "capegard", "capiibine"]},
+      "gemcitabine":        {"class": "Chemotherapy", "for": ["@ONCOLOGY"], "type": "COURSE", "aliases": ["gemzar", "gemcite"]},
+      "trastuzumab":        {"class": "Targeted therapy", "for": ["CANCER_BREAST"], "type": "COURSE", "aliases": ["herceptin", "hertraz", "vivitra"]},
+      "imatinib":           {"class": "Targeted therapy", "for": ["CANCER_BLOOD"], "type": "COURSE", "aliases": ["gleevec", "veenat", "imatib"]},
+      "tamoxifen":          {"class": "Hormone therapy", "for": ["CANCER_BREAST"], "type": "CHRONIC", "aliases": ["nolvadex", "tamodex"]},
+      "letrozole":          {"class": "Hormone therapy", "for": ["CANCER_BREAST"], "type": "CHRONIC", "aliases": ["femara", "letroz", "letoval"]},
+      "anastrozole":        {"class": "Hormone therapy", "for": ["CANCER_BREAST"], "type": "CHRONIC", "aliases": ["arimidex", "altraz", "armotraz"]}
+    }
+  },
+
+  "adult_immunization": {
+    "_doc": "Adult reminders (not a fixed schedule): each rule says when a dose is due from the last one given. 'if_groups' = recommended because of these conditions; 'min_age_years' = recommended for everyone above that age. VERIFY against the current API / national adult schedule.",
+    "source": "Adult vaccination reminders (verify against current API guidance)",
+    "grace_days": 90,
+    "rules": [
+      {"code": "FLU_ANNUAL", "vaccine": "Influenza", "every_days": 365, "min_age_years": 50,
+       "if_groups": ["T2DM", "T1DM", "COPD", "ASTHMA", "CAD", "HEART_FAILURE", "CKD", "DIABETIC_KIDNEY", "LIVER_DISEASE", "HIV", "@ONCOLOGY", "PREGNANCY"]},
+      {"code": "TD_10Y", "vaccine": "Tdap", "every_days": 3650, "min_age_years": 18},
+      {"code": "PNEUMO", "vaccine": "Pneumococcal (PCV)", "once": true, "min_age_years": 65,
+       "if_groups": ["T2DM", "T1DM", "COPD", "CAD", "HEART_FAILURE", "CKD", "DIABETIC_KIDNEY", "LIVER_DISEASE", "HIV", "@ONCOLOGY"]},
+      {"code": "ZOSTER", "vaccine": "Shingles (zoster)", "once": true, "min_age_years": 50},
+      {"code": "HEPB_ADULT", "vaccine": "Hepatitis B", "once": true, "if_groups": ["CKD", "DIABETIC_KIDNEY", "LIVER_DISEASE", "HIV"]}
+    ],
+    "extra_aliases": {"Shingles (zoster)": ["zoster", "shingrix", "shingles"], "Pneumococcal (PCV)": ["ppsv23", "pneumovax", "pcv20", "pcv15"], "Tdap": ["td", "tetanus", "tt injection", "tetanus toxoid"]}
+  },
+
+  "risk_factors": {
+    "_doc": "Extracted facts. Latest status per factor is shown; history kept.",
+    "factors": {
+      "SMOKING":            {"label": "Smoking", "aliases": ["smoker", "bidi", "cigarette", "pack-years", "pack years"]},
+      "TOBACCO_CHEWING":    {"label": "Chewing tobacco", "aliases": ["gutkha", "gutka", "khaini", "zarda", "paan masala", "mawa", "tobacco chewer"]},
+      "ALCOHOL":            {"label": "Alcohol", "aliases": ["alcoholic", "ethanol", "drinks", "alcohol"]},
+      "PHYSICAL_INACTIVITY":{"label": "Low physical activity", "aliases": ["sedentary"]},
+      "FAMILY_HISTORY":     {"label": "Family history", "aliases": ["f/h", "family h/o", "fh"]},
+      "OCCUPATIONAL":       {"label": "Work exposure", "aliases": ["silica", "cotton dust", "biomass", "chulha"]}
+    }
+  },
+
+  "patient_labels": {
+    "CONTROLLED": "On target", "PARTIAL": "Close to target", "UNCONTROLLED": "Off target",
+    "G1": "Kidney function normal", "G2": "Kidney function mildly lower", "G3a": "Kidney function moderately lower",
+    "G3b": "Kidney function moderately lower", "G4": "Kidney function severely lower", "G5": "Kidney failure",
+    "NEW": "Newly found", "ON_TREATMENT": "On treatment", "STABLE": "Stable", "REMISSION": "In remission",
+    "PROGRESSION": "Growing", "RECURRENCE": "Came back", "PALLIATIVE": "Comfort care",
+    "FLARE": "Flare-up", "COMPLICATION": "Related problem", "READMISSION": "Back in hospital within 30 days"
+  }
+}

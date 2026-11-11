@@ -1,8 +1,6 @@
 """Management command: provision_hospital"""
 
 from django.conf import settings
-import secrets
-import string
 from django.core.management.base import BaseCommand, CommandError
 from django.utils.text import slugify
 
@@ -11,11 +9,6 @@ from apps.hospital_master.services import parameters_of
 from apps.hospital_master.services import create_hospital_database, run_hospital_migrations
 # Re-exported for backwards compatibility — apps/atomwalk/management/commands/
 from apps.hospital_master.services import TIER_FEATURE_DEFAULTS
-
-
-def _gen_password(length=14):
-    chars = string.ascii_letters + string.digits + "!@#$"
-    return "".join(secrets.choice(chars) for _ in range(length))
 
 
 class Command(BaseCommand):
@@ -108,7 +101,8 @@ class Command(BaseCommand):
 
         # ── 6. Create hospital admin StaffUser ───────────────────────
         self.stdout.write("[ 5/5 ] Creating hospital admin user...")
-        temp_password = _gen_password()
+        from apps.hospital_setup.models import DEMO_PASSWORD
+        temp_password = DEMO_PASSWORD
         try:
             from apps.hospital_setup.staff_services import create_staff, next_employee_id, set_login_password
             admin = create_staff(

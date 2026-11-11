@@ -24,7 +24,7 @@ from apps.hospital_master.models import GlobalStaffUserIndexCatalog
 from apps.hospital_master.services import parameters_of
 
 from apps.hospital_setup.models import Branch, Room
-from apps.hospital_setup.models import MODULE_HEADERS, new_temp_password, ROLE_ADMIN, ROLE_ALL, ROLE_DOCTOR, BranchDepartment, StaffUser, UserGroup, UserPermission
+from apps.hospital_setup.models import INITIAL_PASSWORD, MODULE_HEADERS, ROLE_ADMIN, ROLE_ALL, ROLE_DOCTOR, BranchDepartment, StaffUser, UserGroup, UserPermission
 from apps.hospital_setup.rbac import ACTS_AS_ALL, GROUP_ROLE, ROLE_KEY, ROLE_LABELS, acts_as_q, api_role, modules_of, resolve_acts_as, role_q, system_role
 from apps.hospital_setup.staff_services import by_name, create_staff, last_logins, name_or_email_q, set_login_password, sync_catalog
 from apps.hospital_setup.branch_utils import (
@@ -129,7 +129,7 @@ class StaffInviteView(APIView):
         group, problem = _group_for(db, d["role"], d.get("custom_role_id"))
         if problem:
             return error(problem, errors={"custom_role_id": "Invalid."})
-        is_doctor = group.role == ROLE_DOCTOR
+        is_doctor = group.role in (ROLE_DOCTOR, ROLE_ALL)
 
         from apps.hospital_master.models import Hospital
         from apps.hospital_master.services import check_limit, LimitCheckFailed
@@ -165,7 +165,7 @@ class StaffInviteView(APIView):
                 existing.employee_id = next_employee_id(db)
             existing.must_change_password = True
             existing.save(using=db)
-            temp_password = new_temp_password()
+            temp_password = INITIAL_PASSWORD
             set_login_password(existing, temp_password)
             if "branch_ids" in d:
                 set_staff_branches(existing, d.get("branch_ids") or [], d.get("branch_id"), db)
@@ -199,7 +199,7 @@ class StaffInviteView(APIView):
             return error(email_error, errors={"email": "Already in use."})
 
         profile_values = {}
-        if is_doctor and any(d.get(f) for f in ("registration_no", "specialisation", "qualification", "experience_years", "consultation_fee", "followup_fee")):
+        if is_doctor and any(d.get(f) for f in ("registration_no", "specialisation", "qualification", "experience_years", "consultation_fee", "followup_fee", "followup_free_days")):
             from apps.hospital_master.models import Hospital as _Hospital
             try:
                 _hospital = _Hospital.objects.using("default").get(pk=request.hospital_id)
@@ -211,7 +211,7 @@ class StaffInviteView(APIView):
             profile_values = dict(
                 registration_no=d.get("registration_no", ""), specialisation=d.get("specialisation", ""),
                 qualification=d.get("qualification", ""), experience_years=d.get("experience_years"),
-                consultation_fee=fee_value, followup_fee=followup_fee_value,
+                consultation_fee=fee_value, followup_fee=followup_fee_value, followup_free_days=d.get("followup_free_days") or 0,
             )
         elif not is_doctor and any(d.get(f) for f in ("registration_no", "council_name", "registration_expiry", "qualification", "experience_years")):
             profile_values = dict(
@@ -237,7 +237,7 @@ class StaffInviteView(APIView):
                 room_utils.set_hours(sched, d["schedule"].get("slot_duration_minutes", 15), d["schedule"]["days"], db)
 
         sync_catalog(staff, request.hospital_id)
-        temp_password = new_temp_password()
+        temp_password = INITIAL_PASSWORD
         set_login_password(staff, temp_password)
         _send_new_account_email(staff, temp_password)
         return created(data={
@@ -307,8 +307,8 @@ class StaffDetailView(APIView):
 
         # A role change that crosses the doctor / non-doctor line moves this
         if new_group is not None and staff.is_active and new_group.pk != staff.user_group_id:
-            old_is_doctor = staff.get_role() == ROLE_DOCTOR
-            new_is_doctor = new_group.role == ROLE_DOCTOR
+            old_is_doctor = staff.get_role() in (ROLE_DOCTOR, ROLE_ALL)
+            new_is_doctor = new_group.role in (ROLE_DOCTOR, ROLE_ALL)
             old_resource = "doctors" if old_is_doctor else "staff"
             new_resource = "doctors" if new_is_doctor else "staff"
             if new_resource != old_resource:
@@ -451,7 +451,7 @@ class StaffResendInviteView(APIView):
         except StaffUser.DoesNotExist:
             return not_found("Staff member not found.")
 
-        temp_password = new_temp_password()
+        temp_password = INITIAL_PASSWORD
         set_login_password(staff, temp_password)
         staff.must_change_password = True
         staff.save(using=request.hospital_db, update_fields=["must_change_password", "updated_at"])
@@ -598,8 +598,8 @@ class DoctorProfileView(APIView):
         staff = self._get_staff(request, pk)
         if not staff:
             return not_found("Staff member not found.")
-        if staff.get_role() != ROLE_DOCTOR:
-            return error("Doctor profile can only be created for staff with role 'doctor'.")
+        if staff.get_role() not in (ROLE_DOCTOR, ROLE_ALL):
+            return error("Doctor profile can only be created for a doctor or a solo practitioner.")
         if _profile_filled(staff, DoctorProfileSerializer):
             return error("Doctor profile already exists. Use PATCH to update.")
 
@@ -891,9 +891,11 @@ class HospitalSettingsView(APIView):
             # Read-only here — staff need this to log in with Employee ID
             "hospital_code": hospital.hospital_code,
             # ── Billing config ──────────────────────────────────────────
-            "registration_fee_enabled": params.registration_fee_enabled,
-            "registration_fee_amount": str(params.registration_fee_amount),
             "default_tax_rate": str(params.default_tax_rate),
+            "refund_approval_limit": str(params.refund_approval_limit),
+            "discount_approval_percent": str(params.discount_approval_percent),
+            "cancellation_policy": params.cancellation_policy,
+            "cashier_shift_required": params.cashier_shift_required,
             # ── Branding ───────────────────────────────────────────────
             "logo": params.logo.url if params.logo else "",
         })
@@ -903,7 +905,8 @@ class HospitalSettingsView(APIView):
         if not hospital:
             return not_found("Hospital not found.")
         params = parameters_of(hospital)
-        allowed = {"fee_ownership", "registration_fee_enabled", "registration_fee_amount", "default_tax_rate", "logo"}
+        allowed = {"fee_ownership", "default_tax_rate", "logo",
+                   "refund_approval_limit", "discount_approval_percent", "cancellation_policy", "cashier_shift_required"}
         for key, val in request.data.items():
             if key not in allowed:
                 return error(f"Field '{key}' is not configurable here.")
@@ -914,18 +917,6 @@ class HospitalSettingsView(APIView):
             if fo not in valid:
                 return error(f"fee_ownership must be one of: {valid}.")
             params.fee_ownership = fo
-        if "registration_fee_enabled" in request.data:
-            params.registration_fee_enabled = bool(request.data["registration_fee_enabled"])
-        if "registration_fee_amount" in request.data:
-            try:
-                amt = Decimal(str(request.data["registration_fee_amount"]))
-            except Exception:
-                return error("registration_fee_amount must be a number.")
-            if not amt.is_finite() or amt < 0:
-                return error("registration_fee_amount can't be negative.")
-            if amt >= Decimal("100000000"):
-                return error("registration_fee_amount is too large.")
-            params.registration_fee_amount = amt
         if "default_tax_rate" in request.data:
             try:
                 rate = Decimal(str(request.data["default_tax_rate"]))
@@ -934,6 +925,21 @@ class HospitalSettingsView(APIView):
             if rate < 0 or rate > 100:
                 return error("default_tax_rate must be between 0 and 100.")
             params.default_tax_rate = rate
+        for key, high in (("refund_approval_limit", Decimal("100000000")), ("discount_approval_percent", Decimal("100"))):
+            if key in request.data:
+                try:
+                    value = Decimal(str(request.data[key]))
+                except Exception:
+                    return error(f"{key} must be a number.")
+                if not value.is_finite() or value < 0 or value > high:
+                    return error(f"{key} must be between 0 and {high}.")
+                setattr(params, key, value)
+        if "cancellation_policy" in request.data:
+            if request.data["cancellation_policy"] not in ("RF", "AD", "RT"):
+                return error("cancellation_policy must be RF (refund), AD (move to advance) or RT (keep).")
+            params.cancellation_policy = request.data["cancellation_policy"]
+        if "cashier_shift_required" in request.data:
+            params.cashier_shift_required = bool(request.data["cashier_shift_required"])
         old_logo_key = params.logo.name
         if "logo" in request.data:
             logo = request.data["logo"] or ""
@@ -958,9 +964,11 @@ class HospitalSettingsView(APIView):
             blob_storage.delete(old_logo_key)
         return success(data={
             "fee_ownership": params.fee_ownership,
-            "registration_fee_enabled": params.registration_fee_enabled,
-            "registration_fee_amount": str(params.registration_fee_amount),
             "default_tax_rate": str(params.default_tax_rate),
+            "refund_approval_limit": str(params.refund_approval_limit),
+            "discount_approval_percent": str(params.discount_approval_percent),
+            "cancellation_policy": params.cancellation_policy,
+            "cashier_shift_required": params.cashier_shift_required,
             "logo": params.logo.url if params.logo else "",
         }, message="Settings updated.")
 
@@ -974,7 +982,7 @@ class DoctorScheduleView(APIView):
     def _get_doctor(self, request, pk):
         try:
             staff = StaffUser.objects.using(request.hospital_db).get(pk=pk, is_active=True)
-            if staff.get_role() != ROLE_DOCTOR:
+            if staff.get_role() not in (ROLE_DOCTOR, ROLE_ALL):
                 return None, error("Schedule is only supported for doctors.")
             return staff, None
         except StaffUser.DoesNotExist:

@@ -34,7 +34,7 @@ class DoctorProfileSerializer(PkModelSerializer):
     class Meta:
         model  = StaffUser
         fields = ["registration_no", "specialisation", "qualification",
-                  "gender", "experience_years", "consultation_fee", "followup_fee",
+                  "gender", "experience_years", "consultation_fee", "followup_fee", "followup_free_days",
                   "bio", "languages", "known_for"]
 
 
@@ -51,12 +51,13 @@ class DoctorSelfProfileSerializer(PkModelSerializer):
         if not self.context.get("fee_editable", False):
             fields["consultation_fee"].read_only = True
             fields["followup_fee"].read_only = True
+            fields["followup_free_days"].read_only = True
         return fields
 
     class Meta:
         model  = StaffUser
         fields = ["registration_no", "specialisation", "qualification",
-                  "gender", "experience_years", "consultation_fee", "followup_fee",
+                  "gender", "experience_years", "consultation_fee", "followup_fee", "followup_free_days",
                   "digital_signature", "bio", "languages", "known_for"]
         read_only_fields = ["registration_no", "specialisation",
                              "qualification", "experience_years"]
@@ -256,5 +257,6 @@ class StaffInviteSerializer(serializers.Serializer):
     followup_fee = serializers.DecimalField(
         max_digits=8, decimal_places=2, required=False, allow_null=True
     )
+    followup_free_days = serializers.IntegerField(required=False, min_value=0, max_value=365)
     # Working-hours schedule: list of up to 7 day objects.  Optional at
     schedule = DoctorScheduleSerializer(required=False, allow_null=True)

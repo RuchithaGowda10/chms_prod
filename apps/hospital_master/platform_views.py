@@ -2,8 +2,6 @@
 
 from django.conf import settings
 import re
-import secrets
-import string
 import logging
 from datetime import date
 
@@ -19,18 +17,13 @@ from apps.hospital_master.services import create_hospital_database, run_hospital
 from apps.hospital_master.services import TIER_FEATURE_DEFAULTS
 from apps.hospital_master.services import get_usage_counts
 from apps.hospital_master.services import parameters_of
-from apps.hospital_setup.models import ROLE_DOCTOR, StaffUser
+from apps.hospital_setup.models import DEMO_PASSWORD, INITIAL_PASSWORD, ROLE_ALL, ROLE_DOCTOR, StaffUser
 from apps.hospital_setup.rbac import ROLE_LABELS, acts_as_q, api_role, resolve_acts_as, role_q, system_role
 from apps.hospital_setup.staff_services import attach_logins, create_staff, last_logins, set_login_password
 from apps.hospital_setup.models import Branch
 from apps.hospital_master.models import GlobalStaffUserIndexCatalog as StaffMobileIndex
 
 logger = logging.getLogger(__name__)
-
-
-def _gen_password(length=14):
-    chars = string.ascii_letters + string.digits + "!@#$"
-    return "".join(secrets.choice(chars) for _ in range(length))
 
 
 def _teardown_failed_hospital(hospital):
@@ -182,6 +175,17 @@ class HospitalListCreateView(APIView):
         email_ok, email_reason = validate_email_domain(admin_email)
         if not email_ok:
             return error(email_reason, errors={"admin_email": email_reason})
+        # The sign-in catalog keeps e-mails unique across all hospitals; catch a clash here, before anything is created.
+        if StaffMobileIndex.objects.using("default").filter(email__iexact=admin_email).exists():
+            return error(
+                f"Email {admin_email} is already registered at another hospital.",
+                errors={"admin_email": "Already in use."},
+            )
+
+        # A solo practitioner runs everything from one login (the "all" role); otherwise the first user is the hospital admin.
+        solo = str(d.get("solo_practitioner", "")).lower() in ("1", "true", "yes", "on")
+        admin_first_name = (d.get("admin_first_name") or "").strip()[:150] or "Hospital"
+        admin_last_name = (d.get("admin_last_name") or "").strip()[:150] or ("" if solo and d.get("admin_first_name") else "Admin")
 
         tier = (d.get("tier") or "starter").strip()
         if tier not in TIER_FEATURE_DEFAULTS:
@@ -233,15 +237,15 @@ class HospitalListCreateView(APIView):
             return error(f"Database setup failed: {exc}", status=500)
 
         # ── Step 5: Create hospital_admin StaffUser ────────────────────────────
-        temp_password = _gen_password()
+        temp_password = INITIAL_PASSWORD
         admin_employee_id = None
         email_sent = False
         try:
             from apps.hospital_setup.staff_services import next_employee_id
             admin_staff = create_staff(
-                db_name, hospital.pk, "hospital_admin",
+                db_name, hospital.pk, "all" if solo else "hospital_admin",
                 phone=admin_mobile, email=admin_email, employee_id=next_employee_id(db_name),
-                first_name="Hospital", last_name="Admin",
+                first_name=admin_first_name, last_name=admin_last_name,
             )
             set_login_password(admin_staff, temp_password)
             admin_employee_id = admin_staff.employee_id
@@ -255,8 +259,14 @@ class HospitalListCreateView(APIView):
                 temp_password=temp_password,
             )
         except Exception as exc:
-            logger.error("StaffUser creation failed: %s", exc)
-            temp_password = None
+            # A hospital with no admin can't be signed in to or fixed from the app, so undo it all rather than leave it half-made.
+            logger.exception("Admin creation failed for %s", hospital_code)
+            from django.contrib.auth.models import User
+            leftovers = list(StaffUser.objects.using(db_name).values_list("user_id", flat=True))
+            User.objects.using("default").filter(username__in=[str(u) for u in leftovers]).delete()
+            drop_hospital_database(db_name)
+            _teardown_failed_hospital(hospital)
+            return error(f"Failed to create the hospital admin: {exc}", status=500)
 
         _log_change(hospital, "created", "", f"{tier} tier", getattr(request.user, "email", "") or "")
 
@@ -279,8 +289,6 @@ class HospitalListCreateView(APIView):
                     "Code is an alternative if they'd rather not use their "
                     "mobile number."
                 ),
-            } if temp_password else {
-                "note": "Admin account creation failed — create via /api/v1/org/staff/."
             },
         }
 
@@ -585,7 +593,7 @@ class HospitalStaffDetailView(APIView):
         would_lose_admin_status = (
             staff_is_admin and staff.is_active and (
                 ("is_active" in d and not bool(d["is_active"])) or
-                ("role" in d and d["role"] != "hospital_admin")
+                ("role" in d and d["role"] not in ("hospital_admin", "all"))
             )
         )
         if would_lose_admin_status:
@@ -610,9 +618,9 @@ class HospitalStaffDetailView(APIView):
                 return error(f"Invalid role. Choose: {', '.join(valid_roles)}")
         final_role = new_role or api_role(staff)
         # Checks acts_as too — a custom role bundling "doctor" must count
-        old_is_doctor = staff.get_role() == ROLE_DOCTOR
+        old_is_doctor = staff.get_role() in (ROLE_DOCTOR, ROLE_ALL)
         old_resource = "doctors" if old_is_doctor else "staff"
-        new_resource = "doctors" if final_role == "doctor" else "staff"
+        new_resource = "doctors" if final_role in ("doctor", "all") else "staff"
         needs_limit_check = (
             (not was_active and final_active) or
             (was_active and final_active and old_resource != new_resource)
@@ -650,7 +658,7 @@ class HospitalStaffResetPasswordView(APIView):
         except StaffUser.DoesNotExist:
             return not_found("Staff member not found.")
 
-        temp_password = _gen_password()
+        temp_password = DEMO_PASSWORD
         set_login_password(staff, temp_password)
         staff.must_change_password = True
         staff.save(using=hospital.db_name, update_fields=["must_change_password", "updated_at"])

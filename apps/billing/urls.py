@@ -1,5 +1,18 @@
 from django.urls import path
 from core.api.permissions import in_module
+from apps.billing.money_views import (
+    AdvanceApplyView,
+    AdvanceRefundView,
+    AdvanceView,
+    ConsultationChargeView,
+    DayEndReportView,
+    PackageListView,
+    RefundCreateView,
+    ShiftCloseView,
+    ShiftCurrentView,
+    ShiftOpenView,
+    VisitSettleView,
+)
 from apps.billing.views import (
     BillingServiceListView,
     BillingServiceDetailView,
@@ -8,6 +21,8 @@ from apps.billing.views import (
     InvoiceDetailView,
     InvoicePDFView,
     InvoiceItemCreateView,
+    InvoiceItemDetailView,
+    RegistrationFeeView,
     PaymentCreateView,
     BillingSummaryView,
     RevenueReportView,
@@ -15,10 +30,6 @@ from apps.billing.views import (
     ServiceCategoryDetailView,
     PaymentModeListCreateView,
     PaymentModeDetailView,
-    InvoiceStatusListCreateView,
-    InvoiceStatusDetailView,
-    RoomTypeListCreateView,
-    RoomTypeDetailView,
 )
 
 urlpatterns = [
@@ -30,16 +41,24 @@ urlpatterns = [
     path("service-categories/<int:pk>/", in_module(ServiceCategoryDetailView, "billing").as_view(),    name="billing-service-category-detail"),
     path("payment-modes/",              in_module(PaymentModeListCreateView, "billing").as_view(),     name="billing-payment-mode-list"),
     path("payment-modes/<int:pk>/",     in_module(PaymentModeDetailView, "billing").as_view(),         name="billing-payment-mode-detail"),
-    path("invoice-statuses/",           in_module(InvoiceStatusListCreateView, "billing").as_view(),   name="billing-invoice-status-list"),
-    path("invoice-statuses/<int:pk>/",  in_module(InvoiceStatusDetailView, "billing").as_view(),       name="billing-invoice-status-detail"),
-    # room-types/ now also carries what used to be the separate ward-types/
-    path("room-types/",                 in_module(RoomTypeListCreateView, "billing").as_view(),        name="billing-room-type-list"),
-    path("room-types/<int:pk>/",        in_module(RoomTypeDetailView, "billing").as_view(),            name="billing-room-type-detail"),
 
     path("invoices/",              in_module(InvoiceListCreateView, "billing").as_view(),  name="invoice-list"),
     path("invoices/<int:pk>/",     in_module(InvoiceDetailView, "billing").as_view(),      name="invoice-detail"),
     path("invoices/<int:pk>/pdf/", in_module(InvoicePDFView, "billing").as_view(),         name="invoice-pdf"),
     path("invoices/<int:pk>/items/", in_module(InvoiceItemCreateView, "billing").as_view(), name="invoice-item-create"),
+    path("invoices/<int:pk>/items/<int:item_id>/", in_module(InvoiceItemDetailView, "billing").as_view(), name="invoice-item-detail"),
+    path("registration-fee/",      in_module(RegistrationFeeView, "billing").as_view(),   name="registration-fee"),
+    path("refunds/",               in_module(RefundCreateView, "billing").as_view(),       name="refund-create"),
+    path("advances/",              in_module(AdvanceView, "billing").as_view(),            name="advance"),
+    path("advances/apply/",        in_module(AdvanceApplyView, "billing").as_view(),       name="advance-apply"),
+    path("advances/refund/",       in_module(AdvanceRefundView, "billing").as_view(),      name="advance-refund"),
+    path("visits/<uuid:pk>/settle/", in_module(VisitSettleView, "billing").as_view(),      name="visit-settle"),
+    path("consultation-charge/",   in_module(ConsultationChargeView, "billing").as_view(), name="consultation-charge"),
+    path("shifts/current/",        in_module(ShiftCurrentView, "billing").as_view(),       name="shift-current"),
+    path("shifts/open/",           in_module(ShiftOpenView, "billing").as_view(),          name="shift-open"),
+    path("shifts/close/",          in_module(ShiftCloseView, "billing").as_view(),         name="shift-close"),
+    path("reports/day-end/",       in_module(DayEndReportView, "billing", "reports").as_view(), name="day-end-report"),
+    path("packages/",              in_module(PackageListView, "billing").as_view(),        name="package-list"),
     path("payments/",              in_module(PaymentCreateView, "billing").as_view(),      name="payment-create"),
     path("summary/",               in_module(BillingSummaryView, "billing", "reports").as_view(),     name="billing-summary"),
     path("reports/revenue/",       in_module(RevenueReportView, "billing", "reports").as_view(),      name="billing-revenue-report"),

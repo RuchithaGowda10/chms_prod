@@ -1,4 +1,6 @@
 /** pages/doctor/DashboardPage.jsx */
+import { appointmentStatusLabel } from "../../constants/appointmentStatus";
+import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
 import { useState, useCallback } from "react";
 import { useNavigate }   from "react-router-dom";
 import { CalendarClock, ChevronDown, ChevronUp } from "lucide-react";
@@ -50,7 +52,7 @@ function Badge({ status }) {
       fontSize: 11, fontWeight: 700, background: s.bg, color: s.color,
       textTransform: "capitalize",
     }}>
-      {status?.replace("_", " ")}
+      {appointmentStatusLabel(status)}
     </span>
   );
 }
@@ -200,7 +202,7 @@ export default function DoctorDashboardPage() {
           <div style={{ display: "flex", gap: 48 }}>
             {[
               { label: "Waiting",      value: waiting },
-              { label: "Vitals ready", value: vitalsReady },
+              { label: "Vitals Done", value: vitalsReady },
               { label: "Completed",    value: done },
             ].map(({ label, value }) => (
               <div key={label}>
@@ -266,7 +268,7 @@ export default function DoctorDashboardPage() {
                     <td style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{a.patient_uhid || "—"}</td>
                     <td style={{ fontSize: 12, fontWeight: 700 }}>{a.scheduled_time ? a.scheduled_time.slice(0, 5) : "—"}</td>
                     <td style={{ fontSize: 12 }}>{a.chief_complaint || "—"}</td>
-                    <td><Badge status={a.status} /></td>
+                    <td><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><Badge status={a.status} /><AppointmentTimingTag appt={a} /></div></td>
                     <td>
                       {["waiting", "vitals_done"].includes(a.status) && (
                         <button
@@ -343,7 +345,7 @@ export default function DoctorDashboardPage() {
                         {a.room_name ? `${a.room_name}${a.floor ? ` · Fl ${a.floor}` : ""}` : "—"}
                       </td>
                       <td style={{ fontSize: 12 }}>{a.chief_complaint || "—"}</td>
-                      <td><Badge status={a.status} /></td>
+                      <td><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><Badge status={a.status} /><AppointmentTimingTag appt={a} /></div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -388,8 +390,8 @@ export default function DoctorDashboardPage() {
             <div className="dot-label dot-label--gold" style={{ marginBottom: 16 }}>Today's status mix</div>
             {[
               { label: "Waiting",      value: waiting,     color: "var(--color-warning)" },
-              { label: "Vitals ready", value: vitalsReady, color: "var(--color-primary)" },
-              { label: "In consult",   value: inProgress,  color: "var(--color-info)" },
+              { label: "Vitals Done", value: vitalsReady, color: "var(--color-primary)" },
+              { label: "In Progress",   value: inProgress,  color: "var(--color-info)" },
               { label: "Completed",    value: done,        color: "var(--color-accent)" },
             ].map(({ label, value, color }) => {
               const total = Math.max(appointments.length, 1);

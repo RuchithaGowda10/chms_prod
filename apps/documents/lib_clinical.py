@@ -31,13 +31,14 @@ def _reference(limits):
 
 def _lab_rows(patient, hospital_id, cfg):
     dob, _ = ig.patient_dob_sex(patient)
+    sex = ig.patient_sex(patient)
     own = {"source_hospital_id": hospital_id} if hospital_id is not None else {}
     rows, seen = [], set()
     for lab in LabResult.objects.filter(confirmed_q(), patient=patient, collected_on__isnull=False, value__isnull=False, **own).order_by("collected_on", "pk"):
         if (lab.analyte, lab.collected_on, lab.value) in seen:
             continue                      # a discharge summary quotes the labs of its own lab report: one result is listed once
         seen.add((lab.analyte, lab.collected_on, lab.value))
-        judged = evaluate_lab(lab.analyte, lab.value, (lab.collected_on - dob).days, cfg)
+        judged = evaluate_lab(lab.analyte, lab.value, (lab.collected_on - dob).days, cfg, sex=sex)
         name, unit = _label(lab.analyte)
         rows.append({"analyte": lab.analyte, "label": name, "unit": unit, "date": lab.collected_on, "value": lab.value,
                      "severity": lab.severity, "direction": lab.direction or judged["direction"], "age_band": judged["band"] or lab.age_band,

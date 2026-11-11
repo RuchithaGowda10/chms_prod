@@ -13,7 +13,9 @@ from django.db.utils import OperationalError
 
 from apps.hospital_master.models import Hospital, Schedule, ScheduleRule
 from apps.hospital_master.services import create_hospital_database, ensure_hospital_db, run_hospital_migrations
-from apps.hospital_setup.models import OptionList, StaffUser
+from apps.billing.models import BillingListItem
+from apps.hospital_setup.models import RoomType, StaffUser
+from apps.opd.models import AppointmentType
 
 
 class Command(BaseCommand):
@@ -58,7 +60,8 @@ class Command(BaseCommand):
             else:
                 create_hospital_database(alias)
             run_hospital_migrations(alias)
-            OptionList.objects.using(alias).all().delete()       # the migration's dropdown lists: the file has the hospital's own
+            for model in (BillingListItem, RoomType, AppointmentType):
+                model.objects.using(alias).all().delete()       # the migration's dropdown lists: the file has the hospital's own
             call_command("loaddata", str(folder / f"{alias}.json"), database=alias, verbosity=0)
             self.stdout.write(f"Loaded {hospital['name']} ({alias}).")
         self.stdout.write(self.style.SUCCESS("Done."))

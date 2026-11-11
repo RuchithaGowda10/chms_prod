@@ -1,5 +1,4 @@
 """e2e_demo — drives the whole application through its HTTP API, one role at a time, and writes an Excel list of everything it tried."""
-import io
 import json
 import secrets
 import string
@@ -362,8 +361,7 @@ class Command(BaseCommand):
                 fh.write(f"{role}\t{ident}\t{pw}\n")
 
     def documents(self, r, pt):
-        from reportlab.lib.pagesizes import A4
-        from reportlab.pdfgen import canvas
+        from core.pdf_render import html_to_pdf
         from django.core.files.uploadedfile import SimpleUploadedFile
         pages = {
             "prescription.pdf": ["Prescription", "Rx", "Tab Paracetamol 250 mg twice daily for 3 days", "Syrup Amoxicillin 5 ml thrice daily",
@@ -379,14 +377,8 @@ class Command(BaseCommand):
         }
         files = []
         for name, lines in pages.items():
-            buf = io.BytesIO()
-            c = canvas.Canvas(buf, pagesize=A4)
-            y = 800
-            for line in lines:
-                c.drawString(60, y, line)
-                y -= 24
-            c.save()
-            files.append(SimpleUploadedFile(name, buf.getvalue(), content_type="application/pdf"))
+            body = "".join(f"<p>{line}</p>" for line in lines)
+            files.append(SimpleUploadedFile(name, html_to_pdf(f"<html><body style='font:12pt Helvetica,Arial,sans-serif'>{body}</body></html>"), content_type="application/pdf"))
         tk, who = pt["token"], f"patient {pt['awpid'][-4:]}"
         up = r.call("Documents", who, "Upload four documents at once (prescription, lab, discharge, growth)", "post", "/api/v1/records/upload/",
                     token=tk, body={}, files={"files": files}, expect=(200, 201, 202))

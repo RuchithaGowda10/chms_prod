@@ -2,7 +2,7 @@
 
 import logging
 
-from apps.billing.services import line_from_request, recompute_invoice_totals, hospital_default_tax_rate
+from apps.billing.services import add_line, consultation_charge
 
 logger = logging.getLogger(__name__)
 
@@ -29,31 +29,27 @@ def auto_generate_invoice(encounter, db, user, patient=None, hospital_id=None):
 
     try:
         appointment = encounter.appointment
+        if Invoice.objects.using(db).filter(appointment=appointment).exclude(status=Invoice.STATUS_CANCELLED).exists():
+            return      # the desk has already billed this visit
         if patient is None:
             patient = appointment.patient
         branch = appointment.branch_department.branch
 
         appointment_type = appointment.appointment_type
-        fee = resolve_doctor_consultation_fee(db, appointment.doctor_id, appointment_type)
-        if fee is None:
-            fee = Decimal("0")
-        tax_rate = hospital_default_tax_rate(hospital_id)
-        description = (
-            "Follow-up Consultation" if appointment_type == Appointment.TYPE_FOLLOWUP
-            else "OPD Consultation"
-        )
+        charge = consultation_charge(appointment, db, hospital_id)
+        fee, tax_rate, description = charge["unit_price"], charge["tax_rate"], charge["description"]
 
         invoice_number, _ = NextNumber.next(branch.pk, "invoice", db)
         invoice = Invoice.objects.using(db).create(
             patient=patient,
+            appointment=appointment,
             branch=branch,
             invoice_number=invoice_number,
             status="draft",
             created_by_id=user.pk,
             notes=f"Auto-generated for OPD encounter {encounter.pk}",
-            lines=[line_from_request({"description": description, "quantity": 1, "unit_price": fee, "tax_rate": tax_rate})],
         )
-        recompute_invoice_totals(invoice, db)
+        add_line(invoice, db, {"description": description, "quantity": 1, "unit_price": fee, "tax_rate": tax_rate})
         logger.info("Auto-generated invoice %s for encounter %s (type=%s, fee=%s, tax_rate=%s%%)",
                     invoice.invoice_number, encounter.pk, appointment_type, fee, tax_rate)
     except Exception as e:

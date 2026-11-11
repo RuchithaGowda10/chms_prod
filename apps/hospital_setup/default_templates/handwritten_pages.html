@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  body { margin: 0; }
+  .page { page-break-after: always; text-align: center; }
+  .page:last-child { page-break-after: auto; }
+  .hdr { font: italic 8pt Helvetica, Arial, sans-serif; color: #777; text-align: left; margin-bottom: 4mm; }
+  .page img { max-width: 100%; max-height: 252mm; }
+</style>
+</head>
+<body>
+  {% for page in pages %}<div class="page"><div class="hdr">{{ title }}  ·  page {{ forloop.counter }} of {{ pages|length }}</div><img src="{{ page }}" alt=""></div>{% endfor %}
+</body>
+</html>

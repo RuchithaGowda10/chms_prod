@@ -87,6 +87,20 @@ def put_bytes(key: str, data: bytes, *, mime_type: str) -> str:
     return _storage().save(key, content)
 
 
+def upload_bytes(raw: bytes, *, prefix: str, mime_type: str, category: str, identity: str = "") -> str:
+    """Store a file's bytes under `prefix` (and `identity`, when given) with a unique name; returns the key. No base64 on the way."""
+    ext = _EXT_BY_MIME.get(mime_type, "bin")
+    base = f"{prefix.strip('/')}/{identity}" if identity else prefix.strip('/')
+    key = f"{base}/{category}-{uuid.uuid4().hex[:16]}.{ext}"
+    try:
+        return put_bytes(key, raw, mime_type=mime_type)
+    except StorageError:
+        raise
+    except Exception as exc:
+        logger.error("Upload failed for key=%s", key, exc_info=True)
+        raise StorageError("Upload to storage failed. Please try again.") from exc
+
+
 def upload_data_uri(data_uri: str, *, prefix: str, mime_type: str, category: str, identity: str = "") -> str:
     """Decode a "data:<mime>;base64,<payload>" string and store it under `prefix` (and `identity`, when given), named after"""
     try:

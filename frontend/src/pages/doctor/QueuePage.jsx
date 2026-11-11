@@ -1,5 +1,7 @@
 /** pages/doctor/QueuePage.jsx */
 
+import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
+import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { useNavigate }      from "react-router-dom";
 import { AppShell }         from "../../components/layout/AppShell";
@@ -54,7 +56,7 @@ function StatusBadge({ status }) {
       fontSize: 11, fontWeight: 700, background: s.bg, color: s.color,
       textTransform: "capitalize",
     }}>
-      {status?.replace("_", " ")}
+      {appointmentStatusLabel(status)}
     </span>
   );
 }
@@ -169,9 +171,9 @@ export default function DoctorQueuePage() {
           {[
             { label: "Total Today",  value: total,               dot: "dot-label--green" },
             { label: "Waiting",      value: waiting,             dot: "dot-label--gold" },
-            { label: "Vitals Ready", value: vitalsReady,         dot: "dot-label--green" },
+            { label: "Vitals Done",  value: vitalsReady,         dot: "dot-label--green" },
             { label: "In Progress",  value: inProgress,          dot: "dot-label--blue" },
-            { label: "Done",         value: done,                dot: "dot-label--green" },
+            { label: "Completed",    value: done,                dot: "dot-label--green" },
           ].map(({ label, value, dot }) => (
             <div key={label} className="card" style={{ padding: "16px 18px" }}>
               <div className={`dot-label ${dot}`} style={{ marginBottom: 8 }}>{label}</div>
@@ -217,8 +219,7 @@ export default function DoctorQueuePage() {
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
                 <select className="form-input" style={{ appearance: "auto" }} value={todayStatusFilter} onChange={e => setTodayStatusFilter(e.target.value)}>
                   <option value="">All statuses</option>
-                  <option value="scheduled">Scheduled</option>
-                  <option value="waiting">Waiting</option>
+                  {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   <option value="vitals_done">Vitals Done</option>
                   <option value="in_progress">In Progress</option>
                   <option value="done">Done</option>
@@ -311,7 +312,7 @@ export default function DoctorQueuePage() {
                           {appt.appointment_type || "opd"}
                         </span>
                       </td>
-                      <td><StatusBadge status={appt.status} /></td>
+                      <td><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><StatusBadge status={appt.status} /><AppointmentTimingTag appt={appt} /></div></td>
                       <td>
                         <div style={{ display: "flex", gap: 6 }}>
                           {(appt.status === "waiting" || appt.status === "vitals_done") && (
@@ -417,8 +418,7 @@ export default function DoctorQueuePage() {
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
                 <select className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                   <option value="">All (except cancelled/no-show)</option>
-                  <option value="scheduled">Scheduled</option>
-                  <option value="waiting">Waiting</option>
+                  {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   <option value="vitals_done">Vitals Done</option>
                   <option value="in_progress">In Progress</option>
                   <option value="done">Done</option>
@@ -501,7 +501,7 @@ export default function DoctorQueuePage() {
                         <td style={{ fontSize: 12, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {a.chief_complaint || <span style={{ color: "var(--color-text-muted)" }}>—</span>}
                         </td>
-                        <td><StatusBadge status={a.status} /></td>
+                        <td><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><StatusBadge status={a.status} /><AppointmentTimingTag appt={a} /></div></td>
                       </tr>
                     ))}
                   </tbody>

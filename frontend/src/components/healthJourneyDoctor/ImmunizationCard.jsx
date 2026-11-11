@@ -4,6 +4,37 @@ import { useClientPaging } from '../../hooks/usePagedApi';
 import PaginationControls from '../../components/common/PaginationControls';
 import { VACCINE_STYLE } from './theme';
 
+// Adults: reminders instead of a schedule (yearly flu, Tdap every 10 years, once-only vaccines by age / condition).
+function AdultVaccines({ data, onAdd, onOpenDocument }) {
+  return (
+    <>
+      <div className="dhj-scroll">
+        <table className="dhj-table">
+          <thead><tr><th>Vaccine</th><th>Recommended because</th><th>How often</th><th>Last given</th><th>Status</th></tr></thead>
+          <tbody>
+            {data.rows.map((r) => {
+              const st = VACCINE_STYLE[r.status] || VACCINE_STYLE.SCHEDULED;
+              return (
+                <tr key={r.code}>
+                  <td><strong>{r.vaccine}</strong></td>
+                  <td>{r.reason === 'condition' ? 'of a long-term condition' : 'of age'}</td>
+                  <td>{r.due_age}</td>
+                  <td>{r.given_on
+                    ? (r.document_id ? <button type="button" className="dhj-link" onClick={() => onOpenDocument?.(r.document_id)}>{r.given_on}</button> : r.given_on)
+                    : <span className="dhj-muted">No record</span>}</td>
+                  <td><span className="dhj-status"><span className={`dhj-ico dhj-ico-${r.status.toLowerCase()}`} aria-hidden="true">{st.icon}</span> {r.status_label}</span>
+                    {r.status !== 'GIVEN' && r.due_on && <span className="dhj-muted"> · since {r.due_on}</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="dhj-note">{data.source}. "No record" means the clinic has not seen a document for it; tell your doctor if you had it elsewhere.</p>
+    </>
+  );
+}
+
 export default function ImmunizationCard({ api, patientId, canAdd = true, onOpenDocument }) {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
@@ -22,6 +53,7 @@ export default function ImmunizationCard({ api, patientId, canAdd = true, onOpen
 
   if (!data) return <section className="dhj-card"><div className="dhj-skeleton" style={{ height: 240 }} /></section>;
   const s = data.summary;
+  const adult = data.profile === 'adult';
 
   const submit = async (e) => {
     e.preventDefault();
@@ -40,6 +72,7 @@ export default function ImmunizationCard({ api, patientId, canAdd = true, onOpen
         {canAdd && !form && <button className="dhj-btn" onClick={() => setForm({ vaccine_text: '', given_on: '' })}>Add a vaccine</button>}
       </div>
 
+      {adult ? <AdultVaccines data={data} onOpenDocument={onOpenDocument} /> : (<>
       <div className="dhj-row dhj-gap">
         <span className="dhj-pill">{VACCINE_STYLE.GIVEN.icon} {s.given} given</span>
         {s.overdue > 0 && <span className="dhj-pill dhj-pill-critical">{VACCINE_STYLE.OVERDUE.icon} {s.overdue} overdue</span>}
@@ -52,9 +85,10 @@ export default function ImmunizationCard({ api, patientId, canAdd = true, onOpen
         </p>
       )}
 
+      </>)}
       {form && (
         <form className="dhj-form" onSubmit={submit}>
-          <input required placeholder="Vaccine as written on the card, e.g. Hexaxim 2"
+          <input required placeholder={adult ? 'Vaccine as written, e.g. Influvac 2026' : 'Vaccine as written on the card, e.g. Hexaxim 2'}
             value={form.vaccine_text} onChange={(e) => setForm({ ...form, vaccine_text: e.target.value })} />
           <input required type="date" max={new Date().toISOString().slice(0, 10)}
             value={form.given_on} onChange={(e) => setForm({ ...form, given_on: e.target.value })} />
@@ -64,6 +98,7 @@ export default function ImmunizationCard({ api, patientId, canAdd = true, onOpen
       )}
       {msg && <p className="dhj-muted" role="status">{msg}</p>}
 
+      {!adult && (<>
       <table className="dhj-table">
         <thead><tr><th>Age</th><th>Vaccine</th><th>Status</th><th>Date</th></tr></thead>
         <tbody>
@@ -89,6 +124,7 @@ export default function ImmunizationCard({ api, patientId, canAdd = true, onOpen
         <p className="dhj-note">{data.unresolved.length} vaccine entr{data.unresolved.length > 1 ? 'ies' : 'y'} from uploaded cards could not be read and will be checked by the clinic.</p>
       )}
       <p className="dhj-note">Schedule: {data.source}. Your doctor may advise a different timing.</p>
+      </>)}
     </section>
   );
 }

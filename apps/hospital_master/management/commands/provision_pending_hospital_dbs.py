@@ -1,7 +1,5 @@
 """Management command: provision_pending_hospital_dbs"""
 
-import secrets
-import string
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -26,11 +24,6 @@ DEFAULT_HOSPITAL_CODES = [
 ]
 
 STARTING_ADMIN_MOBILE = 9820000001
-
-
-def _gen_password(length=14):
-    chars = string.ascii_letters + string.digits + "!@#$"
-    return "".join(secrets.choice(chars) for _ in range(length))
 
 
 def _database_exists(db_name):
@@ -111,7 +104,8 @@ class Command(BaseCommand):
             return
 
         mobile = self._next_admin_mobile()
-        password = _gen_password()
+        from apps.hospital_setup.models import DEMO_PASSWORD
+        password = DEMO_PASSWORD
         admin = create_staff(
             db, hospital.pk, "hospital_admin",
             phone=mobile, email=None, employee_id=next_employee_id(db), first_name="Hospital", last_name="Admin",

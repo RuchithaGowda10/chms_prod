@@ -93,30 +93,6 @@ function LabTrends({ labs, onOpenDocument }) {
   );
 }
 
-function Medicines({ rows = [], onOpenDocument }) {
-  const paging = useClientPaging(rows, 10);
-  if (!rows.length) return <p className="dhj-muted">No prescriptions from a hospital on file. Medicines on reports a parent uploaded are not listed here.</p>;
-  return (
-    <div className="dhj-scroll">
-      <table className="dhj-table">
-        <thead><tr><th>Date</th><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Route</th><th>Days</th><th /></tr></thead>
-        <tbody>
-          {paging.pageItems.map((m, i) => (
-            <tr key={i}>
-              <td className="dhj-mono">{fmtDate(m.date)}</td><td><strong>{m.drug_name}</strong></td>
-              <td className="dhj-mono">{[m.dose, m.unit].filter(Boolean).join(' ') || '–'}</td><td>{m.frequency || '–'}</td><td>{m.route || '–'}</td>
-              <td className="dhj-mono">{m.duration_days ?? '–'}</td>
-              <td>{m.document_id && onOpenDocument ? <button className="dhj-link" onClick={() => onOpenDocument(m.document_id)}>Prescription</button> : null}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <PaginationControls pagination={paging.pagination} page={paging.page} pageSize={paging.pageSize} onPageChange={paging.setPage}
-        onPageSizeChange={paging.setPageSize} pageSizeOptions={[5, 10, 20]} />
-    </div>
-  );
-}
-
 export default function DoctorInsights({ http, awpid, onOpenDocument }) {
   const [api] = useState(() => makePedsApi(http));
   const [summary, setSummary] = useState(null);
@@ -137,12 +113,8 @@ export default function DoctorInsights({ http, awpid, onOpenDocument }) {
     <div className="dhj">
       <section className="dhj-card">
         <h3 className="dhj-h3">Laboratory investigations</h3>
-        <p className="dhj-muted">Every result by test, with the range for the child's age. Out-of-range values are flagged; open a test to see each result and its report.</p>
+        <p className="dhj-muted">Every result by test, with the reference range for the patient's age and sex. Out-of-range values are flagged; open a test to see each result and its report.</p>
         <LabTrends labs={summary.labs} onOpenDocument={onOpenDocument} />
-      </section>
-      <section className="dhj-card">
-        <h3 className="dhj-h3">Medication history</h3>
-        <Medicines rows={summary.medications} onOpenDocument={onOpenDocument} />
       </section>
     </div>
   );

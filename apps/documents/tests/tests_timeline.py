@@ -244,12 +244,10 @@ class ProcessDocumentTests(TestCase):
         self.process()
         self.assertEqual(self.process()["status"], "SKIPPED")
 
-    def test_an_adult_a_patient_without_a_birth_date_and_a_document_without_text_are_skipped_and_the_llm_is_not_called(self):
+    def test_a_patient_without_a_birth_date_and_a_document_without_text_are_skipped_and_the_llm_is_not_called(self):
         llm = mock.Mock()
-        adult = child("AW-ADULT", years=30)
         no_dob = Patient.objects.create(awpid="AW-NODOB", full_name="X")
-        for patient, text, reason in ((adult, "a long enough text for a report", "outside pediatric age scope"),
-                                      (no_dob, "a long enough text for a report", "no date of birth"),
+        for patient, text, reason in ((no_dob, "a long enough text for a report", "no date of birth"),
                                       (self.kid, "short", "no extracted text")):
             doc = document(patient, text=text)
             self.assertEqual(lib_processing.process_document(doc, llm=llm), {"status": "SKIPPED", "reason": reason})
@@ -372,7 +370,8 @@ class ApiTests(TestCase):
     def test_a_patient_gets_their_own_timeline_for_a_period(self):
         body = self.call(views.PatientHealthTimelineView, "get", awpid=self.kid.awpid).data
         self.assertEqual((body["audience"], body["period"]["from"]), ("guardian", self.kid.date_of_birth.isoformat()))
-        self.assertEqual(set(body), {"patient", "period", "audience", "summary", "notes", "lanes", "pending_documents"})
+        self.assertEqual(set(body), {"patient", "profile", "period", "audience", "summary", "notes", "lanes", "pending_documents"})
+        self.assertEqual(body["profile"], "pediatric")
 
     def test_the_parent_sees_the_childs_timeline_and_a_stranger_does_not(self):
         parent = Patient.objects.create(awpid="AW-PARENT", full_name="Parent")

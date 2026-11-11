@@ -1,6 +1,7 @@
 /** pages/front-desk/QueuePage.jsx */
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import DependentBadge from "../../components/common/DependentBadge";
@@ -13,6 +14,12 @@ import API_ENDPOINTS from "../../config/api.config";
 import { ROUTES }    from "../../config/routes.config";
 import { Search, Filter, X, CalendarDays, Users, Clock, Stethoscope, CheckCircle2 } from "lucide-react";
 import { APPOINTMENT_STATUS_BADGE as BADGE } from "../../constants/badges";
+import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
+import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
+import MissedVisitPayment from "../../components/front-desk/MissedVisitPayment";
+import { appointmentTiming, formatMinutes, NO_SHOW_GRACE_MINUTES } from "../../utils/appointmentTiming";
+import { useNow } from "../../hooks/useNow";
 import { formatDateLabel, addDays } from "../../utils/dates";
 import { todayLocal, toLocalISODate } from "../../utils/dates";
 
@@ -121,10 +128,13 @@ function RescheduleModal({ appt, onClose, onDone }) {
   );
 }
 
-export default function FrontDeskQueuePage() {
-  const { toastSuccess, toastApiError } = useToast();
+export function QueuePageContent({ embedded = false }) {
+  const { toastSuccess, toastInfo, toastApiError } = useToast();
   const navigate = useNavigate();
+  const now = useNow();
   const [busy, setBusy] = useState(null);
+  const [noShowTarget, setNoShowTarget] = useState(null);   // the visit the desk is about to mark No Show
+  const [settleNotice, setSettleNotice] = useState(null);   // money that was paid on a visit just marked No Show, for the desk to settle in Billing
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
@@ -185,6 +195,47 @@ export default function FrontDeskQueuePage() {
     }
   }, [refetch, refetchUpcoming, toastSuccess, toastApiError]);
 
+  // A visit the patient never came to, closed by the desk. Only offered once the grace period is over (the button is not shown before), and checked again here.
+  async function confirmNoShow() {
+    const a = noShowTarget;
+    if (!a) return;
+    if (!appointmentTiming(a, new Date())?.canMarkNoShow) {
+      toastInfo("This visit is still within its grace period.");
+      setNoShowTarget(null);
+      return;
+    }
+    setBusy(a.appointment_id);
+    try {
+      const { data } = await apiClient.post(API_ENDPOINTS.OPD.APPT_STATUS(a.appointment_id), { status: "no_show" });
+      const owed = data?.billing_needs_decision ?? data?.data?.billing_needs_decision ?? [];
+      toastSuccess(`${a.patient_name || "The patient"} marked No Show by the front desk.`);
+      setSettleNotice(owed.length ? { appt: a } : null);
+      setNoShowTarget(null);
+      refetch();
+      refetchUpcoming();
+    } catch (err) {
+      toastApiError(err, "Could not mark this visit as No Show.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // The missed visit stays as it is (No Show). The desk books a new visit for the same patient and doctor and picks a new slot.
+  function rescheduleAfterNoShow(a) {
+    navigate(`${ROUTES.FRONT_DESK.OPD}?tab=book`, {
+      state: {
+        patient: {
+          patient_id: a.patient_id, awpid: a.patient_awpid, uhid: a.patient_uhid, full_name: a.patient_name,
+          is_dependent: a.is_dependent, guardian_name: a.guardian_name, guardian_relation: a.guardian_relation,
+        },
+        rebook: {
+          appointment_id: a.appointment_id, patient_id: a.patient_id, patient_name: a.patient_name, doctor_id: a.doctor_id, doctor_name: a.doctor_name,
+          scheduled_date: a.scheduled_date, scheduled_time: a.scheduled_time, chief_complaint: a.chief_complaint || "", appointment_type: a.appointment_type,
+        },
+      },
+    });
+  }
+
   // Filters changing invalidates the current page — jump back to page 1
   useEffect(() => { setPage(1); }, [search, statusFilter, doctorFilter, roomFilter]);
 
@@ -197,26 +248,32 @@ export default function FrontDeskQueuePage() {
     done: serverCounts.done ?? 0,
   };
 
-  return (
-    <AppShell>
-      <PageShell title="">
-        <div className="fdc-header-row">
-          <div>
-            <div className="fdc-eyebrow">Front Desk</div>
-            <div className="fdc-title">OPD Queue</div>
-            <div className="fdc-subtitle">Live queue showing patients for today's OPD consultations.</div>
+  const frame = (content) => (embedded ? content : <AppShell><PageShell title="">{content}</PageShell></AppShell>);
+
+  return frame(
+    <>
+        {!embedded && (
+          <FrontDeskHeader
+            title="OPD Queue"
+            subtitle="Live queue showing patients for today's OPD consultations."
+            actions={<button className="btn-primary" style={{ fontSize: 12 }} onClick={() => navigate(ROUTES.FRONT_DESK.ARRIVAL)}>+ Patient arrival</button>} />
+        )}
+
+        {settleNotice && (
+          <div style={{ marginBottom: 14 }}>
+            <MissedVisitPayment appointmentId={settleNotice.appt.appointment_id} patientId={settleNotice.appt.patient_id} patientName={settleNotice.appt.patient_name} />
+            <div style={{ textAlign: "right", marginTop: 6 }}>
+              <button type="button" className="btn-outline" style={{ fontSize: 11.5, padding: "5px 12px" }} onClick={() => setSettleNotice(null)}>Dismiss</button>
+            </div>
           </div>
-          <button className="btn-primary" style={{ fontSize: 12 }} onClick={() => navigate(ROUTES.FRONT_DESK.REGISTER_PATIENT)}>
-            + Register Walk-in
-          </button>
-        </div>
+        )}
 
         {/* Stat strip */}
         <div className="fdc-stat-grid">
           {[
             { label: "Total Today", value: counts.total,      icon: <Users size={18} />,       tint: "green" },
-            { label: "In Queue",    value: counts.waiting,    icon: <Clock size={18} />,        tint: "amber" },
-            { label: "With Doctor", value: counts.inProgress, icon: <Stethoscope size={18} />,  tint: "violet" },
+            { label: "Waiting",     value: counts.waiting,    icon: <Clock size={18} />,        tint: "amber" },
+            { label: "In Progress", value: counts.inProgress, icon: <Stethoscope size={18} />,  tint: "violet" },
             { label: "Completed",   value: counts.done,       icon: <CheckCircle2 size={18} />, tint: "green" },
           ].map(({ label, value, icon, tint }) => (
             <div key={label} className="fdc-stat-card">
@@ -249,13 +306,7 @@ export default function FrontDeskQueuePage() {
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
                 <select className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                   <option value="">Any status</option>
-                  <option value="scheduled">Scheduled</option>
-                  <option value="waiting">Waiting</option>
-                  <option value="vitals_done">Vitals Done</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="done">Done</option>
-                  <option value="cancelled">Cancelled</option>
-                  <option value="no_show">No Show</option>
+                  {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div>
@@ -356,8 +407,9 @@ export default function FrontDeskQueuePage() {
                     <td>
                       <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
                         <span className={`badge ${BADGE[a.status] || "badge--neutral"}`}>
-                          {a.status?.replace("_", " ")}
+                          {appointmentStatusLabel(a.status)}
                         </span>
+                        <AppointmentTimingTag appt={a} />
                         {a.payment_preference === "pay_at_desk" && (
                           <span className="badge badge--warning" style={{ fontSize: 10 }}>Pay at desk</span>
                         )}
@@ -393,6 +445,21 @@ export default function FrontDeskQueuePage() {
                               moveStatus(a.appointment_id, "cancelled");
                             }}>
                             Cancel
+                          </button>
+                        )}
+                        {["scheduled", "waiting"].includes(a.status) && appointmentTiming(a, now)?.canMarkNoShow && (
+                          <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px", color: "var(--color-warning)", borderColor: "var(--color-warning)", fontWeight: 700 }}
+                            title="The grace period is over and the patient has not been seen"
+                            disabled={busy === a.appointment_id}
+                            onClick={() => setNoShowTarget(a)}>
+                            Mark No Show
+                          </button>
+                        )}
+                        {a.status === "no_show" && (
+                          <button className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }}
+                            title="Books a new appointment for this patient and doctor. The missed visit stays as No Show."
+                            onClick={() => rescheduleAfterNoShow(a)}>
+                            Reschedule appointment
                           </button>
                         )}
                         {a.payment_preference === "pay_at_desk" && a.status !== "cancelled" && (
@@ -473,7 +540,7 @@ export default function FrontDeskQueuePage() {
                         <td style={{ fontSize: 12 }}>
                           {a.room_name ? `${a.room_name}${a.floor ? ` · Fl ${a.floor}` : ""}` : <span style={{ color: "var(--color-text-muted)" }}>—</span>}
                         </td>
-                        <td><span className={`badge ${BADGE[a.status] || "badge--neutral"}`}>{a.status?.replace("_", " ")}</span></td>
+                        <td><span className={`badge ${BADGE[a.status] || "badge--neutral"}`}>{appointmentStatusLabel(a.status)}</span></td>
                         <td>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             {["scheduled", "waiting"].includes(a.status) && (
@@ -502,6 +569,25 @@ export default function FrontDeskQueuePage() {
           )}
         </div>
 
+        {noShowTarget && (
+          <ConfirmDialog
+            title="Mark this visit as No Show?"
+            confirmLabel="Mark No Show" tone="danger"
+            busy={busy === noShowTarget.appointment_id}
+            onCancel={() => setNoShowTarget(null)} onConfirm={confirmNoShow}>
+            <p style={{ margin: "0 0 10px" }}>
+              <strong>{noShowTarget.patient_name || "This patient"}</strong> · {noShowTarget.doctor_name || "Doctor"} · booked for {formatDateLabel(noShowTarget.scheduled_date)}
+              {noShowTarget.scheduled_time ? ` at ${noShowTarget.scheduled_time.slice(0, 5)}` : ""}.
+              {" "}The {formatMinutes(NO_SHOW_GRACE_MINUTES)} grace period is over and the patient has not been seen.
+            </p>
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <li>The visit is closed as No Show and leaves the active queue. This is recorded as a manual change by the front desk.</li>
+              <li>Bills with no payment on them are cancelled. Money already paid stays recorded, and you settle it in Billing.</li>
+              <li>To see the patient again, use <em>Reschedule appointment</em>, which books a new visit. This one stays as No Show.</li>
+            </ul>
+          </ConfirmDialog>
+        )}
+
         {rescheduleTarget && (
           <RescheduleModal
             appt={rescheduleTarget}
@@ -509,7 +595,10 @@ export default function FrontDeskQueuePage() {
             onDone={() => { refetch(); refetchUpcoming(); }}
           />
         )}
-      </PageShell>
-    </AppShell>
+    </>
   );
+}
+
+export default function FrontDeskQueuePage() {
+  return <QueuePageContent />;
 }

@@ -275,63 +275,44 @@ class PortalSearchView(APIView):
         if lat is not None:
             _sort_by_distance(hospitals)
 
+        import uuid
         from apps.hospital_setup.models import StaffUser
+        from apps.hospital_master.models import GlobalStaffUserIndexCatalog
 
         specialty_terms = _expand_search_terms(specialty) if specialty else set()
 
+        # The doctors are found in the shared staff index catalogue (no hospital database is opened to search); only the hospitals that
+        # have a match are then opened, to load those doctors' cards (their staff id and photo are kept there).
+        entries = GlobalStaffUserIndexCatalog.objects.using("default").filter(is_doctor=True, hospital__is_active=True).select_related("hospital", "user")
+        if city:
+            entries = entries.filter(hospital__city__icontains=city)
+        if terms:
+            text_q = Q()
+            for t in terms:
+                text_q |= (Q(doctor_details__name__icontains=t) | Q(doctor_details__specialisation__icontains=t)
+                           | Q(doctor_details__qualification__icontains=t) | Q(doctor_details__known_for__icontains=t))
+            entries = entries.filter(text_q)
+        if specialty_terms:
+            spec_q = Q()
+            for t in specialty_terms:
+                spec_q |= Q(doctor_details__specialisation__icontains=t) | Q(doctor_details__known_for__icontains=t)
+            entries = entries.filter(spec_q)
+
+        by_hospital = {}
+        for entry in entries:
+            by_hospital.setdefault(entry.hospital, []).append(entry.user.username)
+
         doctors = []
-        for hospital in Hospital.objects.using("default").filter(is_active=True):
-            if city and city.lower() not in (hospital.city or "").lower():
-                continue
+        for hospital, usernames in by_hospital.items():
             db = hospital.db_name
             try:
                 ensure_hospital_db(db)
-
-                name_q = Q()
-                for t in terms:
-                    name_q |= Q(first_name__icontains=t) | Q(last_name__icontains=t)
-                name_matches = set(
-                    StaffUser.objects.using(db).filter(DOCTOR_Q, is_active=True)
-                    .filter(name_q).values_list("pk", flat=True)
-                ) if terms else set()
-
-                profile_q = Q()
-                for t in terms:
-                    profile_q |= (Q(specialisation__icontains=t) | Q(qualification__icontains=t)
-                                  | Q(known_for__icontains=t))
-                profile_matches = set(
-                    StaffUser.objects.using(db).filter(DOCTOR_Q, is_active=True).filter(profile_q).values_list("pk", flat=True)
-                ) if terms else set()
-
-                matched_ids = name_matches | profile_matches
-
-                if specialty_terms:
-                    spec_q = Q()
-                    for t in specialty_terms:
-                        spec_q |= (Q(specialisation__icontains=t) | Q(known_for__icontains=t))
-                    spec_matches = set(
-                        StaffUser.objects.using(db).filter(DOCTOR_Q, is_active=True).filter(spec_q).values_list("pk", flat=True)
-                    )
-                    matched_ids = (matched_ids & spec_matches) if matched_ids else spec_matches
-                elif not terms:
-                    # No text query — city-only browse: every active doctor at this hospital.
-                    matched_ids = set(
-                        StaffUser.objects.using(db).filter(DOCTOR_Q, is_active=True)
-                        .values_list("pk", flat=True)
-                    )
-
-                if not matched_ids:
-                    continue
-
-                staff_by_id = {
-                    s.pk: s for s in
-                    StaffUser.objects.using(db).filter(DOCTOR_Q, pk__in=matched_ids, is_active=True)
-                }
+                staff_list = StaffUser.objects.using(db).filter(DOCTOR_Q, is_active=True, user_id__in=[uuid.UUID(u) for u in usernames])
                 params = parameters_of(hospital)
                 hospital_distance_km = None
                 if lat is not None and params.latitude is not None and params.longitude is not None:
                     hospital_distance_km = round(haversine_km(lat, lng, params.latitude, params.longitude), 1)
-                for sid, staff in staff_by_id.items():
+                for staff in staff_list:
                     card = _doctor_card(staff, staff)
                     card["hospital_id"] = hospital.pk
                     card["hospital"] = hospital.name
@@ -683,6 +664,7 @@ class PortalBookView(APIView):
 
         # The hospital's rows (patient, appointment) are written together or not at all.
         with transaction.atomic(using=db):
+            StaffUser.objects.using(db).select_for_update().filter(pk=doctor.pk).first()      # bookings for one doctor are checked and written one after the other
             # ── Find-or-create the hospital-local Patient record ────────────────
             patient = HospitalPatient.objects.using(db).filter(awpid=target_awpid).first()
             if not patient:
@@ -694,11 +676,18 @@ class PortalBookView(APIView):
                 uhid, _ = NextNumber.next(branch.pk, "uhid", db)
                 # The hospital keeps its own number; who the patient is stays in the shared record
                 patient = HospitalPatient.objects.using(db).create(awpid=target_awpid, uhid=uhid)
+                from apps.patients.patient_lifecycle import link_hospital
+                link_hospital(target_awpid, hospital.pk)
 
-            if Appointment.objects.using(db).filter(
+            # A second visit to the same doctor on one day is allowed, but only once the patient has been told about the first.
+            same_day = Appointment.objects.using(db).filter(
                 patient_id=patient.pk, doctor_id=doctor.pk, scheduled_date=scheduled_date,
-            ).exclude(status__in=[Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW]).exists():
-                return Response({"error": "You already have an appointment with this doctor on that day."}, status=409)
+            ).exclude(status__in=[Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW]).order_by("scheduled_time").first()
+            if same_day and str(d.get("confirm_duplicate", "")).lower() not in ("1", "true", "yes"):
+                at = same_day.scheduled_time.strftime("%H:%M") if same_day.scheduled_time else None
+                return Response({"error": f"You already have an appointment with this doctor on that day{f' at {at}' if at else ''}.",
+                                 "code": "already_booked_that_day",
+                                 "existing": {"time": at, "token_number": same_day.token_number, "status": same_day.status}}, status=409)
 
             # ── If a specific time was given (front-desk flow), it must still be free ──
             if scheduled_time:
@@ -738,6 +727,9 @@ class PortalBookView(APIView):
                 payment_preference=payment_preference,
                 **room_fields,
             )
+
+        # A booking is activity: a patient the hospital had marked inactive is active again.
+        HospitalPatient.objects.using(db).filter(pk=patient.pk).update(activity_status=HospitalPatient.ACTIVITY_ACTIVE, last_activity_on=date.today())
 
         booking = PatientBooking.objects.using("default").create(
             booked_by=acct,
@@ -919,6 +911,7 @@ class PortalInvoiceReceiptPDFView(APIView):
         from apps.hospital_setup.models import Branch
         from apps.billing.models import Invoice
         from apps.billing.pdf import generate_invoice_pdf
+        from apps.billing.services import lines_of, payments_of
 
         if not Hospital.objects.using("default").filter(db_name=hospital_db, is_active=True).exists():
             return error("Unknown hospital.")
@@ -952,15 +945,24 @@ class PortalInvoiceReceiptPDFView(APIView):
         pdf_bytes = generate_invoice_pdf(
             invoice=inv,
             # .using(hospital_db) explicitly — see the comment on the inv
-            items=inv.lines,
-            payments=sorted(inv.payments, key=lambda p: p["paid_at"]),
+            items=lines_of(inv),
+            payments=payments_of(inv),
             patient=patient,
             branch=branch,
             hospital_name=hospital_name,
+            db=hospital_db,
         )
-        data_uri = "data:application/pdf;base64," + base64.b64encode(pdf_bytes).decode("ascii")
+        from apps.billing.views import InvoicePDFView
+        from apps.documents.lib_documents import source_uuid
+        from apps.documents.models import MedicalDocument
+        InvoicePDFView._keep(hospital_db, hospital.pk if hospital else None, inv, patient, pdf_bytes)
+        doc = MedicalDocument.objects.using("default").filter(
+            source_type=MedicalDocument.Source.INVOICE, source_id=source_uuid(f"{hospital_db}:invoice:{inv.pk}")).first()
+        url = blob_storage.signed_url(doc.file_name.name) if doc else ""
+        if not url:
+            return error("The bill could not be opened. Please try again.")
         return success(data={
-            "file_data": data_uri,
+            "file_data": url,
             "file_name": f"{inv.invoice_number}.pdf",
             "mime_type": "application/pdf",
         })
@@ -979,6 +981,16 @@ def _auto_expire_if_stale(appt, db_name):
         appt.save(using=db_name, update_fields=["status"])
     return appt.status
 
+def _my_bookings_qs(account_pk):
+    """The bookings this account made for itself or for someone who is still its dependent (a removed family link takes the dependent's bookings away)."""
+    from apps.patients.models import PatientBooking
+    from django.db.models import Q
+    return (PatientBooking.objects.using("default")
+            .filter(booked_by_id=account_pk)
+            .filter(Q(patient_id=account_pk) | Q(patient__isnull=True) | Q(patient__p_dependent__guardian_id=account_pk))
+            .distinct())
+
+
 class PortalMyBookingsView(APIView):
     permission_classes = [IsPatient]
 
@@ -986,9 +998,7 @@ class PortalMyBookingsView(APIView):
         from apps.patients.models import PatientBooking
         from apps.opd.models import Appointment
 
-        qs = PatientBooking.objects.using("default").filter(
-            booked_by_id=request.user.pk
-        ).select_related("patient", "hospital").order_by("-scheduled_date", "-pk")
+        qs = _my_bookings_qs(request.user.pk).select_related("patient", "hospital").order_by("-scheduled_date", "-pk")
         bookings, meta = paginate_queryset(request, qs)
 
         today = str(date.today())
@@ -1088,6 +1098,7 @@ class PortalMyBookingsView(APIView):
                 # "Booked on" — when this appointment was actually reserved,
                 "booked_at": b.created_at.isoformat() if b.created_at else None,
             })
+        results.sort(key=lambda r: (r["date"], r["booked_at"] or ""), reverse=True)
         return Response({"results": results, "pagination": meta})
 class PortalCancelBookingView(APIView):
     """POST /api/v1/portal/my-bookings/<id>/cancel/"""
@@ -1098,7 +1109,7 @@ class PortalCancelBookingView(APIView):
         from apps.opd.models import Appointment
 
         try:
-            booking = PatientBooking.objects.using("default").select_related("hospital").get(pk=pk, booked_by_id=request.user.pk)
+            booking = _my_bookings_qs(request.user.pk).select_related("hospital").get(pk=pk)
         except PatientBooking.DoesNotExist:
             return not_found("Booking not found.")
 
@@ -1116,7 +1127,10 @@ class PortalCancelBookingView(APIView):
         appt.save(using=booking.hospital.db_name, update_fields=["status"])
         booking.status = Appointment.STATUS_CANCELLED
         booking.save(using="default", update_fields=["status"])
-        return Response({"status": "cancelled"})
+        # The same as when the front desk cancels: bills with no money on them are cancelled; the bills that have money on them are returned for the desk to settle.
+        from apps.billing.services import on_visit_closed
+        needs_decision = on_visit_closed(appt, booking.hospital.db_name)
+        return Response({"status": "cancelled", "billing_needs_decision": needs_decision})
 class PortalRescheduleBookingView(APIView):
     """POST /api/v1/portal/my-bookings/<id>/reschedule/  {scheduled_date, scheduled_time?}"""
     permission_classes = [IsPatient]
@@ -1126,7 +1140,7 @@ class PortalRescheduleBookingView(APIView):
         from apps.opd.models import Appointment
 
         try:
-            booking = PatientBooking.objects.using("default").select_related("hospital").get(pk=pk, booked_by_id=request.user.pk)
+            booking = _my_bookings_qs(request.user.pk).select_related("hospital").get(pk=pk)
         except PatientBooking.DoesNotExist:
             return not_found("Booking not found.")
 
@@ -1154,6 +1168,9 @@ class PortalRescheduleBookingView(APIView):
         if appt.status not in RESCHEDULABLE:
             return error(f"Can't reschedule an appointment that's already {appt.get_status_display().lower()}.")
 
+        if Appointment.objects.using(db).filter(patient_id=appt.patient_id, doctor_id=appt.doctor_id, scheduled_date=new_date) \
+                .exclude(status__in=[Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW]).exclude(pk=appt.pk).exists():
+            return error("You already have an appointment with this doctor on that day.", status=409)
         if new_time:
             taken = Appointment.objects.using(db).filter(
                 scheduled_date=new_date, doctor_id=appt.doctor_id, scheduled_time=new_time,
@@ -1167,6 +1184,11 @@ class PortalRescheduleBookingView(APIView):
             room = resolve_room_for_slot(db, appt.doctor_id, new_date.weekday(), new_time)
 
         with transaction.atomic(using=db):
+            from apps.hospital_setup.models import StaffUser
+            StaffUser.objects.using(db).select_for_update().filter(pk=appt.doctor_id).first()
+            if new_time and Appointment.objects.using(db).filter(scheduled_date=new_date, doctor_id=appt.doctor_id, scheduled_time=new_time) \
+                    .exclude(status="cancelled").exclude(pk=appt.pk).exists():
+                return error("That slot was just taken. Please pick another.", status=409)
             next_token = Appointment.next_token(appt.branch_department_id, new_date, db)
             appt.scheduled_date = new_date
             appt.scheduled_time = new_time
@@ -1582,21 +1604,16 @@ class PortalPrescriptionReceiptPDFView(APIView):
             if not is_family:
                 return error("This prescription does not belong to you.")
 
-        doctor_name = appt.doctor.get_full_name()
-        branch = appt.branch_department.branch
         hospital = Hospital.objects.using("default").filter(db_name=hospital_db).first()
-        hospital_name = hospital.name if hospital else "Hospital"
-
-        pdf_bytes = generate_prescription_pdf(
-            # .using(hospital_db) explicitly — see the comment on the rx fetch
-            prescription=rx, items=list(rx.rx_items.using(hospital_db).all()), doctor_name=doctor_name,
-            patient=patient, branch=branch, hospital_name=hospital_name,
-            visit_date=appt.scheduled_date,
-        )
-        data_uri = "data:application/pdf;base64," + base64.b64encode(pdf_bytes).decode("ascii")
+        # The prescription is already a stored document (made when it was issued); this makes it only if it is missing.
+        from apps.opd.archive import store_prescription_document
+        doc = store_prescription_document(rx, hospital_db, hospital.pk if hospital else None)
+        url = blob_storage.signed_url(doc.file_name.name) if doc else ""
+        if not url:
+            return error("The prescription could not be opened. Please try again.")
         rx_label = rx.rx_number or str(rx.pk)[:8]
         return success(data={
-            "file_data": data_uri,
+            "file_data": url,
             "file_name": f"Prescription-{rx_label}.pdf",
             "mime_type": "application/pdf",
         })

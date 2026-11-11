@@ -129,7 +129,7 @@
     "faltering_drop_z": 1.0,
     "faltering_window_months": 6,
     "plausible_ranges": {
-      "weight_kg": [0.4, 150], "height_cm": [25, 210], "head_circ_cm": [20, 65]
+      "weight_kg": [0.4, 250], "height_cm": [25, 220], "head_circ_cm": [20, 65]
     }
   },
 

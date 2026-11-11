@@ -148,6 +148,7 @@ CURRENCY_SYMBOL = config("CURRENCY_SYMBOL", default="₹")
 
 # Booking and clinic rules
 BOOKING_WINDOW_DAYS = config("BOOKING_WINDOW_DAYS", default=62, cast=int)            # how far ahead a patient may book
+PATIENT_INACTIVE_AFTER_MONTHS = config("PATIENT_INACTIVE_AFTER_MONTHS", default=12, cast=int)    # months without a visit, bill or event before a hospital marks a patient inactive; 0 = never
 NO_SHOW_GRACE_HOURS = config("NO_SHOW_GRACE_HOURS", default=2, cast=int)             # how long past its slot an appointment waits before it counts as a no-show
 DEFAULT_SLOT_MINUTES = config("DEFAULT_SLOT_MINUTES", default=15, cast=int)          # slot length for a doctor who has no schedule yet
 DEFAULT_CLINIC_HOURS = [tuple(int(h) for h in part.split("-")) for part in config("DEFAULT_CLINIC_HOURS", default="9-13,14-18").split(",")]
@@ -220,7 +221,7 @@ REST_FRAMEWORK = {
 }
 
 JWT_ACCESS_TOKEN_LIFETIME = timedelta(
-    minutes=config("JWT_ACCESS_TOKEN_LIFETIME_MINUTES", default=60, cast=int)
+    minutes=config("JWT_ACCESS_TOKEN_LIFETIME_MINUTES", default=10, cast=int)
 )
 JWT_REFRESH_TOKEN_LIFETIME = timedelta(
     days=config("JWT_REFRESH_TOKEN_LIFETIME_DAYS", default=7, cast=int)

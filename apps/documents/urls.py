@@ -10,6 +10,9 @@ from apps.documents.views import DocumentViewView
 from apps.documents.views_timeline import (
     ClinicalEventView,
     PatientGrowthView,
+    PatientMedicationsView,
+    PatientVitalsView,
+    RecordView,
     PatientHealthTimelineView,
     PatientImmunizationView,
     PatientRebuildView,
@@ -37,6 +40,9 @@ peds_urlpatterns = [
     path("patients/<str:awpid>/immunization/", PatientImmunizationView.as_view(), name="immunization"),
     path("patients/<str:awpid>/rebuild/", PatientRebuildView.as_view(), name="rebuild"),
     path("patients/<str:awpid>/clinical-summary/", PatientClinicalSummaryView.as_view(), name="clinical-summary"),
+    path("patients/<str:awpid>/vitals/", PatientVitalsView.as_view(), name="vitals"),
+    path("patients/<str:awpid>/medications/", PatientMedicationsView.as_view(), name="medications"),
+    path("records/<str:kind>/<int:record_id>/", RecordView.as_view(), name="record"),
     path("events/<int:event_id>/", ClinicalEventView.as_view(), name="event"),
     path("recurrence/<int:flag_id>/acknowledge/", RecurrenceAckView.as_view(), name="recurrence-ack"),
 ]

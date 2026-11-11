@@ -133,3 +133,57 @@
 .dhj-check { display: inline-flex; gap: 6px; align-items: center; font-size: 0.85rem; color: var(--dhj-text-secondary); }
 .dhj-err { color: var(--dhj-critical-text); margin: 6px 0 0; font-size: 0.85rem; }
 .dhj-table td.dhj-mono { white-space: nowrap; }
+
+/* ---- adults: conditions, medicines, vitals, allergies ------------------ */
+.dhj-c-good { background: var(--dhj-status-good); margin-right: 2px !important; }
+.dhj-c-warning { background: var(--dhj-status-warning); margin-right: 2px !important; }
+.dhj-c-critical { background: var(--dhj-status-critical); }
+.dhj-c-med { background: var(--dhj-text-secondary); height: 5px !important; }
+.dhj-c-serious-t { color: var(--dhj-status-serious); }
+.dhj-h4 { margin: 0; font-size: 0.95rem; font-weight: 600; }
+.dhj-allergy { background: var(--dhj-critical-tint); color: var(--dhj-critical-text); border-radius: 8px; padding: 8px 12px; font-size: 0.9rem; border-left: 3px solid var(--dhj-status-critical); }
+.dhj-allergy .dhj-muted { color: inherit; opacity: 0.85; font-size: inherit; }
+.dhj-allergy-none { font-size: 0.85rem; }
+.dhj-conds { display: grid; gap: 10px; }
+.dhj-cond { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--dhj-border); border-radius: 10px; }
+.dhj-cond-child { margin-left: 20px; border-style: dashed; }
+.dhj-cond-line { margin: 0; font-size: 0.875rem; }
+.dhj-cond-list { margin: 0; padding-left: 18px; font-size: 0.875rem; display: grid; gap: 2px; }
+.dhj-cstrip { position: relative; height: 10px; border-radius: 5px; background: var(--dhj-grid); overflow: hidden; }
+.dhj-cseg { position: absolute; top: 0; bottom: 0; background: var(--dhj-acute); border-right: 1px solid var(--dhj-surface-1); }
+.dhj-cseg.good { background: var(--dhj-status-good); }
+.dhj-cseg.warning { background: var(--dhj-status-warning); }
+.dhj-cseg.critical { background: var(--dhj-status-critical); }
+.dhj-cseg.info { background: var(--dhj-chronic); }
+.dhj-risk { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--dhj-grid); }
+.dhj-details summary { cursor: pointer; color: var(--dhj-text-secondary); font-size: 0.875rem; padding: 4px 0; }
+.dhj-field { display: grid; gap: 2px; font-size: 0.75rem; color: var(--dhj-text-muted); flex: 1 1 110px; }
+.dhj-field input { flex: none; }
+.dhj-tabs { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .dhj-tabs { display: flex; overflow-x: auto; flex-wrap: nowrap; }
+  .dhj-tabs button { white-space: nowrap; }
+  .dhj-cond-child { margin-left: 10px; }
+}
+.phj { min-width: 0; }
+.dhj-seg, .dhj-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.dhj-seg button, .dhj-tabs button { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 600px) {
+  .dhj-seg button, .dhj-tabs button { padding: 6px 9px; }
+}
+
+/* adult timeline: category toggles above the chart */
+.dhj-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 6px; }
+.dhj-cat { border: 1px solid var(--dhj-border); background: transparent; color: var(--dhj-text-secondary); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.dhj-cat.on { background: var(--dhj-band-inner); border-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
+
+/* conditions: hover the control strip to see every past reading */
+.dhj-cwrap { position: relative; padding: 6px 0; outline: none; }
+.dhj-cwrap .dhj-cstrip { height: 12px; }
+.dhj-cseg.hot { filter: brightness(1.12); box-shadow: 0 0 0 2px var(--dhj-surface-1) inset; }
+.dhj-cpop { display: none; position: absolute; left: 0; top: 100%; z-index: 20; min-width: min(100%, 420px); max-width: 100%; background: var(--dhj-surface-1); border: 1px solid var(--dhj-border);
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14); padding: 10px 12px; font-size: 13px; }
+.dhj-cwrap:hover .dhj-cpop, .dhj-cwrap:focus .dhj-cpop { display: block; }
+.dhj-cpop-h { font-weight: 600; margin-bottom: 6px; color: var(--dhj-text-secondary); }
+.dhj-cpop-row { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: center; padding: 3px 6px; border-radius: 6px; }
+.dhj-cpop-row.hot { background: var(--dhj-band-inner); }

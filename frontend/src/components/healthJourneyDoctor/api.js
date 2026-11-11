@@ -10,6 +10,13 @@ export const makePedsApi = (http) => ({
     http.get(API_ENDPOINTS.RECORDS.IMMUNIZATION(awpid)).then(r => r.data),
   addVaccine: (awpid, body) =>
     http.post(API_ENDPOINTS.RECORDS.IMMUNIZATION(awpid), body).then(r => r.data),
+  // adults (work for any age; empty for most children)
+  vitals: (awpid, metric = 'bp') =>
+    http.get(API_ENDPOINTS.RECORDS.VITALS(awpid), { params: { metric } }).then(r => r.data),
+  addVital: (awpid, body) => http.post(API_ENDPOINTS.RECORDS.VITALS(awpid), body).then(r => r.data),
+  medications: (awpid) => http.get(API_ENDPOINTS.RECORDS.MEDICATIONS(awpid)).then(r => r.data),
+  // clinician only (the server checks the role)
+  patchRecord: (kind, id, body) => http.patch(API_ENDPOINTS.RECORDS.RECORD(kind, id), body).then(r => r.data),
   // clinician only (the server checks the role)
   patchEvent: (eventId, body) => http.patch(API_ENDPOINTS.RECORDS.REVIEW_EVENT(eventId), body).then(r => r.data),
   acknowledgeFlag: (flagId) => http.post(API_ENDPOINTS.RECORDS.ACKNOWLEDGE_RECURRENCE(flagId)).then(r => r.data),

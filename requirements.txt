@@ -12,7 +12,7 @@ PyJWT==2.8.0
 python-json-logger==2.0.7
 sentry-sdk==2.13.0
 cryptography==43.0.0
-reportlab==4.2.5
+weasyprint==70.0              # prints every document from an HTML template; needs the Pango libraries (apt: libpango-1.0-0 libpangoft2-1.0-0; Windows: MSYS2 mingw-w64-x86_64-pango)
 qrcode==8.2
 phonenumbers==8.13.45
 dnspython==2.6.1

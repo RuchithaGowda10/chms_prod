@@ -5,7 +5,7 @@ from apps.hospital_setup.facility_views import BranchListCreateView, DepartmentD
 from apps.hospital_setup.models import Branch, BranchDepartment, Department, Floor, Room, StaffBranchAssignment, StaffUser, UserGroup
 from apps.hospital_setup.rbac import acts_as_q, api_role, resolve_acts_as, role_q, system_role
 from apps.hospital_setup.staff_views import StaffDetailView, StaffInviteView, StaffListView
-from apps.hospital_setup.models import OptionList
+from apps.hospital_setup.models import RoomType
 from core.tests.testing import HospitalDBTestCase, make_branch, make_staff, requires_hospital_db
 
 
@@ -70,8 +70,7 @@ class RoomsOnFloorsTests(HospitalDBTestCase):
         self.other, self.other_place = make_branch(self.db, "South")
         self.floor = self.place.floor
         self.admin = make_staff(self.db, "hospital_admin", phone="9000000001")
-        OptionList.objects.using(self.db).get_or_create(
-            list_type=OptionList.LIST_ROOM_TYPE, value="consultation", defaults={"label": "Consultation"})
+        RoomType.objects.using(self.db).get_or_create(value="consultation", defaults={"label": "Consultation"})
 
     def create(self, **data):
         return self.call_view(RoomListCreateView.as_view(), "post", "/x/", user_id=self.admin.pk, role="hospital_admin",

@@ -16,11 +16,15 @@ from apps.documents.views import (
     VaccinationTemplateDetailView,
 )
 from apps.hospital_master.classification_rule_views import DocumentReportView, DocumentCorrectView, ReclassifyView
+from apps.patients.deletion import DeletionRequestAcceptView, DeletionRequestListView, LifecycleBatchListView
 
 urlpatterns = [
     path("records/report/",         DocumentReportView.as_view(), name="platform-records-report"),
     path("records/report/<int:pk>/", DocumentCorrectView.as_view(), name="platform-records-report-detail"),
     path("records/reclassify/", ReclassifyView.as_view(), name="platform-records-reclassify"),
+    path("patient-deletion-requests/", DeletionRequestListView.as_view(), name="platform-patient-deletion-requests"),
+    path("patient-deletion-requests/<int:pk>/accept/", DeletionRequestAcceptView.as_view(), name="platform-patient-deletion-accept"),
+    path("patient-lifecycle-batches/", LifecycleBatchListView.as_view(), name="platform-patient-lifecycle-batches"),
     path("stats/",          PlatformStatsView.as_view(), name="platform-stats"),
     path("plans/",          PlanListView.as_view(), name="platform-plans"),
     path("users/",          PlatformUserListView.as_view(), name="platform-users"),

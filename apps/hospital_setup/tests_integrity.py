@@ -1,4 +1,4 @@
-from apps.hospital_setup.models import MODULE_HEADERS, ROLE_CHOICES, Floor, NextNumber, Room, UserGroup, UserPermission
+from apps.hospital_setup.models import INITIAL_PASSWORD, MODULE_HEADERS, ROLE_CHOICES, Floor, NextNumber, Room, UserGroup, UserPermission
 from apps.hospital_setup.rbac import get_effective_modules, sync_roles_and_permissions
 from apps.hospital_setup.staff_services import next_employee_id
 from apps.hospital_patients.models import HospitalPatient
@@ -21,14 +21,12 @@ class UserGroupTests(HospitalDBTestCase):
         admin = make_staff(self.hospital_alias, "hospital_admin", phone="9000000043")
         self.assertEqual(get_effective_modules(admin, self.hospital_alias), set(MODULE_HEADERS))
 
-    def test_a_staff_member_gets_a_login_with_a_password_of_their_own(self):
+    def test_a_staff_member_gets_a_login_with_the_initial_password(self):
         from django.contrib.auth.models import User
         staff = make_staff(self.hospital_alias, "doctor", phone="9000000044", first_name="Ann", last_name="Lee")
         login = User.objects.using("default").get(username=str(staff.user_id))
         self.assertEqual((login.first_name, login.last_name), ("Ann", "Lee"))
-        other = User.objects.using("default").get(username=str(make_staff(self.hospital_alias, "doctor", phone="9000000045").user_id))
-        self.assertTrue(login.has_usable_password())
-        self.assertNotEqual(login.password, other.password)           # no password is shared between new logins
+        self.assertTrue(login.check_password(INITIAL_PASSWORD))
         self.assertTrue(staff.must_change_password)
 
     def test_the_catalog_and_the_login_follow_the_staff_row(self):

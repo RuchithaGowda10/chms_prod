@@ -9,6 +9,24 @@ from core.utils import new_pad_token
 from apps.hospital_setup.models import BranchDepartment, StaffBranchAssignment, StaffUser, hospital_folder
 
 
+class AppointmentType(models.Model):
+    """The kinds of visit the hospital books (OPD, follow-up, emergency, ...): its own editable list, chosen when an appointment is made."""
+    value        = models.CharField(max_length=20, unique=True)
+    label        = models.CharField(max_length=50)
+    is_active    = models.BooleanField(default=True)
+    is_system    = models.BooleanField(default=False)
+    sort_order   = models.PositiveSmallIntegerField(default=0)
+    created_at   = models.DateTimeField(auto_now_add=True)
+    updated_at   = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table  = "appointment_type"
+        ordering  = ["sort_order", "label"]
+
+    def __str__(self):
+        return self.label
+
+
 class Appointment(models.Model):
     STATUS_SCHEDULED    = "scheduled"
     STATUS_WAITING      = "waiting"
@@ -56,6 +74,10 @@ class Appointment(models.Model):
     chief_complaint    = models.TextField(blank=True)
     notes              = models.TextField(blank=True)
     payment_preference = models.CharField(max_length=15, choices=PAYMENT_PREFERENCE_CHOICES, default=PAYMENT_PAY_AT_DESK)
+    consultation_fee   = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)    # the doctor's fee when the visit was booked: the bill uses it even if the fee changes later
+    booked_by_name     = models.CharField(max_length=100, blank=True)    # when someone else booked it for the patient (a relative): who, their phone and relation
+    booked_by_phone    = models.CharField(max_length=20, blank=True)
+    booked_by_relation = models.CharField(max_length=30, blank=True)
     created_at         = models.DateTimeField(auto_now_add=True)
     updated_at         = models.DateTimeField(auto_now=True)
 
@@ -88,6 +110,11 @@ class Appointment(models.Model):
         """The doctor, department and room are checked when the visit is made and when one of them changes; a status or time update is not rechecked."""
         using = kwargs.get("using") or self._state.db or router.db_for_write(type(self), instance=self)
         fields = kwargs.get("update_fields")
+        if self._state.adding and self.consultation_fee is None and self.doctor_id:
+            doctor = StaffUser.objects.using(using).filter(pk=self.doctor_id).first()
+            if doctor is not None:
+                fee = doctor.followup_fee if self.appointment_type == self.TYPE_FOLLOWUP and doctor.followup_fee is not None else doctor.consultation_fee
+                self.consultation_fee = fee
         if self._state.adding:
             check = True
         elif fields is not None:

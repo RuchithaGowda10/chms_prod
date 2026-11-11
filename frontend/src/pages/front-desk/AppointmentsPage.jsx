@@ -1,18 +1,21 @@
 /** pages/front-desk/AppointmentsPage.jsx */
+import SlotPicker from "../../components/front-desk/SlotPicker";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Search, User, CalendarPlus, Users, Siren, UserPlus, Stethoscope, X } from "lucide-react";
+import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import DependentBadge from "../../components/common/DependentBadge";
 import QuickRegisterModal from "../../components/front-desk/QuickRegisterModal";
+import MissedVisitPayment, { rupees } from "../../components/front-desk/MissedVisitPayment";
 import { ROUTES } from "../../config/routes.config";
 import { useApi }    from "../../hooks/useApi";
 import { useAuth }   from "../../hooks/useAuth";
 import { useToast }  from "../../hooks/useToast";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
-import { todayLocal } from "../../utils/dates";
+import { todayLocal, formatDateLabel } from "../../utils/dates";
 
 const TODAY = todayLocal();
 
@@ -85,7 +88,11 @@ export function AppointmentsPageContent({ embedded = false }) {
   // Arrives here two ways: from PatientsPage's "Book Appointment" button, or
   const [justRegistered] = useState(() => !!location.state?.justRegistered);
   // Arrives from EmergencyRegisterPage's "Close as Emergency OPD Encounter"
-  const [appointmentType] = useState(() => location.state?.appointmentType || "opd");
+  const [appointmentType] = useState(() => location.state?.appointmentType || location.state?.rebook?.appointment_type || "opd");
+  // Arrives from the OPD queue's "Reschedule appointment" on a No Show visit: the patient, doctor and complaint come over; the date and slot are chosen here.
+  const [rebook, setRebook] = useState(() => location.state?.rebook || null);
+  // After the new visit is booked: what it costs, what the patient already holds in advance, and so what is left to collect.
+  const [rebookResult, setRebookResult] = useState(null);
   const [departmentHintApplied, setDepartmentHintApplied] = useState(false);
   const departmentHint = location.state?.departmentHint || "";
 
@@ -93,11 +100,11 @@ export function AppointmentsPageContent({ embedded = false }) {
   const [patientQuery,  setPatientQuery]  = useState(() => location.state?.prefillQuery || "");
   const [patientOpts,   setPatientOpts]   = useState([]);
   const [patient,       setPatient]       = useState(() => location.state?.patient || null);
-  const [doctorId,      setDoctorId]      = useState("");
+  const [doctorId,      setDoctorId]      = useState(() => location.state?.rebook?.doctor_id ?? "");
   const [date,          setDate]          = useState(TODAY);
   const [slots,         setSlots]         = useState([]);
   const [slot,          setSlot]          = useState("");
-  const [complaint,     setComplaint]     = useState("");
+  const [complaint,     setComplaint]     = useState(() => location.state?.rebook?.chief_complaint || "");
   const [booking,       setBooking]       = useState(false);
   const [searchOpen,    setSearchOpen]    = useState(() => !!location.state?.prefillQuery);
   const searchRef = useRef(null);
@@ -231,7 +238,7 @@ export function AppointmentsPageContent({ embedded = false }) {
   }, []);
 
   useEffect(() => {
-    if (location.state) navigate(location.pathname, { replace: true });
+    if (location.state) navigate(location.pathname + location.search, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -312,6 +319,19 @@ export function AppointmentsPageContent({ embedded = false }) {
       // Reset the whole form for the next patient — including the date,
       setPatient(null); setPatientQuery(""); setComplaint(""); setSlot(""); setDoctorId("");
       setDate(TODAY);
+      if (rebook) {
+        const bookedFor = patient;
+        setRebook(null);
+        Promise.all([
+          apiClient.get(API_ENDPOINTS.BILLING.CONSULTATION_CHARGE, { params: { appointment_id: created.appointment_id } }),
+          apiClient.get(API_ENDPOINTS.BILLING.ADVANCES, { params: { patient_id: bookedFor.patient_id } }),
+        ]).then(([c, a]) => {
+          const charge = c.data?.data || c.data || {};
+          const fee = charge.free ? 0 : Number(charge.unit_price || 0) * (1 + Number(charge.tax_rate || 0) / 100);
+          const advance = Number((a.data?.data || a.data || {}).balance) || 0;
+          setRebookResult({ appointment: created, patient_name: bookedFor.full_name, fee, free: !!charge.free, advance, toCollect: Math.max(0, Math.round((fee - advance) * 100) / 100) });
+        }).catch(() => setRebookResult({ appointment: created, patient_name: bookedFor.full_name, fee: null }));
+      }
       refetch();
       fetchTodayPatients();
     } catch (err) {
@@ -319,28 +339,22 @@ export function AppointmentsPageContent({ embedded = false }) {
     } finally {
       setBooking(false);
     }
-  }, [patient, doctorId, date, slot, complaint, appointmentType, refetch, fetchTodayPatients, toastSuccess, toastApiError]);
+  }, [patient, doctorId, date, slot, complaint, appointmentType, rebook, refetch, fetchTodayPatients, toastSuccess, toastApiError]);
 
   const frame = (content) => embedded ? content : <AppShell><PageShell title="">{content}</PageShell></AppShell>;
 
   function startNewAppointment() {
     setPatient(null); setPatientQuery(""); setSearchOpen(false);
-    setDoctorId(""); setSlot(""); setComplaint("");
+    setDoctorId(""); setSlot(""); setComplaint(""); setRebook(null); setRebookResult(null);
   }
 
   return frame(
     <>
       {!embedded && (
-        <div className="fdc-header-row">
-          <div>
-            <div className="fdc-eyebrow">Front Desk</div>
-            <div className="fdc-title">Appointments</div>
-            <div className="fdc-subtitle">Book, manage and view appointments for new and existing patients.</div>
-          </div>
-          <button className="btn-primary" style={{ fontSize: 12 }} onClick={startNewAppointment}>
-            + New Appointment
-          </button>
-        </div>
+        <FrontDeskHeader
+          title="Appointments"
+          subtitle="Book, manage and view appointments for new and existing patients."
+          actions={<button className="btn-primary" style={{ fontSize: 12 }} onClick={startNewAppointment}>+ New Appointment</button>} />
       )}
 
         {appointmentType === "emergency" && (
@@ -426,6 +440,50 @@ export function AppointmentsPageContent({ embedded = false }) {
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {rebook && (
+          <div className="callout" style={{ marginBottom: 14 }}>
+            <div style={{ flex: 1 }}>
+              <div className="callout-title">Rescheduling a missed visit</div>
+              <div className="callout-body">
+                {rebook.patient_name || "This patient"} · {rebook.doctor_name || "the doctor"} was booked for {formatDateLabel(rebook.scheduled_date)}
+                {rebook.scheduled_time ? ` at ${String(rebook.scheduled_time).slice(0, 5)}` : ""} and is marked No Show. Choose a new date and an available slot below.
+                The missed visit stays as it is, and booking here creates a new appointment. Any payment made on the missed visit is settled in Billing (refund, move to advance, or keep), not here.
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "7px 14px" }} onClick={() => navigate(ROUTES.FRONT_DESK.BILLING)}>Open Billing</button>
+              <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "7px 12px" }} onClick={() => setRebook(null)}>Dismiss</button>
+            </div>
+          </div>
+        )}
+
+        {rebook && (
+          <MissedVisitPayment appointmentId={rebook.appointment_id} patientId={rebook.patient_id} patientName={rebook.patient_name} style={{ marginBottom: 14 }} />
+        )}
+
+        {rebookResult && (
+          <div className="fdc-panel" style={{ marginBottom: 14, padding: "16px 20px", borderLeft: "4px solid var(--color-primary)" }}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>New appointment booked for {rebookResult.patient_name}</div>
+            {rebookResult.fee == null ? (
+              <div style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>Open Billing to see the fee and the patient's advance. The advance is used first.</div>
+            ) : (
+              <div style={{ fontSize: 13, lineHeight: 1.7 }}>
+                <div>Consultation fee{rebookResult.free ? " (free follow-up)" : ""}: <strong>{rupees(rebookResult.fee)}</strong></div>
+                {rebookResult.advance > 0 && <div>Advance held for this patient: <strong>{rupees(rebookResult.advance)}</strong></div>}
+                <div style={{ marginTop: 4, fontSize: 14 }}>
+                  {rebookResult.advance > 0 ? "To collect now:" : "To collect at billing:"} <strong style={{ color: rebookResult.toCollect > 0 ? "var(--color-warning)" : "var(--color-success)" }}>{rupees(rebookResult.toCollect)}</strong>
+                  {rebookResult.toCollect === 0 && rebookResult.advance > rebookResult.fee && <span style={{ color: "var(--color-text-muted)" }}> · {rupees(rebookResult.advance - rebookResult.fee)} stays in the advance</span>}
+                </div>
+                <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", marginTop: 4 }}>The consultation line only. Anything else added to the bill is extra, and Billing shows the exact total.</div>
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <button type="button" className="btn-primary" style={{ fontSize: 12, padding: "7px 14px" }} onClick={() => navigate(ROUTES.FRONT_DESK.BILLING, { state: { appointment: rebookResult.appointment } })}>Go to Billing</button>
+              <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "7px 12px" }} onClick={() => setRebookResult(null)}>Dismiss</button>
             </div>
           </div>
         )}
@@ -679,7 +737,7 @@ export function AppointmentsPageContent({ embedded = false }) {
           {/* Slot picker — required whenever the doctor has slots configured */}
           {doctorId && (
             <div style={{ marginTop: 16 }}>
-              <label className="stat-label" style={{ display: "block", marginBottom: 10 }}>
+              {slots.length === 0 && <label className="stat-label" style={{ display: "block", marginBottom: 10 }}>
                 Slot {slot && <span style={{ color: "var(--color-primary)" }}>— {slot}</span>}
                 {!slotRequired && (
                   <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}> (no fixed slots configured — walk-in booking)</span>
@@ -687,27 +745,8 @@ export function AppointmentsPageContent({ embedded = false }) {
                 {slotRequired && !slot && (
                   <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, color: "var(--color-error)" }}> — pick a slot to book</span>
                 )}
-              </label>
-              {slots.length > 0 && (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(72px, 1fr))", gap: 8 }}>
-                  {slots.map(s => (
-                    <button key={s.time} type="button" disabled={!s.available}
-                      onClick={() => setSlot(slot === s.time ? "" : s.time)}
-                      style={{
-                        padding: "6px 0", borderRadius: 8, fontSize: 12, fontWeight: 700,
-                        border: slot === s.time ? "2px solid var(--color-primary)" : "1px solid var(--color-border)",
-                        background: !s.available ? "var(--color-border)"
-                          : slot === s.time ? "var(--color-primary)" : "var(--color-surface)",
-                        color: !s.available ? "var(--color-text-disabled)"
-                          : slot === s.time ? "#fff" : "var(--color-text-secondary)",
-                        cursor: s.available ? "pointer" : "not-allowed",
-                        textDecoration: !s.available ? "line-through" : "none",
-                      }}>
-                      {s.time}
-                    </button>
-                  ))}
-                </div>
-              )}
+              </label>}
+              {slots.length > 0 && <SlotPicker slots={slots} value={slot} onChange={setSlot} />}
             </div>
           )}
         </div>

@@ -34,19 +34,26 @@ from apps.patients.models import Patient
 from apps.patients.services import accounts, accounts_with_mobile, check_password
 
 
-def _make_tokens(payload: dict) -> dict:
+def _make_tokens(payload: dict, refresh_jti: str = None) -> dict:
     """Create access + refresh JWT pair from a claims payload."""
     now         = timezone.now()
     access_exp  = now + settings.JWT_ACCESS_TOKEN_LIFETIME
     refresh_exp = now + settings.JWT_REFRESH_TOKEN_LIFETIME
 
     access_payload  = {**payload, "exp": access_exp,  "token_type": "access",  "jti": secrets.token_hex(16)}
-    refresh_payload = {**payload, "exp": refresh_exp, "token_type": "refresh", "jti": secrets.token_hex(16)}
+    refresh_payload = {**payload, "exp": refresh_exp, "token_type": "refresh", "jti": refresh_jti or secrets.token_hex(16)}
 
     return {
         "access":  jwt.encode(access_payload,  settings.JWT_SIGNING_KEY, algorithm="HS256"),
         "refresh": jwt.encode(refresh_payload, settings.JWT_SIGNING_KEY, algorithm="HS256"),
     }
+
+
+def _login_tokens(payload: dict) -> dict:
+    """The token pair for a fresh sign-in: opens a session (one per device) and ties the refresh token to it."""
+    from core.auth import sessions
+    payload, refresh_jti = sessions.start(payload)
+    return _make_tokens(payload, refresh_jti)
 
 
 # ── Staff Login ───────────────────────────────────────────────────────────────
@@ -146,7 +153,7 @@ class StaffLoginView(APIView):
         login.save(using="default", update_fields=["last_login"])
 
         return success(data={
-            **_make_tokens(payload),
+            **_login_tokens(payload),
             "must_change_password": staff.must_change_password,
         }, message="Login successful.")
 
@@ -195,10 +202,26 @@ class PlatformLoginView(APIView):
             "license_tier": "enterprise",
         }
 
-        return success(data=_make_tokens(payload), message="Platform login successful.")
+        return success(data=_login_tokens(payload), message="Platform login successful.")
 
 
 # ── Patient Login ─────────────────────────────────────────────────────────────
+
+def _closing_account_message(login_id, password):
+    """What to tell someone who signs in to an account that is being deleted: said only when the password is right, so it reveals nothing to a stranger."""
+    people = accounts().exclude(account_status=Patient.ACCOUNT_ACTIVE)
+    if login_id.upper().startswith("AWPID-"):
+        person = people.filter(awpid=login_id).first()
+    elif "@" in login_id:
+        person = people.filter(email__iexact=login_id).first()
+    else:
+        person = accounts_with_mobile(login_id).exclude(account_status=Patient.ACCOUNT_ACTIVE).first()
+    if person is None or not check_password(person, password):
+        return None
+    if person.account_status == Patient.ACCOUNT_CLOSED:
+        return "This account has been deleted."
+    return "Your request to delete this account is being processed. We'll complete it within 2 to 5 working days, and you can no longer sign in."
+
 
 class PatientLoginView(APIView):
     """POST /api/v1/auth/login/patient/"""
@@ -218,12 +241,14 @@ class PatientLoginView(APIView):
 
         try:
             if login_id.upper().startswith("AWPID-"):
-                acct = accounts().get(awpid=login_id, is_active=True)
+                acct = accounts().get(awpid=login_id, account_status=Patient.ACCOUNT_ACTIVE)
             elif "@" in login_id:
-                acct = accounts().get(email__iexact=login_id, is_active=True)
+                acct = accounts().get(email__iexact=login_id, account_status=Patient.ACCOUNT_ACTIVE)
             else:
-                acct = accounts_with_mobile(login_id).get(is_active=True)
+                acct = accounts_with_mobile(login_id).get(account_status=Patient.ACCOUNT_ACTIVE)
         except Patient.DoesNotExist:
+            if message := _closing_account_message(login_id, password):
+                return error(message, status=403)
             return error("Invalid credentials.")
 
         if not check_password(acct, password):
@@ -242,7 +267,7 @@ class PatientLoginView(APIView):
             "hospital_id":   None,
             "is_platform": False,
         }
-        return success(data=_make_tokens(payload), message="Login successful.")
+        return success(data=_login_tokens(payload), message="Login successful.")
 
 
 # ── Setup Password (invite flow) ──────────────────────────────────────────────
@@ -447,44 +472,43 @@ class TokenRefreshView(APIView):
         except jwt.InvalidTokenError:
             return error("Invalid refresh token.", status=401)
 
-        from core.auth.otp import is_revoked
-        if payload.get("jti") and is_revoked(payload["jti"]):
-            return error("Refresh token has been revoked. Please log in again.", status=401)
+        from core.auth import sessions
+        try:
+            payload, refresh_jti = sessions.rotate(payload)
+        except sessions.SessionEnded as e:
+            return error(str(e), status=401)
 
         payload.pop("exp", None)
         payload.pop("token_type", None)
-        return success(data=_make_tokens(payload))
+        return success(data=_make_tokens(payload, refresh_jti))
 
 
 class LogoutView(APIView):
-    """POST /api/v1/auth/logout/"""
+    """POST /api/v1/auth/logout/ — ends this device's session. An access token already issued works until it expires (minutes)."""
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        from core.auth.otp import revoke_token
+        from core.auth import sessions
 
         auth_header = request.headers.get("Authorization", "")
-        token = auth_header.split(" ", 1)[1] if auth_header.startswith("Bearer ") else None
-
-        jtis_to_blacklist = []
-        if token:
+        tokens = [auth_header.split(" ", 1)[1]] if auth_header.startswith("Bearer ") else []
+        tokens.append(request.data.get("refresh"))
+        for token in tokens:
+            if not token:
+                continue
             try:
                 payload = jwt.decode(token, settings.JWT_SIGNING_KEY, algorithms=["HS256"], options={"verify_exp": False})
-                if payload.get("jti"):
-                    jtis_to_blacklist.append((payload["jti"], payload.get("exp")))
             except jwt.InvalidTokenError:
-                pass
-
-        refresh_token = request.data.get("refresh")
-        if refresh_token:
-            try:
-                payload = jwt.decode(refresh_token, settings.JWT_SIGNING_KEY, algorithms=["HS256"], options={"verify_exp": False})
-                if payload.get("jti"):
-                    jtis_to_blacklist.append((payload["jti"], payload.get("exp")))
-            except jwt.InvalidTokenError:
-                pass
-
-        for jti, exp in jtis_to_blacklist:
-            revoke_token(jti, exp)
+                continue
+            sessions.end(payload.get("sid"))
 
         return success(data={"logged_out": True})
+
+
+class LogoutAllView(APIView):
+    """POST /api/v1/auth/logout-all/ — ends every device's session for this account."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from core.auth import sessions
+        return success(data={"sessions_ended": sessions.end_all(request.user)})
