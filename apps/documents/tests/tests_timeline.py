@@ -228,6 +228,19 @@ class ProcessDocumentTests(TestCase):
         extraction = DocumentExtraction.objects.get(document=self.doc)
         self.assertEqual((extraction.status, extraction.normalised["extractor_version"]), ("done", llm_rules.EXTRACTOR_VERSION))
 
+    def test_the_date_the_report_carries_becomes_the_documents_date(self):
+        self.process()
+        self.assertEqual(MedicalDocument.objects.get(pk=self.doc.pk).document_date, date(2026, 2, 1))
+
+    def test_a_report_with_no_date_of_its_own_keeps_none_even_when_its_text_mentions_dates(self):
+        # no guess from the text: such a document stays on the day it was uploaded, and its events are dated that day too
+        text = "Rx: Syrup for the ear. Seen first on 14/03/2025; review on 02/04/2026. Dx: otitis media."
+        DocumentExtraction.objects.filter(document=self.doc).update(extracted_text=text)
+        self.process(document_date=None, measurements=[], labs=[], vaccines=[])
+        self.assertIsNone(MedicalDocument.objects.get(pk=self.doc.pk).document_date)
+        event = ClinicalEvent.objects.get(document=self.doc, icd10="H66.9")
+        self.assertEqual(event.event_date, self.doc.created_at.date())
+
     def test_reading_it_again_replaces_what_was_extracted_and_never_touches_what_a_person_decided(self):
         self.process()
         mine = ClinicalEvent.objects.get(document=self.doc, icd10="H66.9")

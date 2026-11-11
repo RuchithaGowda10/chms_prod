@@ -144,9 +144,10 @@ class GluedVaccineNameTests(SimpleTestCase):
 class PagingTests(TestCase):
     databases = {"default"}
 
-    def test_the_list_is_ordered_by_upload_time_then_id(self):
+    def test_the_list_is_ordered_by_report_day_then_upload_time_then_id(self):
+        # a total order, so a page boundary never repeats or skips a file
         qs, _ = _my_documents_qs("AWP-T1", "all")
-        self.assertEqual(tuple(qs.query.order_by), ("-created_at", "-pk"))
+        self.assertEqual(tuple(qs.query.order_by), ("-report_day", "-created_at", "-pk"))
 
     def test_files_uploaded_together_are_paged_without_repeats_or_gaps(self):
         same = at(2026, 10, 27)

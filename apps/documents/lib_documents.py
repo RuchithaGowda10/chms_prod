@@ -23,8 +23,8 @@ from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.files.base import ContentFile
 from django.db import connections, transaction
-from django.db.models import Count, Q
-from django.db.models.functions import ExtractYear, TruncDate
+from django.db.models import Count, DateField, Q
+from django.db.models.functions import Coalesce, ExtractYear, TruncDate
 from django.utils.dateparse import parse_datetime
 
 logger = logging.getLogger(__name__)
@@ -583,19 +583,24 @@ def document_counts(awpid):
         "unclassified": docs.exclude(awaiting).filter(status__in=done, doc_classification=NOT_CLASSIFIED).count(),
         "by_type": by_type,
     }
+def with_report_day(qs):
+    """Adds `report_day` to each document: the date the report itself carries (the one read from it, or the visit date of a hospital's document),
+    and when there is none, the day it was uploaded (India time). It is the day a document belongs to in My Documents."""
+    return qs.annotate(report_day=Coalesce("document_date", TruncDate("created_at"), output_field=DateField()))
 def documents_by_day(qs, year=None):
-    """The By-date view of My Documents, over `qs` (the patient's documents, already narrowed to what the list shows)."""
+    """The By-date view of My Documents, over `qs` (the patient's documents, already narrowed to what the list shows and given their
+    `report_day` by with_report_day): one entry per report day."""
     qs = qs.order_by()
     years = [{"year": r["y"], "count": r["n"]}
-             for r in qs.annotate(y=ExtractYear("created_at")).values("y").annotate(n=Count("pk")).order_by("-y")]
+             for r in qs.annotate(y=ExtractYear("report_day")).values("y").annotate(n=Count("pk")).order_by("-y")]
     if year is None and years:
         year = years[0]["year"]
     hospital_q = Q(source_hospital__isnull=False) | Q(created_by_type="H")
-    in_year = qs.filter(created_at__year=year) if year else qs.none()
+    in_year = qs.filter(report_day__year=year) if year else qs.none()
     days = {}
-    for r in (in_year.annotate(day=TruncDate("created_at")).values("day", "doc_classification")
-              .annotate(n=Count("pk"), h=Count("pk", filter=hospital_q)).order_by("-day")):
-        day = days.setdefault(r["day"], {"date": r["day"].isoformat(), "total": 0, "hospital": 0, "yours": 0, "by_type": {}})
+    for r in (in_year.values("report_day", "doc_classification")
+              .annotate(n=Count("pk"), h=Count("pk", filter=hospital_q)).order_by("-report_day")):
+        day = days.setdefault(r["report_day"], {"date": r["report_day"].isoformat(), "total": 0, "hospital": 0, "yours": 0, "by_type": {}})
         day["total"] += r["n"]
         day["hospital"] += r["h"]
         day["yours"] += r["n"] - r["h"]
@@ -669,7 +674,7 @@ def clean_doctor_name(value):
         return None
     return name
 def submit_decisions(awpid, decisions):
-    """The patient's final answer for a list of files: [{"document_id", "document_type"}]. Each file is checked on"""
+    """The patient's final answer for a list of files: [{"document_id", "document_type", "doctor_name" (optional)}]. Each file is checked on"""
     wanted = [d["document_id"] for d in decisions]
     docs = {d.pk: d for d in MedicalDocument.objects.using("default").filter(patient__awpid=awpid, pk__in=wanted)
             .select_related("d_classification")}
@@ -688,6 +693,8 @@ def submit_decisions(awpid, decisions):
             reject(doc_id, "not_found")
         elif doc_type not in CHOOSABLE_TYPES:
             reject(doc_id, "invalid_type")
+        elif decision.get("doctor_name") is not None and clean_doctor_name(decision["doctor_name"]) is None:
+            reject(doc_id, "invalid_doctor_name")
         elif is_confirmed(doc):
             reject(doc_id, "already_confirmed")
         elif doc.status in MedicalDocument.IN_PROGRESS:
@@ -698,6 +705,9 @@ def submit_decisions(awpid, decisions):
             try:
                 with transaction.atomic(using="default"):
                     correct_document(doc, doc_type)
+                    if decision.get("doctor_name") is not None:          # the patient's own typing; blank clears the name
+                        doc.doctor_name = clean_doctor_name(decision["doctor_name"])
+                        doc.save(update_fields=["doctor_name", "updated_at"])
                 submitted.append(doc_id)
             except DocumentLocked:
                 reject(doc_id, "already_confirmed")

@@ -421,3 +421,111 @@ class FrontDeskPatientHarderTests(_Helpers, HospitalDBTestCase):
         resp = self.desk_call(AppointmentChangeDoctorView.as_view(), "post", "/x/", {"doctor_id": self.doctor2.pk}, view_kwargs={"pk": mine})
         self.assertEqual(resp.status_code, 409, "two patients now hold one doctor's 10:30 slot")
 
+
+
+@requires_hospital_db
+class VisitsForTheAppTests(_Helpers, HospitalDBTestCase):
+    """What the mobile app's Visits screens ask the portal for: the Past list's order, the filter's counts, and one completed visit's
+    details with its bills."""
+
+    def setUp(self):
+        super().setUp()
+        self._booked = 0
+
+    def make_visit(self, status, days_ago):
+        """A visit of the patient that is `status` and `days_ago` days past (the booking and its hospital appointment agree)."""
+        from django.utils import timezone
+        from apps.opd.models import Appointment
+        from apps.patients.models import PatientBooking
+        self._booked += 1
+        resp = self.portal_book(self.acct, date=TOMORROW + dt.timedelta(days=self._booked))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        booking = PatientBooking.objects.using("default").get(pk=resp.data["booking_id"])
+        day = TODAY - dt.timedelta(days=days_ago)
+        changes = {"completed_at": timezone.now()} if status == "done" else {}          # a completed visit is dated
+        Appointment.objects.using(self.hospital_alias).filter(pk=booking.appointment_id).update(status=status, scheduled_date=day, token_number=100 + self._booked, **changes)
+        PatientBooking.objects.using("default").filter(pk=booking.pk).update(status=status, scheduled_date=day)
+        return booking
+
+    def listing(self, **params):
+        from apps.patients.views import PortalMyBookingsView
+        resp = self.patient_call(PortalMyBookingsView.as_view(), "get", "/x/", self.acct, params)
+        self.assertEqual(resp.status_code, 200, getattr(resp, "data", None))
+        return [r["patient_booking_id"] for r in resp.data["results"]]
+
+    def details(self, booking):
+        from apps.patients.views import PortalBookingDetailView
+        return self.patient_call(PortalBookingDetailView.as_view(), "get", "/x/", self.acct, pk=booking.pk)
+
+    def bill(self, booking, number, status, paid="0"):
+        from apps.billing.models import Invoice
+        from apps.opd.models import Appointment
+        appt = Appointment.objects.using(self.hospital_alias).get(pk=booking.appointment_id)
+        return Invoice.objects.using(self.hospital_alias).create(
+            patient=self.hp, branch=self.branch, invoice_number=number, status=status, appointment=appt,
+            subtotal=Decimal("500"), total_amount=Decimal("500"), paid_amount=Decimal(paid))
+
+    # ------------------------------------------------------------------------------------------------ the Past list
+    def test_past_visits_come_completed_then_cancelled_then_not_attended_each_newest_first(self):
+        not_attended_old = self.make_visit("no_show", 9)
+        done_old = self.make_visit("done", 8)
+        cancelled = self.make_visit("cancelled", 3)
+        not_attended_new = self.make_visit("no_show", 2)
+        done_new = self.make_visit("done", 4)
+        never_attended = self.make_visit("scheduled", 6)        # still stored as scheduled long after its day: shown as Not Attended
+        self.assertEqual(self.listing(segment="past"),
+                         [b.pk for b in (done_new, done_old, cancelled, not_attended_new, never_attended, not_attended_old)])
+
+    def test_choosing_a_status_keeps_the_plain_newest_first_order(self):
+        old_done, new_done = self.make_visit("done", 8), self.make_visit("done", 2)
+        self.make_visit("cancelled", 5)
+        self.assertEqual(self.listing(segment="past", status="done,cancelled"), [new_done.pk, *self.listing(segment="past", status="cancelled"), old_done.pk])
+
+    def test_upcoming_visits_stay_soonest_first(self):
+        later, sooner = self.portal_book(self.acct, date=TOMORROW + dt.timedelta(days=5)), self.portal_book(self.acct, date=TOMORROW)
+        self.assertEqual(self.listing(segment="upcoming"), [sooner.data["booking_id"], later.data["booking_id"]])
+
+    # ------------------------------------------------------------------------------------------------ the filter's counts
+    def test_the_filter_counts_every_visit_even_when_two_are_alike(self):
+        from apps.patients.views import PortalBookingFacetsView
+        self.make_visit("done", 3)
+        self.make_visit("done", 3)                              # the same day, hospital and status as the first
+        resp = self.patient_call(PortalBookingFacetsView.as_view(), "get", "/x/", self.acct, {"segment": "past"})
+        self.assertEqual(resp.data["statuses"], [{"value": "done", "count": 2}])
+        self.assertEqual(resp.data["hospitals"][0]["count"], 2)
+
+    # ------------------------------------------------------------------------------------------------ a visit's bills
+    def test_a_completed_visit_shows_its_bills_that_are_out_of_draft_whatever_the_amount(self):
+        booking = self.make_visit("done", 2)
+        self.bill(booking, "INV-DRAFT", "draft")
+        self.bill(booking, "INV-ISSUED", "issued")
+        self.bill(booking, "INV-PAID", "paid", paid="500")
+        self.bill(booking, "INV-CANCELLED", "cancelled")
+        bills = [d for d in self.details(booking).data["documents"] if d["doc_type"] == "medical_bill"]
+        self.assertEqual([(d["bill"]["invoice_number"], d["bill"]["status"]) for d in bills],
+                         [("INV-ISSUED", "issued"), ("INV-PAID", "paid"), ("INV-CANCELLED", "cancelled")])
+        self.assertEqual(bills[0]["bill"]["paid_amount"], "0.00")
+        self.assertTrue(all(d["medical_document_id"] is None for d in bills))          # no file yet: the receipt makes it when the patient taps
+
+    def test_a_bill_that_already_has_its_file_carries_that_documents_id(self):
+        from apps.documents.lib_documents import source_uuid
+        from apps.documents.models import MedicalDocument
+        booking = self.make_visit("done", 2)
+        inv = self.bill(booking, "INV-1", "issued")
+        doc = MedicalDocument(patient=self.acct, document_ref_name="INV-1.pdf", status="completed", doc_classification="medical_bill",
+                              source_type=MedicalDocument.Source.INVOICE, source_id=source_uuid(f"{self.hospital_alias}:invoice:{inv.pk}"))
+        doc.file_name = "patients/x/invoices/INV-1.pdf"
+        doc.save()
+        (bill,) = [d for d in self.details(booking).data["documents"] if d["doc_type"] == "medical_bill"]
+        self.assertEqual((bill["medical_document_id"], bill["title"]), (doc.pk, "INV-1.pdf"))
+
+    def test_a_visit_that_is_not_completed_shows_no_bills(self):
+        for status in ("cancelled", "in_progress", "no_show"):
+            booking = self.make_visit(status, 2)
+            self.bill(booking, f"INV-{status}", "issued")
+            self.assertEqual(self.details(booking).data["documents"], [], status)
+
+    def test_a_completed_visit_with_only_a_draft_bill_has_nothing_attached_yet(self):
+        booking = self.make_visit("done", 2)
+        self.bill(booking, "INV-DRAFT-ONLY", "draft")
+        self.assertEqual(self.details(booking).data["documents"], [])

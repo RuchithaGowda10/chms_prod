@@ -8,7 +8,7 @@ import threading
 from datetime import date, datetime, time as dtime, timedelta
 from django.conf import settings
 from django.db import transaction, connections
-from django.db.models import F, Q
+from django.db.models import Case, F, IntegerField, Q, Value, When
 from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -762,6 +762,174 @@ class PortalBookView(APIView):
         }, status=201)
 # ── My records (prescriptions, tests, advice from consults) ─────────────────
 
+def _visit_clinical(appt, enc, db):
+    """What the doctor recorded at one visit: vitals, and (once there is a consultation record) the diagnoses, investigations,
+    advice to the patient, follow-up and the medicines. Shared by my-records and one visit's details, so both say the same."""
+    from apps.opd.models import Prescription
+    from apps.hospital_patients.vitals_service import visit_vitals
+
+    out = _visit_clinical_empty()
+    v = visit_vitals(appt.pk, db)
+    if v:
+        out["vitals"] = {
+            "bp": f"{v.systolic_bp}/{v.diastolic_bp}" if v.systolic_bp and v.diastolic_bp else None,
+            "pulse": v.pulse_rate,
+            "spo2": v.spo2,
+            "temperature": str(v.temperature) if v.temperature else None,
+            "weight_kg": str(v.weight_kg) if v.weight_kg else None,
+        }
+    if enc:
+        out.update({
+            "diagnoses":         enc.diagnoses or [],
+            "investigations":    enc.investigations or "",
+            "advice":            enc.advice_to_patient or "",
+            "follow_up_in_days": enc.follow_up_in_days,
+            "signed":            enc.status == "signed",
+        })
+        rx = Prescription.objects.using(db).filter(encounter_id=enc.pk).first()
+        if rx:
+            out["prescription"] = [
+                {
+                    "drug_name":     i.drug_name,
+                    "dosage":        i.dosage,
+                    "frequency":     i.frequency,
+                    "route":         i.route,
+                    "duration_days": i.duration_days,
+                    "instructions":  i.instructions,
+                }
+                for i in rx.rx_items.using(db).all()
+            ]
+            # So the frontend can offer a PDF download right
+            out["prescription_id"] = str(rx.pk)
+            out["rx_number"] = rx.rx_number
+    return out
+
+
+def _visit_clinical_empty():
+    return {
+        "diagnoses": [], "prescription": [], "prescription_id": None, "rx_number": None,
+        "investigations": "", "advice": "", "follow_up_in_days": None, "signed": False, "vitals": None,
+    }
+
+
+def _visit_documents(appt, enc, db):
+    """The documents of one completed visit: what the hospital filed once the doctor signed it (the prescription, the consultation note and
+    the scan of the doctor's handwriting) and the visit's bills. The filed ones are stamped with the visit's consultation record (see
+    apps/opd/archive.py and create_issued_document), so that is an exact lookup, not a guess from the date. A visit that is not completed
+    has none."""
+    from apps.documents.lib_documents import source_uuid
+    from apps.opd.models import Appointment
+    signed = enc is not None and enc.status == "signed"
+    if not signed and appt.status != Appointment.STATUS_DONE:
+        return []
+    rows = []
+    if signed:
+        Source = MedicalDocument.Source
+        docs = MedicalDocument.objects.using("default").filter(
+            source_type__in=[Source.ENCOUNTER, Source.ENCOUNTER_HANDWRITTEN_RX],
+            source_id__in=[enc.pk, source_uuid(f"{enc.pk}:consultation-note")],
+            status=MedicalDocument.Status.COMPLETED,
+        ).order_by("created_at", "pk")
+        rows = [
+            {
+                "medical_document_id": d.pk,
+                "title": records.display_name(d),
+                "doc_type": d.doc_classification,
+                "mime_type": records.mime_of(d),
+                "document_date": d.document_date,
+                "created_at": d.created_at,
+                "handwritten": d.source_type == Source.ENCOUNTER_HANDWRITTEN_RX,
+            }
+            for d in docs
+        ]
+    return rows + _visit_bills(appt, db)
+
+
+def _visit_bills(appt, db):
+    """The visit's bills that are out of draft, whatever the amount and cancelled ones too (a draft is still the desk's: the patient cannot list or
+    open it). A bill has its file only once it was printed or opened (InvoicePDFView._keep in apps/billing/views.py); until then
+    `medical_document_id` is None and the app asks the bill's receipt (GET /portal/invoices/<hospital_db>/<id>/receipt/) for the file, which makes it."""
+    from apps.billing.models import Invoice
+    from apps.documents.lib_documents import source_uuid
+    invoices = list(Invoice.objects.using(db).filter(appointment_id=appt.pk).exclude(status=Invoice.STATUS_DRAFT).order_by("created_at", "pk"))
+    key = lambda inv: source_uuid(f"{db}:invoice:{inv.pk}")      # noqa: E731
+    files = {d.source_id: d for d in MedicalDocument.objects.using("default").filter(
+        source_type=MedicalDocument.Source.INVOICE, source_id__in=[key(i) for i in invoices], status=MedicalDocument.Status.COMPLETED)}
+    rows = []
+    for inv in invoices:
+        d = files.get(key(inv))
+        rows.append({
+            "medical_document_id": d.pk if d else None,
+            "title": records.display_name(d) if d else f"{inv.invoice_number}.pdf",
+            "doc_type": "medical_bill",
+            "mime_type": "application/pdf",
+            "document_date": inv.created_at.date(),
+            "created_at": inv.created_at,
+            "handwritten": False,
+            "bill": {"hospital_db": db, "invoice_id": inv.pk, "invoice_number": inv.invoice_number, "status": inv.status,
+                     "total_amount": str(inv.total_amount), "paid_amount": str(inv.paid_amount)},
+        })
+    return rows
+
+
+class PortalBookingFacetsView(APIView):
+    """GET /api/v1/portal/my-bookings/facets/?segment=&patient_awpid= - what a list of bookings can be narrowed by, with how many each choice
+    holds: years, months (YYYY-MM), hospitals and statuses. One light query over the person's bookings, so the app's filter can offer every
+    choice at once without loading every booking."""
+    permission_classes = [IsPatient]
+
+    def get(self, request):
+        # the booking's id is part of each row: the helper removes duplicate bookings, and two visits alike in day, hospital and status must both count
+        rows = _bookings_scope(request, _my_bookings_qs(request.user.pk)).values_list("pk", "scheduled_date", "hospital_id", "hospital__name", "status")
+        years, months, statuses = Counter(), Counter(), Counter()
+        hospitals, names = Counter(), {}
+        for _pk, day, hospital_id, hospital_name, status in rows:
+            years[str(day.year)] += 1
+            months[f"{day.year}-{day.month:02d}"] += 1
+            statuses[status] += 1
+            if hospital_id is not None:
+                hospitals[hospital_id] += 1
+                names[hospital_id] = hospital_name or ""
+        return Response({
+            "years":     [{"value": k, "count": n} for k, n in sorted(years.items(), reverse=True)],
+            "months":    [{"value": k, "count": n} for k, n in sorted(months.items(), reverse=True)],
+            "hospitals": [{"id": k, "name": names[k], "count": n} for k, n in hospitals.most_common()],
+            "statuses":  [{"value": k, "count": n} for k, n in statuses.most_common()],
+        })
+
+
+class PortalBookingDetailView(APIView):
+    """GET /api/v1/portal/my-bookings/<id>/ - everything about one visit in one call, for the app's Visit Details screen: the
+    booking row the list gives, what the doctor recorded (`clinical`) and the documents the hospital filed for it (`documents`).
+    The list stays light; this is asked for only when one visit is opened. A booking is the signed-in patient's own, or one
+    they made for a family member (the same rule as cancelling it)."""
+    permission_classes = [IsPatient]
+
+    def get(self, request, pk):
+        from apps.opd.models import Appointment
+
+        booking = _my_bookings_qs(request.user.pk).select_related("patient", "hospital").filter(pk=pk).first()
+        if booking is None:
+            return not_found("Booking not found.")
+
+        row = _booking_row(booking, str(date.today()))
+        clinical = _visit_clinical_empty()
+        documents = []
+        if booking.hospital_id:
+            db = booking.hospital.db_name
+            try:
+                ensure_hospital_db(db)
+                appt = Appointment.objects.using(db).select_related("doctor").filter(pk=booking.appointment_id).first()
+                if appt is not None:
+                    enc = OPDEncounter.objects.using(db).filter(appointment_id=appt.pk).first()
+                    clinical = _visit_clinical(appt, enc, db)
+                    documents = _visit_documents(appt, enc, db)
+            except Exception:
+                # Best-effort, like the list: the visit still opens with what the booking itself knows.
+                logger.warning("booking detail: could not read the visit record for booking_id=%s db=%s", booking.pk, db, exc_info=True)
+        return Response({**row, "clinical": clinical, "documents": documents})
+
+
 class PortalMyRecordsView(APIView):
     """GET /api/v1/portal/my-records/?patient_awpid="""
     permission_classes = [IsPatient]
@@ -814,39 +982,7 @@ class PortalMyRecordsView(APIView):
                         "signed":          False,
                         "vitals":          None,
                     }
-                    v = visit_vitals(appt.pk, db)
-                    if v:
-                        record["vitals"] = {
-                            "bp": f"{v.systolic_bp}/{v.diastolic_bp}" if v.systolic_bp and v.diastolic_bp else None,
-                            "pulse": v.pulse_rate,
-                            "spo2": v.spo2,
-                            "temperature": str(v.temperature) if v.temperature else None,
-                            "weight_kg": str(v.weight_kg) if v.weight_kg else None,
-                        }
-                    if enc:
-                        record.update({
-                            "diagnoses":         enc.diagnoses or [],
-                            "investigations":    enc.investigations or "",
-                            "advice":            enc.advice_to_patient or "",
-                            "follow_up_in_days": enc.follow_up_in_days,
-                            "signed":            enc.status == "signed",
-                        })
-                        rx = Prescription.objects.using(db).filter(encounter_id=enc.pk).first()
-                        if rx:
-                            record["prescription"] = [
-                                {
-                                    "drug_name":     i.drug_name,
-                                    "dosage":        i.dosage,
-                                    "frequency":     i.frequency,
-                                    "route":         i.route,
-                                    "duration_days": i.duration_days,
-                                    "instructions":  i.instructions,
-                                }
-                                for i in rx.rx_items.using(db).all()
-                            ]
-                            # So the frontend can offer a PDF download right
-                            record["prescription_id"] = str(rx.pk)
-                            record["rx_number"] = rx.rx_number
+                    record.update(_visit_clinical(appt, enc, db))
                     results.append(record)
             except Exception as e:
                 logger.warning("my-records: skipped %s (%s)", db, e)
@@ -965,6 +1101,7 @@ class PortalInvoiceReceiptPDFView(APIView):
             "file_data": url,
             "file_name": f"{inv.invoice_number}.pdf",
             "mime_type": "application/pdf",
+            "medical_document_id": doc.pk,       # so the app can open the bill like any other document of the patient
         })
 # ── My bookings ──────────────────────────────────────────────────────────────
 
@@ -981,6 +1118,139 @@ def _auto_expire_if_stale(appt, db_name):
         appt.save(using=db_name, update_fields=["status"])
     return appt.status
 
+# States where the patient is still "in the queue" (before the consultation starts) / where the visit is over.
+_QUEUE_PENDING = ("scheduled", "waiting", "vitals_done")
+_NOT_ACTIVE = ("done", "cancelled", "no_show")
+# Where a Past visit stands when no status is chosen: Completed first, then in progress and the rest, Cancelled, and visits never attended last. A booking
+# still stored as scheduled/waiting that far back is one the app already shows as "Not Attended".
+_PAST_RANK = {"done": 0, "cancelled": 2, "rejected": 2, "no_show": 3, **{s: 3 for s in _QUEUE_PENDING}}
+_PAST_RANK_OTHER = 1
+
+
+def _past_rank(status):
+    return _PAST_RANK.get(status, _PAST_RANK_OTHER)
+
+
+def _booking_row(b, today):
+    """One booking as the app shows it: who, where, when, its live status, token and queue position. The same row is the
+    list's entry and the top of one visit's details (PortalBookingDetailView), so the two never disagree."""
+    from apps.opd.models import Appointment
+    QUEUE_PENDING, NOT_ACTIVE = _QUEUE_PENDING, _NOT_ACTIVE
+    status_now = b.status
+    token = None
+    slot_time = None
+    people_ahead = None
+    now_serving = None
+    doctor_id = None
+    room_name = None
+    floor = None
+    doctor_photo = None
+    doctor_specialisation = ""
+    try:
+        ensure_hospital_db(b.hospital.db_name)
+        appt = Appointment.objects.using(b.hospital.db_name).select_related("doctor", "room__floor").get(pk=b.appointment_id)
+        status_now = _auto_expire_if_stale(appt, b.hospital.db_name)
+        token = appt.token_number
+        slot_time = appt.scheduled_time.strftime("%H:%M") if appt.scheduled_time else None
+        doctor_id = appt.doctor_id
+        room_name = appt.room.name if appt.room_id else None
+        floor = appt.room.floor.name if appt.room_id else None
+
+        # Same doctor detail already shown on "Find Doctors" (see
+        if doctor_id:
+            from apps.hospital_setup.models import StaffUser
+            staff_obj = StaffUser.objects.using(b.hospital.db_name).filter(pk=doctor_id).first()
+            if staff_obj and staff_obj.photo:
+                doctor_photo = blob_storage.signed_url(staff_obj.photo) or None
+            if staff_obj:
+                doctor_specialisation = staff_obj.specialisation or ""
+
+        # Self-heal every ledger field that a STAFF-side action can
+        dirty_fields = []
+        if status_now != b.status:
+            b.status = status_now
+            dirty_fields.append("status")
+        if appt.scheduled_date != b.scheduled_date:
+            b.scheduled_date = appt.scheduled_date
+            dirty_fields.append("scheduled_date")
+        if (appt.chief_complaint or "") != b.chief_complaint:
+            b.chief_complaint = appt.chief_complaint or ""
+            dirty_fields.append("chief_complaint")
+        if appt.doctor.get_full_name() != b.doctor_name:
+            b.doctor_name = appt.doctor.get_full_name()
+            dirty_fields.append("doctor_name")
+        if dirty_fields:
+            b.save(using="default", update_fields=dirty_fields)
+
+        # Real, live queue position — only meaningful same-day, and
+        if str(appt.scheduled_date) == today and status_now in QUEUE_PENDING and token is not None:
+            same_day_doctor = Appointment.objects.using(b.hospital.db_name).filter(
+                doctor_id=appt.doctor_id, scheduled_date=appt.scheduled_date,
+            )
+            people_ahead = same_day_doctor.filter(
+                token_number__lt=token
+            ).exclude(status__in=NOT_ACTIVE).count()
+            in_progress = same_day_doctor.filter(
+                status=Appointment.STATUS_IN_PROGRESS
+            ).exclude(token_number=token).order_by("token_number").first()
+            now_serving = in_progress.token_number if in_progress else None
+    except Exception:
+        # Best-effort by design (booking.hospital_db may be temporarily
+        logger.debug("PortalMyBookingsView: live status lookup failed for booking_id=%s db=%s", b.pk, b.hospital.db_name, exc_info=True)
+    hospital = b.hospital
+    params = parameters_of(hospital) if hospital else None
+    return ({
+        "patient_booking_id": b.pk,
+        "hospital_id": b.hospital_id,
+        "hospital": hospital.name if hospital else "",
+        "hospital_city": (hospital.city if hospital else "") or "",
+        "hospital_state": (hospital.state if hospital else "") or "",
+        "hospital_latitude": params.latitude if params else None,
+        "hospital_longitude": params.longitude if params else None,
+        "doctor": b.doctor_name,
+        "doctor_photo": doctor_photo,
+        "doctor_specialisation": doctor_specialisation,
+        # So "Book follow-up" can deep-link straight to this same
+        "doctor_id": doctor_id,
+        "date": str(b.scheduled_date),
+        "time": slot_time,
+        "chief_complaint": b.chief_complaint,
+        "status": status_now,
+        "token_number": token,
+        "people_ahead": people_ahead,
+        "now_serving_token": now_serving,
+        "room_name": room_name,
+        "floor": floor,
+        "patient_name": b.patient.full_name if b.patient else None,
+        "patient_awpid": b.patient.awpid if b.patient else None,
+        # "Booked on" — when this appointment was actually reserved,
+        "booked_at": b.created_at.isoformat() if b.created_at else None,
+    })
+
+
+def _bookings_scope(request, qs):
+    """Which of the signed-in patient's bookings a request is about: `patient_awpid` (one person's), `segment` (`upcoming` = not started
+    and not yet past its day, `past` = everything else). Shared by the list and its filter options, so the two always agree.
+    A booking whose slot has gone by is only turned into "no_show" when a list is built, so the segment is a day wide at its edge."""
+    awpid = (request.query_params.get("patient_awpid") or "").strip()
+    if awpid:
+        qs = qs.filter(patient__awpid=awpid)
+    segment = request.query_params.get("segment")
+    if segment in ("upcoming", "past"):
+        not_started = Q(status__in=_QUEUE_PENDING) & Q(scheduled_date__gte=date.today() - timedelta(days=1))
+        qs = qs.filter(not_started) if segment == "upcoming" else qs.exclude(not_started)
+    return qs
+
+
+def _ints(text):
+    out = []
+    for part in (text or "").split(","):
+        part = part.strip()
+        if part.isdigit():
+            out.append(int(part))
+    return out
+
+
 def _my_bookings_qs(account_pk):
     """The bookings this account made for itself or for someone who is still its dependent (a removed family link takes the dependent's bookings away)."""
     from apps.patients.models import PatientBooking
@@ -992,113 +1262,44 @@ def _my_bookings_qs(account_pk):
 
 
 class PortalMyBookingsView(APIView):
+    """GET /api/v1/portal/my-bookings/ - the patient's bookings, a page at a time (?page=&page_size=), newest first (soonest first for
+    `segment=upcoming`). Past visits with no `status` chosen come Completed, Cancelled, then Not Attended (see below). Optional narrowing, all done here so a long history never has to be loaded whole: `patient_awpid`, `segment`,
+    `year`, `month` (YYYY-MM), `hospital_id` and `status` (comma lists)."""
     permission_classes = [IsPatient]
 
     def get(self, request):
-        from apps.patients.models import PatientBooking
-        from apps.opd.models import Appointment
-
-        qs = _my_bookings_qs(request.user.pk).select_related("patient", "hospital").order_by("-scheduled_date", "-pk")
+        qs = _bookings_scope(request, _my_bookings_qs(request.user.pk).select_related("patient", "hospital"))
+        q = request.query_params
+        if (q.get("year") or "").isdigit():
+            qs = qs.filter(scheduled_date__year=int(q["year"]))
+        month = (q.get("month") or "").split("-")
+        if len(month) == 2 and month[0].isdigit() and month[1].isdigit() and 1 <= int(month[1]) <= 12:
+            qs = qs.filter(scheduled_date__year=int(month[0]), scheduled_date__month=int(month[1]))
+        if _ints(q.get("hospital_id")):
+            qs = qs.filter(hospital_id__in=_ints(q.get("hospital_id")))
+        statuses = [x.strip() for x in (q.get("status") or "").split(",") if x.strip()]
+        if statuses:
+            qs = qs.filter(status__in=statuses)
+        upcoming = q.get("segment") == "upcoming"
+        grouped = q.get("segment") == "past" and not statuses          # Past visits with nothing chosen: by how the visit ended, each newest first
+        if upcoming:
+            qs = qs.order_by("scheduled_date", "pk")
+        elif grouped:
+            qs = qs.annotate(rank=Case(
+                *[When(status=status, then=Value(rank)) for status, rank in _PAST_RANK.items()],
+                default=Value(_PAST_RANK_OTHER), output_field=IntegerField(),
+            )).order_by("rank", "-scheduled_date", "-pk")
+        else:
+            qs = qs.order_by("-scheduled_date", "-pk")
         bookings, meta = paginate_queryset(request, qs)
 
         today = str(date.today())
-        # States where the patient is still "in the queue" — before this,
-        QUEUE_PENDING = (Appointment.STATUS_SCHEDULED, Appointment.STATUS_WAITING, Appointment.STATUS_VITALS_DONE)
-        NOT_ACTIVE = (Appointment.STATUS_DONE, Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW)
-
-        results = []
-        for b in bookings:
-            status_now = b.status
-            token = None
-            slot_time = None
-            people_ahead = None
-            now_serving = None
-            doctor_id = None
-            room_name = None
-            floor = None
-            doctor_photo = None
-            doctor_specialisation = ""
-            try:
-                ensure_hospital_db(b.hospital.db_name)
-                appt = Appointment.objects.using(b.hospital.db_name).select_related("doctor", "room__floor").get(pk=b.appointment_id)
-                status_now = _auto_expire_if_stale(appt, b.hospital.db_name)
-                token = appt.token_number
-                slot_time = appt.scheduled_time.strftime("%H:%M") if appt.scheduled_time else None
-                doctor_id = appt.doctor_id
-                room_name = appt.room.name if appt.room_id else None
-                floor = appt.room.floor.name if appt.room_id else None
-
-                # Same doctor detail already shown on "Find Doctors" (see
-                if doctor_id:
-                    from apps.hospital_setup.models import StaffUser
-                    staff_obj = StaffUser.objects.using(b.hospital.db_name).filter(pk=doctor_id).first()
-                    if staff_obj and staff_obj.photo:
-                        doctor_photo = blob_storage.signed_url(staff_obj.photo) or None
-                    if staff_obj:
-                        doctor_specialisation = staff_obj.specialisation or ""
-
-                # Self-heal every ledger field that a STAFF-side action can
-                dirty_fields = []
-                if status_now != b.status:
-                    b.status = status_now
-                    dirty_fields.append("status")
-                if appt.scheduled_date != b.scheduled_date:
-                    b.scheduled_date = appt.scheduled_date
-                    dirty_fields.append("scheduled_date")
-                if (appt.chief_complaint or "") != b.chief_complaint:
-                    b.chief_complaint = appt.chief_complaint or ""
-                    dirty_fields.append("chief_complaint")
-                if appt.doctor.get_full_name() != b.doctor_name:
-                    b.doctor_name = appt.doctor.get_full_name()
-                    dirty_fields.append("doctor_name")
-                if dirty_fields:
-                    b.save(using="default", update_fields=dirty_fields)
-
-                # Real, live queue position — only meaningful same-day, and
-                if str(appt.scheduled_date) == today and status_now in QUEUE_PENDING and token is not None:
-                    same_day_doctor = Appointment.objects.using(b.hospital.db_name).filter(
-                        doctor_id=appt.doctor_id, scheduled_date=appt.scheduled_date,
-                    )
-                    people_ahead = same_day_doctor.filter(
-                        token_number__lt=token
-                    ).exclude(status__in=NOT_ACTIVE).count()
-                    in_progress = same_day_doctor.filter(
-                        status=Appointment.STATUS_IN_PROGRESS
-                    ).exclude(token_number=token).order_by("token_number").first()
-                    now_serving = in_progress.token_number if in_progress else None
-            except Exception:
-                # Best-effort by design (booking.hospital_db may be temporarily
-                logger.debug("PortalMyBookingsView: live status lookup failed for booking_id=%s db=%s", b.pk, b.hospital.db_name, exc_info=True)
-            hospital = b.hospital
-            params = parameters_of(hospital) if hospital else None
-            results.append({
-                "patient_booking_id": b.pk,
-                "hospital_id": b.hospital_id,
-                "hospital": hospital.name if hospital else "",
-                "hospital_city": (hospital.city if hospital else "") or "",
-                "hospital_state": (hospital.state if hospital else "") or "",
-                "hospital_latitude": params.latitude if params else None,
-                "hospital_longitude": params.longitude if params else None,
-                "doctor": b.doctor_name,
-                "doctor_photo": doctor_photo,
-                "doctor_specialisation": doctor_specialisation,
-                # So "Book follow-up" can deep-link straight to this same
-                "doctor_id": doctor_id,
-                "date": str(b.scheduled_date),
-                "time": slot_time,
-                "chief_complaint": b.chief_complaint,
-                "status": status_now,
-                "token_number": token,
-                "people_ahead": people_ahead,
-                "now_serving_token": now_serving,
-                "room_name": room_name,
-                "floor": floor,
-                "patient_name": b.patient.full_name if b.patient else None,
-                "patient_awpid": b.patient.awpid if b.patient else None,
-                # "Booked on" — when this appointment was actually reserved,
-                "booked_at": b.created_at.isoformat() if b.created_at else None,
-            })
-        results.sort(key=lambda r: (r["date"], r["booked_at"] or ""), reverse=True)
+        results = [_booking_row(b, today) for b in bookings]
+        # A row is healed as it is read (the front desk can move or finish a visit after the ledger row was written), so the page is put in order by what
+        # its rows say now: by date, then, for the grouped Past list, by how the visit ended (the second sort keeps the date order inside a group).
+        results.sort(key=lambda r: (r["date"], r["patient_booking_id"]), reverse=not upcoming)
+        if grouped:
+            results.sort(key=lambda r: _past_rank(r["status"]))
         return Response({"results": results, "pagination": meta})
 class PortalCancelBookingView(APIView):
     """POST /api/v1/portal/my-bookings/<id>/cancel/"""
@@ -1222,17 +1423,17 @@ def _handwritten_siblings(awpid):
             by_base[encounter_id] = hid
     return by_base, list(by_base.values())
 def _my_documents_qs(awpid, review="confirmed"):
-    """(queryset, {typeset encounter id: handwriting doc id}) - the one definition of "the patient's documents".
+    """(queryset, {typeset encounter id: handwriting doc id}) - the one definition of "the patient's documents", newest report day first
+    (each has `report_day`: the date the report carries, else the day it was uploaded).
     review "confirmed" is My Documents (everything except new uploads still waiting for the patient's confirmation),
     "pending" is exactly those uploads, "all" is both. The By-date counts and the list use this same set, so a day that
     says 53 files lists 53."""
     from apps.documents.models import MedicalDocument
     hw_by_base, linked_hw_ids = _handwritten_siblings(awpid)
-    qs = (MedicalDocument.objects.using("default")
-          .filter(patient__awpid=awpid)
+    qs = (records.with_report_day(MedicalDocument.objects.using("default").filter(patient__awpid=awpid))
           .exclude(pk__in=linked_hw_ids)
           .select_related("d_classification")
-          .order_by("-created_at", "-pk"))
+          .order_by("-report_day", "-created_at", "-pk"))
     if review == "pending":
         qs = qs.filter(records.awaiting_review_q())
     elif review != "all":
@@ -1339,8 +1540,9 @@ class PortalDocumentPreviewView(APIView):
         return resp
 class PortalDocumentListCreateView(APIView):
     """GET /api/v1/portal/documents/?status=queued,extracting&review=pending|confirmed|all&doc_type=lab_report
-        &uploaded_on=2026-05-12
-    uploaded_on: only the files uploaded on that day (India time) - what a day card of the By-date view opens."""
+        &date=2026-05-12
+    date: only the files of that report day (the date the report carries, else the day it was uploaded, India time) - what a day card
+    of the By-date view opens."""
     permission_classes = [IsPatient]
 
     def get(self, request):
@@ -1354,12 +1556,12 @@ class PortalDocumentListCreateView(APIView):
         doc_type = request.query_params.get("doc_type")
         if doc_type:
             qs = qs.filter(doc_classification=doc_type)
-        uploaded_on = request.query_params.get("uploaded_on")
-        if uploaded_on:
+        day = request.query_params.get("date")
+        if day:
             try:
-                qs = qs.filter(created_at__date=date.fromisoformat(uploaded_on))
+                qs = qs.filter(report_day=date.fromisoformat(day))
             except ValueError:
-                return error("uploaded_on must be a date like 2026-05-12.", errors={"code": "invalid_date"})
+                return error("date must be a date like 2026-05-12.", errors={"code": "invalid_date"})
         page_items, meta = paginate_queryset(request, qs)
         discardable = records.discardable_ids(page_items)
         return Response({"results": [_document_row(d, hw_by_base.get(d.source_id) if d.source_type == d.Source.ENCOUNTER else None,
@@ -1367,9 +1569,9 @@ class PortalDocumentListCreateView(APIView):
                          "pagination": meta})
 class PortalDocumentDaysView(APIView):
     """GET /api/v1/portal/documents/days/?year=2026[&patient_awpid=...]
-    - the By-date view of My Documents: one entry per upload day (India time) with how many files that day holds,
-    how many the patient uploaded vs a hospital filed, and the count per type; plus the years that have files.
-    The files of a day are then listed with GET /portal/documents/?uploaded_on=<date>."""
+    - the By-date view of My Documents: one entry per report day (the date the report carries, else the day it was uploaded, India time)
+    with how many files that day holds, how many the patient uploaded vs a hospital filed, and the count per type; plus the years that
+    have files. The files of a day are then listed with GET /portal/documents/?date=<date>."""
     permission_classes = [IsPatient]
 
     def get(self, request):

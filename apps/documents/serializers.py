@@ -43,6 +43,9 @@ class UploadSerializer(serializers.Serializer):
 class DecisionSerializer(serializers.Serializer):
     document_id = serializers.IntegerField(min_value=1)
     document_type = serializers.CharField(max_length=50)
+    # Optional. Missing or null: leave the doctor's name as it is. A string: the name the patient typed; blank clears it
+    # (the document then reads "Doctor not mentioned"). Checked per file in lib_documents.submit_decisions.
+    doctor_name = serializers.CharField(required=False, allow_null=True, allow_blank=True, max_length=200)
 
 
 class SubmitSerializer(serializers.Serializer):

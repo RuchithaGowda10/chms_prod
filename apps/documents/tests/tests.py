@@ -427,6 +427,30 @@ class SubmitTests(TestCase):
         return call(SubmitView, "post", "/api/v1/records/submit/",
                     {"decisions": [{"document_id": d, "document_type": t} for d, t in pairs]})
 
+    def submit_with_doctor(self, doc, doctor):
+        decision = {"document_id": doc.pk, "document_type": "prescription"}
+        if doctor != "<missing>":
+            decision["doctor_name"] = doctor
+        return call(SubmitView, "post", "/api/v1/records/submit/", {"decisions": [decision]}).data["data"]
+
+    def test_a_doctor_name_typed_by_the_person_is_saved_with_the_decision(self, _r):
+        doc = reviewable("lab_report")
+        data = self.submit_with_doctor(doc, "dr  anil   kumar")
+        self.assertEqual((data["submitted"], reload(doc).doctor_name), ([doc.pk], "anil kumar"))
+
+    def test_a_blank_doctor_name_clears_it_and_a_missing_or_null_one_leaves_it(self, _r):
+        for doctor, kept in (("", ""), ("<missing>", "Read Name"), (None, "Read Name")):
+            doc = reviewable("lab_report")
+            MedicalDocument.objects.filter(pk=doc.pk).update(doctor_name="Read Name")
+            self.assertEqual(self.submit_with_doctor(doc, doctor)["submitted"], [doc.pk])
+            self.assertEqual(reload(doc).doctor_name, kept, doctor)
+
+    def test_an_unacceptable_doctor_name_rejects_only_that_file(self, _r):
+        doc = reviewable("lab_report")
+        data = self.submit_with_doctor(doc, "Dr. 123")
+        self.assertEqual((data["submitted"], data["rejected"]), ([], [{"document_id": doc.pk, "reason": "invalid_doctor_name"}]))
+        self.assertFalse(classification_rules.is_confirmed(reload(doc)))
+
     def test_a_confirmed_file_takes_the_persons_type_and_is_locked(self, _r):
         doc = reviewable("lab_report")
         data = self.submit((doc.pk, "prescription")).data["data"]

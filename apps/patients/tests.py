@@ -515,3 +515,80 @@ class PrescriptionsEverywhereTests(HospitalDBTestCase):
         rows = PatientService.prescriptions_everywhere("AW-RXALL")
         self.assertEqual([r["items"][0]["drug_name"] for r in rows], ["Amoxicillin", "Paracetamol"])
         self.assertEqual(rows[0]["items"][0], {"drug_name": "Amoxicillin", "dose": "500 mg", "unit": "", "frequency": "bd", "route": "oral", "duration_days": None})
+
+
+class VisitDetailsTests(TestCase):
+    """One visit's documents (`_visit_documents`) and the visit-details endpoint (`PortalBookingDetailView`)."""
+    databases = {"default"}
+
+    class _Enc:
+        def __init__(self, status):
+            self.pk = uuid.uuid4()
+            self.status = status
+
+    class _Appt:
+        """The hospital appointment of the visit (only what `_visit_documents` reads)."""
+        def __init__(self, status):
+            self.pk = uuid.uuid4()
+            self.status = status
+
+    def _issued(self, ref_source, source_type, **fields):
+        return make_doc("AW-VISIT-1", status="completed", document_type="prescription", created_by_type="H",
+                        source_type=source_type, source_id=ref_source, **fields)
+
+    def test_a_visit_that_is_not_completed_and_has_no_consultation_record_has_no_documents(self):
+        from apps.patients.views import _visit_documents
+        self.assertEqual(_visit_documents(self._Appt("scheduled"), None, "unused"), [])
+
+    def test_an_unsigned_visit_has_no_documents_even_if_something_is_stamped_with_it(self):
+        from apps.patients.views import _visit_documents
+        enc = self._Enc("draft")
+        self._issued(enc.pk, MedicalDocument.Source.ENCOUNTER)
+        self.assertEqual(_visit_documents(self._Appt("in_progress"), enc, "unused"), [])
+
+    def test_a_signed_visit_lists_its_prescription_and_note_and_nothing_of_another_visit(self):
+        from apps.patients.views import _visit_documents
+        from apps.documents.lib_documents import source_uuid
+        enc, other = self._Enc("signed"), self._Enc("signed")
+        rx = self._issued(enc.pk, MedicalDocument.Source.ENCOUNTER, name="RX-1")
+        note = make_doc("AW-VISIT-1", status="completed", document_type="consultation_note", created_by_type="H", name="note.pdf",
+                        source_type=MedicalDocument.Source.ENCOUNTER, source_id=source_uuid(f"{enc.pk}:consultation-note"))
+        self._issued(other.pk, MedicalDocument.Source.ENCOUNTER, name="RX-OTHER")
+        with mock.patch("apps.patients.views._visit_bills", return_value=[]):          # the bills are tested with a hospital database, in apps/opd
+            got = _visit_documents(self._Appt("done"), enc, "unused")
+        self.assertEqual({d["medical_document_id"] for d in got}, {rx.pk, note.pk})
+        self.assertEqual({d["doc_type"] for d in got}, {"prescription", "consultation_note"})
+
+    def test_someone_elses_booking_is_not_found(self):
+        from apps.patients.views import PortalBookingDetailView
+        acct = identity("AW-VISIT-2")
+        request = APIRequestFactory().get("/x/")
+        force_authenticate(request, user=MockUser({"user_id": acct.pk, "role": "patient", "awpid": acct.awpid}))
+        self.assertEqual(PortalBookingDetailView.as_view()(request, pk=987654).status_code, 404)
+
+
+class BookingListScopeTests(TestCase):
+    """The bookings list is narrowed and paged on the server (`_bookings_scope`, `_ints`)."""
+    databases = {"default"}
+
+    def test_ints_reads_a_comma_list_and_ignores_anything_else(self):
+        from apps.patients.views import _ints
+        self.assertEqual(_ints("3, 5,x,,12"), [3, 5, 12])
+        self.assertEqual(_ints(None), [])
+
+    def test_scope_splits_upcoming_from_past_and_keeps_to_one_person(self):
+        from apps.patients.models import PatientBooking
+        from apps.patients.views import _bookings_scope
+        a, b = identity("AW-BK-A"), identity("AW-BK-B")
+        today = timezone.now().date()
+        mk = lambda p, days, st: PatientBooking.objects.create(  # noqa: E731
+            booked_by=a, patient=p, appointment_id=uuid.uuid4(), scheduled_date=today + timedelta(days=days), status=st)
+        ahead, done, old_open, other = mk(a, 3, "scheduled"), mk(a, -3, "done"), mk(a, -5, "scheduled"), mk(b, 2, "scheduled")
+
+        def ids(**params):
+            from rest_framework.request import Request
+            request = Request(APIRequestFactory().get("/x/", params))
+            return {x.pk for x in _bookings_scope(request, PatientBooking.objects.filter(booked_by=a))}
+        self.assertEqual(ids(segment="upcoming"), {ahead.pk, other.pk})
+        self.assertEqual(ids(segment="past"), {done.pk, old_open.pk})
+        self.assertEqual(ids(segment="upcoming", patient_awpid="AW-BK-A"), {ahead.pk})

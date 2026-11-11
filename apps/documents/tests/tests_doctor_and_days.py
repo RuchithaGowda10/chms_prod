@@ -1,5 +1,6 @@
 """What the mobile app needs from My Documents: the doctor's name (read from the text, typed by the patient, carried by the
-row), the `deletable` flag, the By-date view (GET /portal/documents/days/) and the `uploaded_on` filter that opens a day."""
+row), the `deletable` flag, the By-date view (GET /portal/documents/days/) and the `date` filter that opens a day. A document belongs to its
+report day: the date the report carries, else the day it was uploaded."""
 import datetime
 from unittest import mock
 
@@ -257,7 +258,7 @@ class DeletableTests(TestCase):
             self.assertEqual(listed[doc.pk], records.is_patient_upload(doc) and records.can_discard(doc), doc.pk)
 
 
-# ── the By-date view and the uploaded_on filter ───────────────────────────────────────────────────────────────
+# ── the By-date view and the date filter ───────────────────────────────────────────────────────────────
 
 @RESOLVE_PORTAL
 class DaysTests(TestCase):
@@ -269,7 +270,7 @@ class DaysTests(TestCase):
     def days(self, **params):
         return call(PortalDocumentDaysView, data=params).data["data"]
 
-    def test_files_are_grouped_by_upload_day_newest_first(self, _r):
+    def test_files_are_grouped_by_report_day_newest_first(self, _r):
         uploaded(at(2026, 5, 12))
         uploaded(at(2026, 5, 12, 13))
         uploaded(at(2026, 5, 3))
@@ -320,18 +321,30 @@ class DaysTests(TestCase):
         (day,) = self.days()["days"]
         self.assertEqual(day["total"], 1)
 
+    def test_a_report_with_its_own_date_belongs_to_that_day_not_the_upload_day(self, _r):
+        uploaded(at(2026, 5, 12), document_date=datetime.date(2026, 3, 2))
+        uploaded(at(2026, 5, 12))                                       # no date of its own: the upload day
+        self.assertEqual([(d["date"], d["total"]) for d in self.days()["days"]], [("2026-05-12", 1), ("2026-03-02", 1)])
+
+    def test_a_report_dated_in_another_year_is_counted_in_that_year(self, _r):
+        uploaded(at(2026, 5, 12), document_date=datetime.date(2025, 12, 30))
+        uploaded(at(2026, 5, 12))
+        data = self.days()
+        self.assertEqual(data["years"], [{"year": 2026, "count": 1}, {"year": 2025, "count": 1}])
+        self.assertEqual([d["date"] for d in self.days(year=2025)["days"]], ["2025-12-30"])
+
     def test_the_day_count_equals_the_length_of_the_days_list(self, _r):
         for _ in range(3):
             uploaded(at(2026, 5, 12))
         uploaded(at(2026, 5, 11, 18, 40))       # 12 May in India too
         uploaded(at(2026, 5, 13))
         (day,) = [d for d in self.days()["days"] if d["date"] == "2026-05-12"]
-        listed = call(PortalDocumentListCreateView, data={"uploaded_on": "2026-05-12"}).data["results"]
+        listed = call(PortalDocumentListCreateView, data={"date": "2026-05-12"}).data["results"]
         self.assertEqual((day["total"], len(listed)), (4, 4))
 
 
 @RESOLVE_PORTAL
-class UploadedOnTests(TestCase):
+class DateFilterTests(TestCase):
     databases = {"default"}
 
     def setUp(self):
@@ -344,15 +357,29 @@ class UploadedOnTests(TestCase):
     def test_only_that_days_files_come_back(self, _r):
         a = uploaded(at(2026, 5, 12))
         uploaded(at(2026, 5, 13))
-        _resp, ids = self.listing(uploaded_on="2026-05-12")
+        _resp, ids = self.listing(date="2026-05-12")
         self.assertEqual(ids, [a.pk])
+
+    def test_a_report_is_found_on_its_own_date_and_not_on_the_day_it_was_uploaded(self, _r):
+        a = uploaded(at(2026, 5, 12), document_date=datetime.date(2026, 3, 2))
+        _resp, on_report_day = self.listing(date="2026-03-02")
+        _resp, on_upload_day = self.listing(date="2026-05-12")
+        self.assertEqual((on_report_day, on_upload_day), ([a.pk], []))
+
+    def test_the_list_is_newest_report_day_first_then_newest_upload(self, _r):
+        old_report_new_upload = uploaded(at(2026, 5, 20), document_date=datetime.date(2026, 1, 5))
+        recent_report = uploaded(at(2026, 5, 2), document_date=datetime.date(2026, 4, 28))
+        no_date_early = uploaded(at(2026, 5, 3))
+        no_date_late = uploaded(at(2026, 5, 3, 15))
+        _resp, ids = self.listing()
+        self.assertEqual(ids, [no_date_late.pk, no_date_early.pk, recent_report.pk, old_report_new_upload.pk])
 
     def test_it_combines_with_the_type_filter(self, _r):
         a = uploaded(at(2026, 5, 12), "lab_report")
         uploaded(at(2026, 5, 12), "prescription")
-        _resp, ids = self.listing(uploaded_on="2026-05-12", doc_type="lab_report")
+        _resp, ids = self.listing(date="2026-05-12", doc_type="lab_report")
         self.assertEqual(ids, [a.pk])
 
     def test_a_bad_date_is_refused(self, _r):
-        response, _ids = self.listing(uploaded_on="12-05-2026")
+        response, _ids = self.listing(date="12-05-2026")
         self.assertEqual(response.status_code, 400)
