@@ -6,7 +6,7 @@ import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import DoctorCard    from "../../components/common/DoctorCard";
 import HospitalDirections from "../../components/common/HospitalDirections";
-import { useApi }    from "../../hooks/useApi";
+import { useHospitals, useSpecialties } from "../../hooks/usePatientData";
 import { useClientPaging } from "../../hooks/usePagedApi";
 import PaginationControls from "../../components/common/PaginationControls";
 import { useGeolocation } from "../../hooks/useGeolocation";
@@ -45,10 +45,10 @@ function HospitalCard({ h, onClick }) {
             : <Building2 size={22} />}
         </div>
         <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-          <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 16, color: "#fff", lineHeight: 1.25 }}>
+          <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-lg)", color: "#fff", lineHeight: 1.25 }}>
             {h.name}
           </div>
-          <div style={{ fontSize: 12, color: "var(--color-hero-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 4 }}>
+          <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-hero-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 4 }}>
             <MapPin size={11} style={{ flexShrink: 0 }} />
             {[h.city, h.state].filter(Boolean).join(", ") || "Location not listed"}
             {h.distance_km != null && (
@@ -60,7 +60,7 @@ function HospitalCard({ h, onClick }) {
 
       <div style={{ padding: "14px 20px 16px", display: "flex", flexDirection: "column", gap: 8, flex: 1, background: "#fff" }}>
         {h.about && (
-          <div style={{ fontSize: 12, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
+          <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
             {h.about.length > 110 ? `${h.about.slice(0, 110)}…` : h.about}
           </div>
         )}
@@ -85,7 +85,7 @@ function HospitalCard({ h, onClick }) {
         <div style={{ marginTop: "auto" }}>
           <div style={{
             display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8,
-            padding: "7px 16px", borderRadius: 20, fontSize: 12, fontWeight: 700,
+            padding: "7px 16px", borderRadius: 20, fontSize: "var(--font-size-sm)", fontWeight: 700,
             background: "linear-gradient(135deg, var(--color-accent) 0%, var(--color-warning) 100%)",
             color: "#fff",
           }}>
@@ -101,10 +101,10 @@ export default function PatientHospitalsPage() {
   const navigate = useNavigate();
   const geo = useGeolocation();
   const nearMeParams = geo.coords ? { lat: geo.coords.lat, lng: geo.coords.lng } : {};
-  const { data, isLoading, error, refetch } = useApi(API_ENDPOINTS.PORTAL.HOSPITALS, { params: nearMeParams });
+  const { data, isLoading, error, refetch } = useHospitals(nearMeParams);
   const allHospitals = useMemo(() => data?.results || [], [data]);
 
-  const { data: specData } = useApi(API_ENDPOINTS.PORTAL.SPECIALTIES);
+  const { data: specData } = useSpecialties();
   const specialties = specData?.results || [];
 
   const cities = useMemo(() => {
@@ -155,11 +155,11 @@ export default function PatientHospitalsPage() {
   }, [query, specialty, city, geo.coords]);
 
   const inputStyle = {
-    width: "100%", boxSizing: "border-box", padding: "10px 12px", fontSize: 13,
+    width: "100%", boxSizing: "border-box", padding: "10px 12px", fontSize: "var(--font-size-base)",
     borderRadius: 8, border: "1.5px solid var(--color-border)", background: "var(--color-surface)",
     color: "var(--color-text)",
   };
-  const labelStyle = { display: "block", fontSize: 11, fontWeight: 700, color: "var(--color-text-muted)", marginBottom: 4 };
+  const labelStyle = { display: "block", fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-text-muted)", marginBottom: 4 };
 
   return (
     <AppShell>
@@ -170,7 +170,7 @@ export default function PatientHospitalsPage() {
           .spin { animation: hospitals-page-spin 1s linear infinite; }
           @keyframes hospitals-page-spin { to { transform: rotate(360deg); } }
         `}</style>
-        <p style={{ color: "var(--color-text-secondary)", fontSize: 13, marginBottom: 16, marginTop: -8 }}>
+        <p style={{ color: "var(--color-text-secondary)", fontSize: "var(--font-size-base)", marginBottom: 16, marginTop: -8 }}>
           Choose a hospital to see its doctors and book an appointment — or search across every hospital.
         </p>
 
@@ -185,7 +185,7 @@ export default function PatientHospitalsPage() {
               onChange={e => setQuery(e.target.value)}
               placeholder="Search hospitals, doctors, or a reason for visit — e.g. cardiologist, GreenLeaf Clinic"
               className="form-input"
-              style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px 12px 38px", fontSize: 13.5, borderRadius: 10 }}
+              style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px 12px 38px", fontSize: "var(--font-size-base)", borderRadius: 10 }}
             />
           </div>
 
@@ -193,14 +193,14 @@ export default function PatientHospitalsPage() {
             <button
               onClick={() => setShowFilters(s => !s)}
               className="btn-outline"
-              style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, padding: "7px 14px" }}
+              style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: "var(--font-size-sm)", fontWeight: 700, padding: "7px 14px" }}
             >
               <SlidersHorizontal size={13} />
               {showFilters ? "Hide filters" : "Filters"}
               {!showFilters && activeFilterCount > 0 && (
                 <span style={{
-                  background: "var(--color-accent)", color: "#fff", borderRadius: 20, fontSize: 10.5,
-                  fontWeight: 800, padding: "1px 7px", minWidth: 18, textAlign: "center",
+                  background: "var(--color-accent)", color: "#fff", borderRadius: 20, fontSize: "var(--font-size-xs)",
+                  fontWeight: 700, padding: "1px 7px", minWidth: 18, textAlign: "center",
                 }}>
                   {activeFilterCount}
                 </span>
@@ -211,7 +211,7 @@ export default function PatientHospitalsPage() {
               <button
                 onClick={geo.clear}
                 className="btn-outline"
-                style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, padding: "7px 14px", color: "var(--color-success)", borderColor: "var(--color-success)" }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: "var(--font-size-sm)", fontWeight: 700, padding: "7px 14px", color: "var(--color-success)", borderColor: "var(--color-success)" }}
               >
                 <LocateFixed size={13} /> Sorted by distance
               </button>
@@ -220,7 +220,7 @@ export default function PatientHospitalsPage() {
                 onClick={geo.request}
                 disabled={geo.status === "requesting"}
                 className="btn-outline"
-                style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, padding: "7px 14px" }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: "var(--font-size-sm)", fontWeight: 700, padding: "7px 14px" }}
               >
                 {geo.status === "requesting"
                   ? <LoaderCircle size={13} className="spin" />
@@ -233,7 +233,7 @@ export default function PatientHospitalsPage() {
               <button
                 onClick={clearFilters}
                 style={{
-                  display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700,
+                  display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--font-size-sm)", fontWeight: 700,
                   color: "var(--color-text-muted)", background: "none", border: "none", cursor: "pointer", padding: "6px 4px",
                 }}
               >
@@ -243,7 +243,7 @@ export default function PatientHospitalsPage() {
           </div>
 
           {(geo.status === "denied" || geo.status === "error" || geo.status === "unavailable") && (
-            <div style={{ marginTop: 8, fontSize: 12, color: "var(--color-text-muted)" }}>
+            <div style={{ marginTop: 8, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
               {geo.errorMessage || "Couldn't use your location."} Showing hospitals alphabetically instead.
             </div>
           )}
@@ -276,10 +276,10 @@ export default function PatientHospitalsPage() {
             <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Searching…</div>
           ) : !searchResults || (searchResults.hospitals.length === 0 && searchResults.doctors.length === 0) ? (
             <div className="card" style={{ padding: 44, textAlign: "center" }}>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: 17, fontWeight: 600, marginBottom: 6 }}>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: "var(--font-size-lg)", fontWeight: 600, marginBottom: 6 }}>
                 No matches found
               </div>
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+              <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)" }}>
                 Try a different specialization, city, or search term.
               </div>
             </div>
@@ -324,7 +324,7 @@ export default function PatientHospitalsPage() {
             <div style={{ color: "var(--color-error, #b91c1c)", fontWeight: 600, marginBottom: 6 }}>
               Couldn't load hospitals.
             </div>
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 14 }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 14 }}>
               {error?.message || "Something went wrong talking to the server."}
             </div>
             <button className="btn btn--secondary" onClick={refetch}>Retry</button>

@@ -3,6 +3,7 @@
 import axios from "axios";
 import APP_CONFIG from "../config/app.config";
 import API_ENDPOINTS from "../config/api.config";
+import { clearQueryCache } from "../api/queryCache";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
@@ -18,6 +19,7 @@ export const tokenStore = {
   clear:          ()      => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_KEY);
+    clearQueryCache(); // shared patient-portal cache must never outlive the session it was loaded in
   },
 };
 

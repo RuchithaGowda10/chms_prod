@@ -31,6 +31,7 @@ class Purpose:
     REGISTRATION_PATIENT = "registration_patient"
     LOGIN_PATIENT = "login_patient"
     CONTACT_CHANGE_PATIENT = "contact_change_patient"
+    EMAIL_CHANGE_PATIENT = "email_change_patient"        # the code goes to the NEW address, so it proves the patient owns it
 
 
 class OTPError(Exception):

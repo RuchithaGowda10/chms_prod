@@ -421,11 +421,15 @@ class RoomType(models.Model):
 # DOCUMENT TEMPLATES
 # The HTML a hospital uploaded for one kind of document; without a row (or with it switched off) the built-in default template is used.
 # ────────────────────────────────────────────────────────────────────────────
+def document_template_path(instance, filename):
+    return f"{hospital_folder(instance)}/templates/{instance.document_type}/{filename}"
+
+
 class DocumentTemplate(models.Model):
     """A hospital's own HTML template for one document type (prescription, consultation_note, invoice, handwritten_pages)."""
     document_type = models.CharField(max_length=30)    # one of apps.hospital_setup.document_templates.DOCUMENT_TYPES
     name          = models.CharField(max_length=100)
-    html          = models.TextField()
+    file          = models.FileField(upload_to=document_template_path, max_length=255)       # the template's HTML file in the bucket
     is_active     = models.BooleanField(default=True)
     uploaded_by   = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_document_templates")
     created_at    = models.DateTimeField(auto_now_add=True)

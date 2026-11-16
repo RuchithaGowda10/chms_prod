@@ -9,6 +9,7 @@ import { MODULE_ADMIN_PAGES } from "../../constants/modules";
 import { ROUTES }    from "../../config/routes.config";
 import APP_CONFIG    from "../../config/app.config";
 import { PatientContext } from "../../context/PatientContext";
+import { PatientBrand, PatientFamilySwitcher, PatientTopBar } from "./PatientChrome";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 // New Front Desk sidebar icon set (Lucide) — kept separate from the
 import {
@@ -205,11 +206,10 @@ const NAV_BY_ROLE = {
     { type: "section", label: "My Health" },
     { type: "link",  label: "Dashboard",     iconKey: "dashboard",    to: ROUTES.PATIENT.DASHBOARD },
     { type: "link",  label: "Appointments",  iconKey: "appointments", to: ROUTES.PATIENT.APPOINTMENTS },
-    { type: "link",  label: "My Health Journey", iconKey: "records",  to: ROUTES.PATIENT.RECORDS },
-    { type: "link",  label: "Prescriptions", iconKey: "prescription", to: ROUTES.PATIENT.PRESCRIPTIONS },
-    { type: "link",  label: "My Reports",    iconKey: "billing",      to: ROUTES.PATIENT.MY_REPORTS },
+    // Health Journey, Prescriptions and Emergency QR now live under My Reports (tab bar: components/patient/ReportsTabs.jsx).
+    { type: "link",  label: "My Reports",    iconKey: "billing",      to: ROUTES.PATIENT.MY_REPORTS,
+      alsoActive: [ROUTES.PATIENT.RECORDS, ROUTES.PATIENT.EMERGENCY_QR] },
     { type: "link",  label: "Notifications", iconKey: "bell",         to: ROUTES.PATIENT.NOTIFICATIONS },
-    { type: "link",  label: "Emergency QR",  iconKey: "qrcode",       to: ROUTES.PATIENT.EMERGENCY_QR },
     { type: "section", label: "Family Members" },
     { type: "family-list" },
     { type: "section", label: "Account" },
@@ -297,11 +297,13 @@ const SB = {
   border:     "color-mix(in srgb, var(--color-hero-text) 10%, transparent)",
 };
 
-function SidebarLink({ label, iconKey, to, collapsed, indent = false }) {
+function SidebarLink({ label, iconKey, to, collapsed, indent = false, alsoActive }) {
+  const { pathname } = useLocation();
+  const alsoOn = !!alsoActive?.some(p => pathname === p || pathname.startsWith(`${p}/`));
   return (
     <NavLink to={to}
       className={({ isActive }) =>
-        `sb-link${isActive ? " sb-link--active" : ""}${indent ? " sb-link--indent" : ""}`
+        `sb-link${isActive || alsoOn ? " sb-link--active" : ""}${indent ? " sb-link--indent" : ""}`
       }
       title={collapsed ? label : undefined}>
       {iconKey && !indent && (
@@ -378,88 +380,13 @@ function SidebarGroup({ label, iconKey, children, collapsed, pathname }) {
 // ── Family Members nav list (patient portal only) ───────────────────────────
 function FamilyNavList({ collapsed }) {
   const ctx = useContext(PatientContext);
-  const navigate = useNavigate();
-
   if (!ctx) return null;
-  const { familyMembers, isLoadingFamily, selectedPatient, selectPatient } = ctx;
-
-  function viewMember(member) {
-    selectPatient(member.awpid, member.full_name);
-    navigate(ROUTES.PATIENT.RECORDS);
-  }
-
-  if (collapsed) return null;
-
   return (
     <div style={{ marginBottom: 2 }}>
-      {isLoadingFamily ? (
-        <div style={{ padding: "6px 12px", fontSize: 11, color: SB.caption }}>Loading…</div>
-      ) : familyMembers.length === 0 ? (
-        <div style={{ padding: "6px 12px", fontSize: 11, color: SB.caption }}>No family members added yet</div>
-      ) : (
-        familyMembers.map(m => {
-          const active = !selectedPatient.isSelf && selectedPatient.awpid === m.awpid;
-          return (
-            <button
-              key={m.awpid}
-              onClick={() => viewMember(m)}
-              className={`sb-link${active ? " sb-link--active" : ""}`}
-              title={m.full_name}
-              style={{ width: "100%" }}
-            >
-              <span style={{
-                width: 5, height: 5, minWidth: 5, borderRadius: "50%",
-                background: "currentColor", opacity: 0.5,
-              }} />
-              <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.full_name}</span>
-            </button>
-          );
-        })
-      )}
+      <PatientFamilySwitcher collapsed={collapsed} />
       <div style={{ borderTop: `1px solid ${SB.border}`, marginTop: 4, paddingTop: 4 }}>
-        <SidebarLink label="Manage Family" iconKey="settings" to={ROUTES.PATIENT.MY_PROFILE} collapsed={collapsed} />
+        <SidebarLink label="Manage Family" iconKey="settings" to={ROUTES.PATIENT.MY_PROFILE + "?tab=family"} collapsed={collapsed} />
       </div>
-    </div>
-  );
-}
-
-// ── "Viewing: <name>" indicator (patient portal only) ───────────────────────
-function ViewingIndicator({ collapsed }) {
-  const ctx = useContext(PatientContext);
-  if (!ctx || collapsed) return null;
-  const { selectedPatient, selectPatient } = ctx;
-
-  return (
-    <div style={{
-      margin: "8px 8px 0", padding: "8px 10px", borderRadius: 8,
-      background: selectedPatient.isSelf ? "color-mix(in srgb, var(--color-hero-text) 12%, transparent)" : "color-mix(in srgb, var(--color-accent) 28%, transparent)",
-      border: `1px solid ${selectedPatient.isSelf ? SB.border : "color-mix(in srgb, var(--color-accent) 35%, transparent)"}`,
-      display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
-    }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: SB.caption }}>
-          Viewing
-        </div>
-        <div style={{
-          fontSize: 12, fontWeight: 600, color: SB.textActive,
-          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-        }}>
-          {selectedPatient.isSelf ? "Myself" : selectedPatient.name}
-        </div>
-      </div>
-      {!selectedPatient.isSelf && (
-        <button
-          onClick={() => selectPatient(null, null)}
-          title="Switch back to my own records"
-          style={{
-            background: "none", border: `1px solid ${SB.border}`, color: SB.text,
-            borderRadius: 6, fontSize: 10, fontWeight: 600, padding: "4px 8px",
-            cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0,
-          }}
-        >
-          Switch to self
-        </button>
-      )}
     </div>
   );
 }
@@ -498,6 +425,21 @@ export function AppShell({ children }) {
     : (ROLE_LABELS[user?.role] || "Staff");
   // Front Desk gets a light, search-forward topbar (see the reference
   const isFrontDesk = user?.role === ROLES.FRONT_DESK;
+  const isPatient = user?.role === ROLES.PATIENT;
+
+  // Patient portal: 14px reading baseline (see variables.css) and a collapsed sidebar on narrow screens
+  useEffect(() => {
+    if (!isPatient) return;
+    document.documentElement.classList.add("portal-patient");
+    const mq = window.matchMedia("(max-width: 900px)");
+    const sync = () => { if (mq.matches) setCollapsed(true); };
+    sync();
+    mq.addEventListener("change", sync);
+    return () => {
+      document.documentElement.classList.remove("portal-patient");
+      mq.removeEventListener("change", sync);
+    };
+  }, [isPatient]);
 
   // Ctrl/Cmd+K focuses the topbar search, matching the visible "Ctrl K"
   useEffect(() => {
@@ -534,6 +476,7 @@ export function AppShell({ children }) {
       }}>
 
         {/* Brand — plain, no tinted/bordered chip around it (that just */}
+        {isPatient ? <PatientBrand collapsed={collapsed} /> : (
         <div style={{
           height: 76, display: "flex", alignItems: "center",
           padding: collapsed ? "0 11px" : "0 16px",
@@ -563,9 +506,8 @@ export function AppShell({ children }) {
             </span>
           )}
         </div>
+        )}
 
-        {/* "Viewing: <name>" indicator — patient portal only (no-op elsewhere) */}
-        <ViewingIndicator collapsed={collapsed} />
 
         {/* Nav */}
         <nav style={{ flex: 1, padding: "10px 8px", overflowY: "auto", overflowX: "hidden" }}>
@@ -593,7 +535,7 @@ export function AppShell({ children }) {
             return (
               <SidebarLink key={i}
                 label={item.label} iconKey={item.iconKey}
-                to={item.to} collapsed={collapsed}
+                to={item.to} collapsed={collapsed} alsoActive={item.alsoActive}
               />
             );
           })}
@@ -605,7 +547,7 @@ export function AppShell({ children }) {
           background: "rgba(0, 0, 0, 0.12)",
         }}>
           {/* User chip */}
-          {!collapsed && (
+          {!collapsed && !isPatient && (
             <div className="sb-user-chip">
               <div className="sb-avatar-ring">
                 {user?.photo
@@ -703,6 +645,8 @@ export function AppShell({ children }) {
               </div>
             </div>
           </header>
+        ) : isPatient ? (
+          <PatientTopBar user={user} onLogout={handleLogout} />
         ) : (
         <header style={{
           height: 76, flexShrink: 0,

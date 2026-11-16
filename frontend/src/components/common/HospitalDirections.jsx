@@ -60,7 +60,7 @@ export default function HospitalDirections({ latitude, longitude, hospitalName, 
           style={{
             display: "flex", alignItems: "center", gap: 6, padding: "8px 14px",
             borderRadius: "var(--radius-button)", border: "1.5px solid var(--color-primary)",
-            background: "transparent", color: "var(--color-primary)", fontWeight: 700, fontSize: 12,
+            background: "transparent", color: "var(--color-primary-text, var(--color-primary))", fontWeight: 700, fontSize: "var(--font-size-sm)",
             cursor: geo.status === "requesting" ? "default" : "pointer", whiteSpace: "nowrap",
           }}
         >
@@ -72,7 +72,7 @@ export default function HospitalDirections({ latitude, longitude, hospitalName, 
           style={{
             display: "flex", alignItems: "center", gap: 6, padding: "8px 14px",
             borderRadius: "var(--radius-button)", border: "1.5px solid var(--color-border)",
-            background: "transparent", color: "var(--color-text-secondary)", fontWeight: 700, fontSize: 12,
+            background: "transparent", color: "var(--color-text-secondary)", fontWeight: 700, fontSize: "var(--font-size-sm)",
             cursor: "pointer", whiteSpace: "nowrap",
           }}
         >
@@ -81,7 +81,7 @@ export default function HospitalDirections({ latitude, longitude, hospitalName, 
         </button>
       </div>
       {geo.status === "denied" && (
-        <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
+        <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
           Location permission denied — opening directions without your starting point.
         </div>
       )}

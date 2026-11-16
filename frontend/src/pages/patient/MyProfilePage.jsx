@@ -1,9 +1,9 @@
 /** pages/patient/MyProfilePage.jsx */
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  ShieldCheck, CalendarPlus, Building2, Droplet, CalendarClock,
-  Smartphone, User, Cake, Fingerprint, Mail, Phone, HeartPulse, Stethoscope,
+  ShieldCheck, CalendarPlus, Building2,
+  Smartphone, User, Cake, Phone, Lock, HeartPulse, Stethoscope, Droplet, Flag, Briefcase, MapPin,
   Baby, Heart, Users, UserRound,
 } from "lucide-react";
 import { AppShell }  from "../../components/layout/AppShell";
@@ -11,6 +11,8 @@ import { PageShell } from "../../components/common/PageShell";
 import ProfilePhotoUpload from "../../components/common/ProfilePhotoUpload";
 import { useToast }  from "../../hooks/useToast";
 import { usePatientContext } from "../../context/PatientContext";
+import { patientApi, invalidate } from "../../api/patient";
+import { useHealthSummary, usePatientProfile } from "../../hooks/usePatientData";
 import { useAuth }   from "../../hooks/useAuth";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
@@ -18,13 +20,34 @@ import ROUTES        from "../../config/routes.config";
 import { formatAgeYM } from "../../utils/age";
 import { labelStyle, inputStyle } from "../../styles/formStyles";
 import DeleteAccountCard from "../../components/patient/DeleteAccountCard";
+import Modal from "../../components/common/Modal";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
+import PhotoDialog, { Avatar } from "../../components/patient/PhotoDialog";
+import IdentityBlock from "../../components/patient/IdentityBlock";
+import PasswordChangeForm from "../../components/patient/PasswordChangeForm";
+import RelationshipField from "../../components/patient/RelationshipField";
+import DetailFields, { FormSection, IconInput, ChipSelect, DobField, AddressSection, DETAIL_KEYS, EMPTY_DETAILS, detailsOf, isMinor, dobProblem, relationshipProblem, cleanFor } from "../../components/patient/DetailFields";
 
 
+const FIELD_LABELS = {
+  full_name: "Full name", mobile: "Mobile", gender: "Gender", date_of_birth: "Date of birth", blood_group: "Blood group", marital_status: "Marital status",
+  nationality: "Nationality", occupation: "Occupation", alternate_mobile: "Alternate mobile", pincode: "Pincode", state: "State", city: "City",
+  address_line1: "Address line 1", address_line2: "Address line 2",
+};
+const RelationProblem = ({ text }) => (text ? <div role="alert" style={{ fontSize: "var(--font-size-sm)", marginTop: 6, fontWeight: 600, color: "var(--color-error)" }}>{text}</div> : null);
+const shownValue = (key, v) => (!v ? "—" : key === "gender" ? ({ M: "Male", F: "Female", O: "Other" }[v] || v) : v);
+const PROFILE_TABS = [["personal", "Personal Details"], ["emergency", "Emergency Contact"], ["family", "Family Members"], ["providers", "Linked Hospitals"], ["security", "Password & Account"]];
 const cardStyle = { padding: 0, marginTop: 16, overflow: "hidden" };
 
 const EMPTY_PW = { current_password: "", new_password: "", confirm_password: "" };
 const EMPTY_MEMBER = { full_name: "", date_of_birth: "", gender: "", relationship: "child" };
+// A new member also gets an address: the account holder's own ("same") or one typed in ("new").
+const ADDRESS_KEYS = ["address_line1", "address_line2", "city", "state", "pincode"];
+const NEW_MEMBER = { ...EMPTY_MEMBER, address_line1: "", address_line2: "", city: "", state: "", pincode: "", addressMode: "same" };
+const joinAddress = (a) => [a.address_line1, a.address_line2, a.city, a.state, a.pincode].filter(Boolean).join(", ");
 const REL_LABELS = { child: "Child", parent: "Parent", spouse: "Spouse", sibling: "Sibling", ward: "Ward", other: "Other" };
+const FAMILY_REL_OPTIONS = Object.entries(REL_LABELS).filter(([v]) => v !== "other").map(([value, label]) => ({ value, label }));
+const EMERGENCY_REL_OPTIONS = ["Spouse", "Parent", "Child", "Sibling", "Friend"].map(v => ({ value: v, label: v }));
 const REL_ICONS  = { child: Baby, parent: User, spouse: Heart, sibling: Users, ward: UserRound, other: User };
 
 // Plain, light section header — small text label + thin bottom border.
@@ -35,7 +58,7 @@ function SectionHeader({ title, action }) {
       display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10,
       borderBottom: "1px solid var(--color-border)",
     }}>
-      <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 14, color: "var(--color-text)" }}>
+      <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-md)", color: "var(--color-text)" }}>
         {title}
       </div>
       {action}
@@ -52,7 +75,7 @@ function InfoField({ icon: Icon, chip = "green", label, value, empty = "Not set"
       </div>
       <div style={{ minWidth: 0 }}>
         <div className="stat-label">{label}</div>
-        <div style={{ fontSize: 14, fontWeight: 600, marginTop: 2, color: value ? "var(--color-text)" : "var(--color-text-muted)" }}>
+        <div style={{ fontSize: "var(--font-size-md)", fontWeight: 600, marginTop: 2, color: value ? "var(--color-text)" : "var(--color-text-muted)" }}>
           {value || empty}
         </div>
       </div>
@@ -72,10 +95,10 @@ function StatTile({ icon: Icon, chip, label, value, sub, valueColor }) {
       </div>
       <div style={{ minWidth: 0 }}>
         <div className="stat-label">{label}</div>
-        <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2, color: valueColor || "var(--color-text)", lineHeight: 1.3 }}>
+        <div style={{ fontSize: "var(--font-size-lg)", fontWeight: 700, marginTop: 2, color: valueColor || "var(--color-text)", lineHeight: 1.3 }}>
           {value}
         </div>
-        {sub && <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 1 }}>{sub}</div>}
+        {sub && <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 1 }}>{sub}</div>}
       </div>
     </div>
   );
@@ -85,13 +108,25 @@ export default function MyProfilePage() {
   const { toastSuccess, toastApiError } = useToast();
   const { refreshUser } = useAuth();
   const navigate = useNavigate();
-  const { selectPatient } = usePatientContext();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = PROFILE_TABS.some(([id]) => id === searchParams.get("tab")) ? searchParams.get("tab") : "personal";
+  const setTab = (id) => setSearchParams(id === "personal" ? {} : { tab: id }, { replace: true });
+  const { selectPatient, familyMembers, isLoadingFamily, refreshFamily } = usePatientContext();
 
   const [profile, setProfile] = useState(null);
-  const [form, setForm] = useState({ full_name: "", mobile: "", gender: "", date_of_birth: "" });
+  const [form, setForm] = useState({ full_name: "", mobile: "", gender: "", date_of_birth: "", ...EMPTY_DETAILS });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [confirmChanges, setConfirmChanges] = useState(null);     // props of the "Are you sure?" dialog shown before saving or removing
+  const askConfirm = (props, run) => setConfirmChanges({ ...props, onConfirm: () => { setConfirmChanges(null); run(); } });
+  const memberSnapshotRef = useRef(null);
+  const ownDob = profile?.date_of_birth || form.date_of_birth;
+  const memberRelProblem = (f) => {
+    const was = memberSnapshotRef.current || {};
+    return f.relationship === was.relationship && f.date_of_birth === was.date_of_birth ? "" : relationshipProblem(f.relationship, f.date_of_birth, ownDob);
+  };      // to check a relationship against the account holder's age
+  const [photoFor, setPhotoFor] = useState(null);                 // the family member whose photo dialog is open
   const snapshotRef = useRef(null);
 
   const [pw, setPw] = useState(EMPTY_PW);
@@ -101,13 +136,12 @@ export default function MyProfilePage() {
   // Changing the mobile number requires OTP re-verification, sent to the
   const [mobileOtp, setMobileOtp] = useState({ awaitingCode: false, code: "", actionToken: "", sending: false });
 
-  const [family, setFamily] = useState(null); // null = loading
   const [familyOpen, setFamilyOpen] = useState(false);
-  const [memberForm, setMemberForm] = useState(EMPTY_MEMBER);
+  const [memberForm, setMemberForm] = useState(NEW_MEMBER);
   const [memberSaving, setMemberSaving] = useState(false);
   // Editing an existing family member reuses the same field shape as adding
   const [editingMemberAwpid, setEditingMemberAwpid] = useState(null);
-  const [editMemberForm, setEditMemberForm] = useState(EMPTY_MEMBER);
+  const [editMemberForm, setEditMemberForm] = useState({ ...EMPTY_MEMBER, ...EMPTY_DETAILS });
   const [memberEditSaving, setMemberEditSaving] = useState(false);
   const [memberDeletingAwpid, setMemberDeletingAwpid] = useState(null);
 
@@ -116,45 +150,45 @@ export default function MyProfilePage() {
   const [emergencySaving, setEmergencySaving] = useState(false);
   const emergencySnapshotRef = useRef(null);
 
-  const [health, setHealth] = useState(null); // null = loading
+  // Shared, cached reads: the same profile / health summary / family list other pages use (no extra requests).
+  const { data: health } = useHealthSummary();           // null while loading
+  const loadFamily = () => refreshFamily();
+  const family = isLoadingFamily && !familyMembers.length ? null : familyMembers; // null = loading
 
-  function loadFamily() {
-    apiClient.get(API_ENDPOINTS.PORTAL.FAMILY)
-      .then(({ data: res }) => setFamily(res?.data?.results || []))
-      .catch(() => setFamily([]));
-  }
-
-  function loadHealth() {
-    apiClient.get(API_ENDPOINTS.PORTAL.HEALTH_SUMMARY)
-      .then(({ data: res }) => setHealth(res?.data || null))
-      .catch(() => setHealth(null));
-  }
-
+  const { data: profileData, error: profileError } = usePatientProfile();
+  const seededRef = useRef(false);
   useEffect(() => {
-    apiClient.get(API_ENDPOINTS.PORTAL.PROFILE)
-      .then(({ data: res }) => {
-        const d = res?.data;
-        if (d) {
-          setProfile(d);
-          setForm({
-            full_name: d.full_name || "",
-            mobile: d.mobile || "",
-            gender: d.gender || "",
-            date_of_birth: d.date_of_birth || "",
-          });
-          setEmergency({
-            emergency_contact_name:     d.emergency_contact_name || "",
-            emergency_contact_phone:    d.emergency_contact_phone || "",
-            emergency_contact_relation: d.emergency_contact_relation || "",
-          });
-        }
-      })
-      .catch(err => toastApiError(err, "Could not load your profile."))
-      .finally(() => setLoading(false));
-    loadFamily();
-    loadHealth();
+    if (!profileData || seededRef.current) return;
+    seededRef.current = true;          // seed the forms once; later refetches must not overwrite edits in progress
+    const d = profileData;
+    setProfile(d);
+    setForm({
+      full_name: d.full_name || "",
+      mobile: d.mobile || "",
+      gender: d.gender || "",
+      date_of_birth: d.date_of_birth || "",
+      ...Object.fromEntries(DETAIL_KEYS.map(k => [k, d[k] || ""])),
+    });
+    setEmergency({
+      emergency_contact_name:     d.emergency_contact_name || "",
+      emergency_contact_phone:    d.emergency_contact_phone || "",
+      emergency_contact_relation: d.emergency_contact_relation || "",
+    });
+    setLoading(false);
+  }, [profileData]);
+  useEffect(() => {
+    if (!profileError) return;
+    toastApiError(profileError, "Could not load your profile.");
+    setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [profileError]);
+
+  // What is sent for a new member: their details and an address (ours, or the one typed in).
+  function newMemberPayload() {
+    const address = memberForm.addressMode === "same" ? Object.fromEntries(ADDRESS_KEYS.map(k => [k, form[k] || ""])) : Object.fromEntries(ADDRESS_KEYS.map(k => [k, memberForm[k] || ""]));
+    const { addressMode, ...person } = memberForm;                // eslint-disable-line no-unused-vars
+    return { ...person, ...address };
+  }
 
   async function handleAddMember(e) {
     e.preventDefault();
@@ -162,11 +196,25 @@ export default function MyProfilePage() {
       toastApiError({ message: "Name and date of birth are required." }, "Name and date of birth are required.");
       return;
     }
+    const problem = dobProblem(memberForm.date_of_birth) || relationshipProblem(memberForm.relationship, memberForm.date_of_birth, ownDob);
+    if (problem) { toastApiError({ message: problem }, problem); return; }
+    const rel = FAMILY_REL_OPTIONS.find(o => o.value === memberForm.relationship)?.label || memberForm.relationship;
+    askConfirm({ title: "Add this family member?", subtitle: "They will be linked to your account.", confirmLabel: "Yes, add them", cancelLabel: "Keep editing",
+      rows: [
+        { label: "Full name", to: memberForm.full_name.trim() },
+        { label: "Date of birth", to: memberForm.date_of_birth },
+        { label: "Gender", to: shownValue("gender", memberForm.gender) },
+        { label: "Relationship", to: rel || "—" },
+        { label: "Address", to: joinAddress(newMemberPayload()) || "—" },
+      ] }, saveNewMember);
+  }
+
+  async function saveNewMember() {
     setMemberSaving(true);
     try {
-      const { data: res } = await apiClient.post(API_ENDPOINTS.PORTAL.FAMILY, memberForm);
+      const { data: res } = await patientApi.createFamilyMember(newMemberPayload());
       toastSuccess(res?.message || "Family member added.");
-      setMemberForm(EMPTY_MEMBER);
+      setMemberForm(NEW_MEMBER);
       setFamilyOpen(false);
       loadFamily();
     } catch (err) {
@@ -178,18 +226,20 @@ export default function MyProfilePage() {
 
   function startEditMember(m) {
     setEditingMemberAwpid(m.awpid);
+    memberSnapshotRef.current = m;
     setEditMemberForm({
       full_name: m.full_name || "",
       date_of_birth: m.date_of_birth || "",
       gender: m.gender || "",
       relationship: m.relationship || "other",
+      ...detailsOf(m),
     });
     setFamilyOpen(false);
   }
 
   function cancelEditMember() {
     setEditingMemberAwpid(null);
-    setEditMemberForm(EMPTY_MEMBER);
+    setEditMemberForm({ ...EMPTY_MEMBER, ...EMPTY_DETAILS });
   }
 
   async function handleUpdateMember(e) {
@@ -198,9 +248,23 @@ export default function MyProfilePage() {
       toastApiError({ message: "Name and date of birth are required." }, "Name and date of birth are required.");
       return;
     }
+    const problem = dobProblem(editMemberForm.date_of_birth) || memberRelProblem(editMemberForm);
+    if (problem) { toastApiError({ message: problem }, problem); return; }
+    const cleaned = cleanFor(editMemberForm);
+    const before = detailsOf(memberSnapshotRef.current);
+    const was = { ...memberSnapshotRef.current, ...before };
+    const labels = { full_name: "Full name", date_of_birth: "Date of birth", gender: "Gender", relationship: "Relationship", ...FIELD_LABELS };
+    const keys = ["full_name", "date_of_birth", "gender", "relationship", ...DETAIL_KEYS];
+    const changes = keys.filter(k => (cleaned[k] || "") !== (was[k] || ""));
+    if (!changes.length) { cancelEditMember(); return; }
+    askConfirm({ title: "Save these changes?", subtitle: "Hospitals will see the updated details on their record.",
+      rows: changes.map(k => ({ label: labels[k], from: shownValue(k, was[k]), to: shownValue(k, cleaned[k]) })) }, saveMember);
+  }
+
+  async function saveMember() {
     setMemberEditSaving(true);
     try {
-      await apiClient.patch(API_ENDPOINTS.PORTAL.FAMILY_DETAIL(editingMemberAwpid), editMemberForm);
+      await patientApi.updateFamilyMember(editingMemberAwpid, cleanFor(editMemberForm));
       toastSuccess("Family member updated.");
       cancelEditMember();
       loadFamily();
@@ -211,11 +275,16 @@ export default function MyProfilePage() {
     }
   }
 
-  async function handleRemoveMember(m) {
-    if (!window.confirm(`Remove ${m.full_name} from your family members? Their past appointments and records stay intact — you just won't be able to book for them from this list anymore unless you add them again.`)) return;
+  function handleRemoveMember(m) {
+    askConfirm({ title: `Remove ${m.full_name}?`, danger: true, confirmLabel: "Yes, remove", cancelLabel: "Keep",
+      message: "Their past appointments and records stay intact. You just won’t be able to book for them from this list unless you add them again." },
+      () => removeMember(m));
+  }
+
+  async function removeMember(m) {
     setMemberDeletingAwpid(m.awpid);
     try {
-      await apiClient.delete(API_ENDPOINTS.PORTAL.FAMILY_DETAIL(m.awpid));
+      await patientApi.deleteFamilyMember(m.awpid);
       toastSuccess("Family member removed.");
       loadFamily();
     } catch (err) {
@@ -265,9 +334,21 @@ export default function MyProfilePage() {
     }
   }
 
-  async function handleSubmit(e) {
+  // Pressing Enter or Save does not save straight away: it shows what is about to change and asks first.
+  function handleSubmit(e) {
     e.preventDefault();
+    if (mobileChanged && !mobileOtp.actionToken) { saveProfile(); return; }      // this step only asks for the verification code
+    const dobError = dobProblem(form.date_of_birth);
+    if (dobError) { toastApiError({ message: dobError }, dobError); return; }
+    const cleaned = cleanFor(form);
+    const before = snapshotRef.current || {};
+    const changes = Object.keys(FIELD_LABELS).filter(k => (cleaned[k] || "") !== (before[k] || ""));
+    if (!changes.length) { setEditing(false); return; }                           // nothing changed, nothing to confirm
+    askConfirm({ title: "Save these changes?", subtitle: "Hospitals you visit will see the updated details on your record.",
+      rows: changes.map(k => ({ label: FIELD_LABELS[k], from: shownValue(k, before[k]), to: shownValue(k, cleaned[k]) })) }, saveProfile);
+  }
 
+  async function saveProfile() {
     // A real mobile-number change needs a verified action_token before the
     if (mobileChanged && !mobileOtp.actionToken) {
       if (!mobileOtp.awaitingCode) await requestMobileChangeCode();
@@ -276,8 +357,8 @@ export default function MyProfilePage() {
 
     setSaving(true);
     try {
-      const body = mobileChanged ? { ...form, action_token: mobileOtp.actionToken } : form;
-      const { data: res } = await apiClient.patch(API_ENDPOINTS.PORTAL.PROFILE, body);
+      const body = mobileChanged ? { ...cleanFor(form), action_token: mobileOtp.actionToken } : cleanFor(form);
+      const { data: res } = await patientApi.updateProfile(body);
       if (res?.data) {
         setProfile(p => ({ ...p, ...res.data }));
         setForm(f => ({ ...f, ...res.data }));
@@ -302,11 +383,20 @@ export default function MyProfilePage() {
     if (emergencySnapshotRef.current) setEmergency(emergencySnapshotRef.current);
     setEmergencyEditing(false);
   }
-  async function handleEmergencySubmit(e) {
+  function handleEmergencySubmit(e) {
     e.preventDefault();
+    const before = emergencySnapshotRef.current || {};
+    const labels = { emergency_contact_name: "Name", emergency_contact_relation: "Relationship", emergency_contact_phone: "Phone" };
+    const changes = Object.keys(labels).filter(k => (emergency[k] || "") !== (before[k] || ""));
+    if (!changes.length) { setEmergencyEditing(false); return; }
+    askConfirm({ title: "Save this emergency contact?", subtitle: "Hospital staff will see it during any visit, at any hospital.",
+      rows: changes.map(k => ({ label: labels[k], from: before[k] || "—", to: emergency[k] || "—" })) }, saveEmergency);
+  }
+
+  async function saveEmergency() {
     setEmergencySaving(true);
     try {
-      const { data: res } = await apiClient.patch(API_ENDPOINTS.PORTAL.PROFILE, emergency);
+      const { data: res } = await patientApi.updateProfile(emergency);
       if (res?.data) {
         setProfile(p => ({ ...p, ...res.data }));
         setEmergency(f => ({ ...f, ...res.data }));
@@ -378,16 +468,16 @@ export default function MyProfilePage() {
           <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
             {/* Gold ring lives on the avatar circle itself (not a wrapper around */}
             <ProfilePhotoUpload
-              photo={profile?.photo} initials={initials} size={62} variant="dark"
+              photo={profile?.photo} initials={initials} size={62} variant="dark" showControls={false}
               avatarBorderColor="color-mix(in srgb, var(--color-accent) 70%, transparent)"
               endpoint={API_ENDPOINTS.PORTAL.PROFILE}
               onUploaded={(newPhoto) => { setProfile(p => ({ ...p, photo: newPhoto })); refreshUser(); }}
             />
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 600, color: "#fff" }}>{name || "—"}</div>
+                <div style={{ fontFamily: "var(--font-display)", fontSize: "var(--font-size-xl)", fontWeight: 600, color: "#fff" }}>{name || "—"}</div>
                 <span style={{
-                  display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 700,
+                  display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--font-size-xs)", fontWeight: 700,
                   padding: "3px 10px", borderRadius: 20, background: "rgba(126, 224, 168, 0.16)", color: "#7EE0A8",
                   border: "1px solid rgba(126, 224, 168, 0.35)",
                 }}>
@@ -398,7 +488,7 @@ export default function MyProfilePage() {
                 {profile?.awpid}
               </div>
               {profile?.email && (
-                <div style={{ fontSize: 12, color: "var(--color-hero-muted)", marginTop: 2 }}>
+                <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-hero-muted)", marginTop: 2 }}>
                   {profile.email}
                 </div>
               )}
@@ -412,44 +502,72 @@ export default function MyProfilePage() {
           </button>
         </div>
 
+        {/* Section tabs: one section at a time instead of one long page */}
+        <nav role="tablist" aria-label="Profile sections" style={{ display: "flex", gap: 4, overflowX: "auto", borderBottom: "1px solid var(--color-border)", marginTop: 16 }}>
+          {PROFILE_TABS.map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{
+              padding: "10px 16px", fontSize: "var(--font-size-base)", whiteSpace: "nowrap", background: "none", border: "none", cursor: "pointer",
+              fontWeight: tab === id ? 600 : 500, color: tab === id ? "var(--color-primary-text, var(--color-primary))" : "var(--color-text-muted)",
+              borderBottom: "2px solid " + (tab === id ? "var(--color-primary)" : "transparent"), marginBottom: -1,
+            }}>{label}</button>
+          ))}
+        </nav>
+
+        {tab === "personal" && (<>
         {/* Personal details — editable basics + read-only identity keys in one place */}
         <div className="card" style={{ ...cardStyle, marginTop: 16 }}>
           <SectionHeader
             title="Personal Details"
             action={!editing && (
-              <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "4px 12px" }} onClick={startEditing}>
+              <button type="button" className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "4px 12px" }} onClick={startEditing}>
                 Edit
               </button>
             )}
           />
           <div style={{ padding: "16px 20px" }}>
-            {editing ? (
-              <form onSubmit={handleSubmit}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-                  <div><label style={labelStyle}>Full Name</label>
-                    <input className="profile-edit-input" style={inputStyle} value={form.full_name} onChange={set("full_name")} required />
-                  </div>
-                  <div><label style={labelStyle}>Mobile</label>
-                    <input className="profile-edit-input" style={inputStyle} value={form.mobile} onChange={set("mobile")} placeholder={profile?.mobile_on_file ? "Number on file — type a new one to change it" : "9876543210"} />
-                  </div>
-                  <div><label style={labelStyle}>Gender</label>
-                    <select className="profile-edit-input" style={inputStyle} value={form.gender} onChange={set("gender")}>
-                      <option value="">—</option>
-                      <option value="M">Male</option>
-                      <option value="F">Female</option>
-                      <option value="O">Other</option>
-                    </select>
-                  </div>
-                  <div><label style={labelStyle}>Date of Birth</label>
-                    <input type="date" className="profile-edit-input" style={inputStyle} value={form.date_of_birth || ""} onChange={set("date_of_birth")} />
-                  </div>
-                </div>
+            <IdentityBlock awpid={profile?.awpid} email={profile?.email}
+              photo={profile?.photo} initials={initials} photoEndpoint={API_ENDPOINTS.PORTAL.PROFILE}
+              onPhotoChanged={(newPhoto) => { setProfile(p => ({ ...p, photo: newPhoto })); refreshUser(); }}
+              onEmailChanged={(email) => setProfile(p => ({ ...p, email }))} />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                <InfoField icon={Smartphone} chip="green" label="Mobile" value={form.mobile} />
+                <InfoField icon={User} chip="green" label="Gender" value={{ M: "Male", F: "Female", O: "Other" }[form.gender]} />
+                <InfoField
+                  icon={Cake} chip="green" label="Date of Birth"
+                  value={form.date_of_birth ? `${form.date_of_birth}${formatAgeYM(form.date_of_birth) ? ` · ${formatAgeYM(form.date_of_birth)}` : ""}` : ""}
+                />
+                <InfoField icon={Droplet} chip="rose" label="Blood Group" value={form.blood_group} />
+                <InfoField icon={Heart} chip="green" label="Marital Status" value={form.marital_status} />
+                <InfoField icon={Flag} chip="blue" label="Nationality" value={form.nationality} />
+                <InfoField icon={Briefcase} chip="gold" label="Occupation" value={form.occupation} />
+                <InfoField icon={Phone} chip="blue" label="Alternate Mobile" value={form.alternate_mobile} />
+                <InfoField icon={MapPin} chip="green" label="Address" value={[form.address_line1, form.address_line2, form.city, form.state, form.pincode].filter(Boolean).join(", ")} />
+              </div>
+
+          </div>
+        </div>
+
+        {editing && (
+          <Modal title="Edit personal details" subtitle="What you save here is what hospitals see on your record." icon={User} width={900} busy={saving} closeOnBackdrop={false} onClose={cancelEditing}>
+            <IdentityBlock editing awpid={profile?.awpid} email={profile?.email}
+              photo={profile?.photo} initials={initials} photoEndpoint={API_ENDPOINTS.PORTAL.PROFILE}
+              onPhotoChanged={(newPhoto) => { setProfile(p => ({ ...p, photo: newPhoto })); refreshUser(); }}
+              onEmailChanged={(email) => setProfile(p => ({ ...p, email }))} />
+            <form onSubmit={handleSubmit}>
+                <FormSection icon={User} title="Basic information" cols={240}>
+                  <IconInput icon={User} label="Full name" value={form.full_name} onChange={set("full_name")} required />
+                  <IconInput icon={Smartphone} label="Mobile" inputMode="numeric" value={form.mobile} onChange={set("mobile")} placeholder="9876543210" />
+                  <ChipSelect label="Gender" span={false} value={form.gender} onChange={v => setForm(f => ({ ...f, gender: v }))}
+                    options={[{ value: "F", label: "Female" }, { value: "M", label: "Male" }, { value: "O", label: "Other" }]} />
+                  <DobField icon={Cake} value={form.date_of_birth} onChange={set("date_of_birth")} />
+                </FormSection>
+                <DetailFields form={form} setForm={setForm} minor={isMinor(form.date_of_birth)} />
                 {mobileChanged && !mobileOtp.actionToken && mobileOtp.awaitingCode && (
                   <div style={{
                     marginTop: 14, padding: 14, borderRadius: 10, maxWidth: 360,
                     background: "var(--color-accent-light)", border: "1px solid var(--color-border)",
                   }}>
-                    <div style={{ fontSize: 12.5, color: "var(--color-text)", marginBottom: 8 }}>
+                    <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text)", marginBottom: 8 }}>
                       Enter the code we sent to your email on file to confirm the change.
                     </div>
                     <div style={{ display: "flex", gap: 8 }}>
@@ -460,22 +578,22 @@ export default function MyProfilePage() {
                         inputMode="numeric" maxLength={6} placeholder="••••••"
                       />
                       <button type="button" className="btn-primary" disabled={mobileOtp.sending || mobileOtp.code.length < 6}
-                        onClick={verifyMobileChangeCode} style={{ padding: "0 16px", fontSize: 13, fontWeight: 700 }}>
+                        onClick={verifyMobileChangeCode} style={{ padding: "0 16px", fontSize: "var(--font-size-base)", fontWeight: 700 }}>
                         {mobileOtp.sending ? "Verifying…" : "Verify"}
                       </button>
                     </div>
                   </div>
                 )}
                 {mobileChanged && mobileOtp.actionToken && (
-                  <div style={{ marginTop: 14, fontSize: 12.5, color: "var(--color-success, #2e7d32)", maxWidth: 360 }}>
+                  <div style={{ marginTop: 14, fontSize: "var(--font-size-sm)", color: "var(--color-success, #2e7d32)", maxWidth: 360 }}>
                     Mobile number verified — click Save Profile to finish.
                   </div>
                 )}
-                <div style={{ display: "flex", gap: 10, marginTop: 20, maxWidth: 360 }}>
-                  <button type="button" className="btn-outline" style={{ flex: 1, padding: "10px 0" }} onClick={cancelEditing} disabled={saving}>
+                <div style={{ display: "flex", gap: 10, marginTop: 8, padding: "14px 0 0", borderTop: "1px solid var(--color-border-strong, #A3B8AE)", justifyContent: "flex-end", position: "sticky", bottom: -20, background: "var(--color-surface)" }}>
+                  <button type="button" className="btn-outline" style={{ padding: "10px 24px" }} onClick={cancelEditing} disabled={saving}>
                     Cancel
                   </button>
-                  <button type="submit" className="btn-primary" disabled={saving || mobileOtp.sending} style={{ flex: 2, padding: "10px 0", fontSize: 13, fontWeight: 700 }}>
+                  <button type="submit" className="btn-primary" disabled={saving || mobileOtp.sending} style={{ padding: "10px 28px", fontSize: "var(--font-size-base)", fontWeight: 700 }}>
                     {saving ? "Saving…"
                       : mobileChanged && !mobileOtp.actionToken
                         ? (mobileOtp.awaitingCode ? "Enter code above, then Save" : "Send code to verify new number")
@@ -483,89 +601,46 @@ export default function MyProfilePage() {
                   </button>
                 </div>
               </form>
-            ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-                <InfoField icon={Smartphone} chip="green" label="Mobile" value={form.mobile} />
-                <InfoField icon={User} chip="green" label="Gender" value={{ M: "Male", F: "Female", O: "Other" }[form.gender]} />
-                <InfoField
-                  icon={Cake} chip="green" label="Date of Birth"
-                  value={form.date_of_birth ? `${form.date_of_birth}${formatAgeYM(form.date_of_birth) ? ` · ${formatAgeYM(form.date_of_birth)}` : ""}` : ""}
-                />
-              </div>
-            )}
-
-            <div style={{ borderTop: "1px solid var(--color-border)", marginTop: 18, paddingTop: 16 }}>
-              <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginBottom: 12 }}>
-                Your AWPID and email are your permanent health identity — they can't be changed here; contact support if either needs updating.
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-                <InfoField icon={Fingerprint} chip="gold" label="AWPID" value={profile?.awpid} />
-                <InfoField icon={Mail} chip="blue" label="Email" value={profile?.email} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Health summary — real data from shared HIE tables + booking history */}
-        <div className="card" style={cardStyle}>
-          <SectionHeader title="Health Summary" />
-          <div style={{ padding: "16px 20px" }}>
-            {health === null ? (
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>Loading…</div>
-            ) : (
-              <>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
-                  <StatTile
-                    icon={Droplet} chip="rose" label="Blood Group"
-                    value={health.blood_group || "Not recorded"}
-                    valueColor={health.blood_group ? "var(--color-error)" : undefined}
-                  />
-                  <StatTile
-                    icon={CalendarClock} chip="blue" label="Last Visit"
-                    value={health.last_visit
-                      ? new Date(health.last_visit).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-                      : "No visits yet"}
-                    sub={health.last_hospital}
-                  />
-                </div>
-                {health.active_diagnoses?.length > 0 && (
-                  <div style={{ marginBottom: 14 }}>
-                    <div className="stat-label" style={{ marginBottom: 6 }}>Active diagnoses</div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {health.active_diagnoses.map((d, i) => (
-                        <span key={i} className="tag-pill" style={{ background: "var(--color-info-light)", color: "var(--color-info)" }}>
-                          {d.description}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <button className="btn-outline" style={{ fontSize: 12, padding: "6px 16px" }} onClick={() => navigate(ROUTES.PATIENT.RECORDS)}>
-                  View Complete Medical History
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
+          </Modal>
+        )}
+        </>)}
+        {tab === "emergency" && (<>
         {/* Emergency contact */}
         <div className="card" style={cardStyle}>
           <SectionHeader
             title="Emergency Contact"
             action={!emergencyEditing && (
-              <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "4px 12px", whiteSpace: "nowrap" }}
+              <button type="button" className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "4px 12px", whiteSpace: "nowrap" }}
                 onClick={startEmergencyEditing}>
                 {emergency.emergency_contact_name ? "Edit" : "+ Add"}
               </button>
             )}
           />
           <div style={{ padding: "14px 20px" }}>
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 12 }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 12 }}>
               Who hospital staff should reach if you can't be — shown to staff during any visit, at any hospital.
             </div>
 
-            {emergencyEditing ? (
-              <form onSubmit={handleEmergencySubmit} style={{ maxWidth: 420 }}>
+            {emergency.emergency_contact_name ? (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+                <StatTile icon={HeartPulse} chip="rose" label="Contact" value={emergency.emergency_contact_name} />
+                <StatTile icon={Stethoscope} chip="green" label="Relationship" value={emergency.emergency_contact_relation || "—"} />
+                <StatTile icon={Phone} chip="blue" label="Phone" value={emergency.emergency_contact_phone || "—"} />
+              </div>
+            ) : (
+              <div style={{
+                fontSize: "var(--font-size-base)", color: "var(--color-warning)", background: "var(--color-warning-light)",
+                padding: "10px 14px", borderRadius: 8, borderLeft: "3px solid var(--color-warning)",
+              }}>
+                No emergency contact on file yet — add one so staff know who to call if needed.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {emergencyEditing && (
+          <Modal title={emergency.emergency_contact_name ? "Edit emergency contact" : "Add an emergency contact"} subtitle="Who hospital staff should reach if you can’t be" icon={HeartPulse} width={520} busy={emergencySaving} closeOnBackdrop={false} onClose={cancelEmergencyEditing}>
+            <form onSubmit={handleEmergencySubmit}>
                 <div style={{ display: "grid", gap: 14 }}>
                   <div><label style={labelStyle}>Contact Name</label>
                     <input className="profile-edit-input" style={inputStyle} value={emergency.emergency_contact_name}
@@ -573,8 +648,8 @@ export default function MyProfilePage() {
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                     <div><label style={labelStyle}>Relationship</label>
-                      <input className="profile-edit-input" style={inputStyle} value={emergency.emergency_contact_relation} placeholder="e.g. Spouse"
-                        onChange={e => setEmergency(f => ({ ...f, emergency_contact_relation: e.target.value }))} />
+                      <RelationshipField options={EMERGENCY_REL_OPTIONS} maxLength={30} value={emergency.emergency_contact_relation}
+                        onChange={v => setEmergency(f => ({ ...f, emergency_contact_relation: v }))} />
                     </div>
                     <div><label style={labelStyle}>Phone</label>
                       <input className="profile-edit-input" style={inputStyle} value={emergency.emergency_contact_phone} placeholder="9876543210"
@@ -586,46 +661,33 @@ export default function MyProfilePage() {
                   <button type="button" className="btn-outline" style={{ flex: 1, padding: "9px 0" }} onClick={cancelEmergencyEditing} disabled={emergencySaving}>
                     Cancel
                   </button>
-                  <button type="submit" className="btn-primary" disabled={emergencySaving} style={{ flex: 2, padding: "9px 0", fontSize: 13, fontWeight: 700 }}>
+                  <button type="submit" className="btn-primary" disabled={emergencySaving} style={{ flex: 2, padding: "9px 0", fontSize: "var(--font-size-base)", fontWeight: 700 }}>
                     {emergencySaving ? "Saving…" : "Save"}
                   </button>
                 </div>
-              </form>
-            ) : emergency.emergency_contact_name ? (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-                <StatTile icon={HeartPulse} chip="rose" label="Contact" value={emergency.emergency_contact_name} />
-                <StatTile icon={Stethoscope} chip="green" label="Relationship" value={emergency.emergency_contact_relation || "—"} />
-                <StatTile icon={Phone} chip="blue" label="Phone" value={emergency.emergency_contact_phone || "—"} />
-              </div>
-            ) : (
-              <div style={{
-                fontSize: 13, color: "var(--color-warning)", background: "var(--color-warning-light)",
-                padding: "10px 14px", borderRadius: 8, borderLeft: "3px solid var(--color-warning)",
-              }}>
-                No emergency contact on file yet — add one so staff know who to call if needed.
-              </div>
-            )}
-          </div>
-        </div>
-
+            </form>
+          </Modal>
+        )}
+        </>)}
+        {tab === "family" && (<>
         {/* Family members — book for a child or anyone without their own login */}
         <div className="card" style={cardStyle}>
           <SectionHeader
             title="Family Members"
             action={
-              <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "4px 12px", whiteSpace: "nowrap" }}
-                onClick={() => { setFamilyOpen(o => !o); cancelEditMember(); }}>
-                {familyOpen ? "Cancel" : "+ Add Family Member"}
+              <button type="button" className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "4px 12px", whiteSpace: "nowrap" }}
+                onClick={() => { setFamilyOpen(true); cancelEditMember(); }}>
+                + Add Family Member
               </button>
             }
           />
           <div style={{ padding: "14px 20px" }}>
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 12 }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 12 }}>
               Add a child or dependent to book appointments for them — they don't need their own login.
             </div>
 
             {family === null ? (
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>Loading…</div>
+              <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)" }}>Loading…</div>
             ) : family.length > 0 ? (
               <div style={{ display: "grid", gap: 10, marginBottom: familyOpen ? 16 : 0 }}>
                 {family.map(m => (
@@ -635,6 +697,7 @@ export default function MyProfilePage() {
                   }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                        {m.photo ? <Avatar photo={m.photo} initials="" size={40} /> : (
                         <div style={{
                           width: 40, height: 40, borderRadius: "50%", flexShrink: 0,
                           background: "var(--color-accent-light)",
@@ -644,34 +707,34 @@ export default function MyProfilePage() {
                             const RelIcon = REL_ICONS[m.relationship] || User;
                             return <RelIcon size={18} />;
                           })()}
-                        </div>
+                        </div>)}
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: 14 }}>{m.full_name}</div>
+                          <div style={{ fontWeight: 700, fontSize: "var(--font-size-md)" }}>{m.full_name}</div>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, flexWrap: "wrap" }}>
                             <span className="tag-pill">{REL_LABELS[m.relationship] || m.relationship}</span>
-                            <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
+                            <span style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
                               {m.date_of_birth ? `DOB ${m.date_of_birth}${formatAgeYM(m.date_of_birth) ? ` · ${formatAgeYM(m.date_of_birth)}` : ""}` : ""}
                             </span>
                           </div>
-                          <div style={{ fontSize: 10, color: "var(--color-text-muted)", marginTop: 2, fontFamily: "monospace" }}>
+                          <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 2, fontFamily: "monospace" }}>
                             {m.awpid}
                           </div>
                         </div>
                       </div>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        <button className="btn-outline" style={{ fontSize: 11, padding: "6px 14px" }}
+                        <button className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "6px 14px" }}
                           onClick={() => navigate(ROUTES.PATIENT.HOSPITALS)}>
                           Book Appointment
                         </button>
-                        <button className="btn-outline" style={{ fontSize: 11, padding: "6px 14px" }}
+                        <button className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "6px 14px" }}
                           onClick={() => { selectPatient(m.awpid, m.full_name); navigate(ROUTES.PATIENT.RECORDS); }}>
                           View Records
                         </button>
-                        <button className="btn-outline" style={{ fontSize: 11, padding: "6px 14px" }}
-                          onClick={() => (editingMemberAwpid === m.awpid ? cancelEditMember() : startEditMember(m))}>
-                          {editingMemberAwpid === m.awpid ? "Cancel" : "Edit"}
+                        <button className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "6px 14px" }}
+                          onClick={() => startEditMember(m)}>
+                          Edit
                         </button>
-                        <button className="btn-outline" style={{ fontSize: 11, padding: "6px 14px", color: "var(--color-error)", borderColor: "var(--color-error)" }}
+                        <button className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "6px 14px", color: "var(--color-error)", borderColor: "var(--color-error)" }}
                           disabled={memberDeletingAwpid === m.awpid}
                           onClick={() => handleRemoveMember(m)}>
                           {memberDeletingAwpid === m.awpid ? "Removing…" : "Remove"}
@@ -679,18 +742,40 @@ export default function MyProfilePage() {
                       </div>
                     </div>
 
-                    {editingMemberAwpid === m.awpid && (
-                      <form onSubmit={handleUpdateMember} style={{ maxWidth: 420, marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--color-border)" }}>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+          </div>
+        </div>
+
+        {editingMemberAwpid && (
+          <Modal title={"Edit " + (family?.find(x => x.awpid === editingMemberAwpid)?.full_name || "family member")} subtitle="What you save here is what hospitals see on their record." icon={Users} width={820} busy={memberEditSaving} closeOnBackdrop={false} onClose={cancelEditMember}>
+            {(() => {
+              const member = family?.find(x => x.awpid === editingMemberAwpid);
+              const initialsOf = (member?.full_name || "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+              return (
+                <div style={{ display: "flex", alignItems: "center", gap: 14, padding: 16, marginBottom: 14, border: "1px solid var(--color-border-strong, #A3B8AE)", borderRadius: 14 }}>
+                  <Avatar photo={member?.photo} initials={initialsOf || "?"} size={64} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="stat-label">Profile photo</div>
+                    <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 2 }}>Helps hospital staff recognise them when they arrive.</div>
+                  </div>
+                  <button type="button" className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "6px 14px", flexShrink: 0 }} onClick={() => setPhotoFor(editingMemberAwpid)}>
+                    {member?.photo ? "Change photo" : "Upload photo"}
+                  </button>
+                </div>
+              );
+            })()}
+            <form onSubmit={handleUpdateMember}>
                         <div style={{ display: "grid", gap: 14 }}>
                           <div><label style={labelStyle}>Full Name</label>
                             <input className="profile-edit-input" style={inputStyle} value={editMemberForm.full_name}
                               onChange={e => setEditMemberForm(f => ({ ...f, full_name: e.target.value }))} required />
                           </div>
                           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-                            <div><label style={labelStyle}>Date of Birth</label>
-                              <input type="date" className="profile-edit-input" style={inputStyle} value={editMemberForm.date_of_birth}
-                                onChange={e => setEditMemberForm(f => ({ ...f, date_of_birth: e.target.value }))} required />
-                            </div>
+                            <DobField value={editMemberForm.date_of_birth} onChange={e => setEditMemberForm(f => ({ ...f, date_of_birth: e.target.value }))} />
                             <div><label style={labelStyle}>Gender</label>
                               <select className="profile-edit-input" style={inputStyle} value={editMemberForm.gender}
                                 onChange={e => setEditMemberForm(f => ({ ...f, gender: e.target.value }))}>
@@ -702,40 +787,35 @@ export default function MyProfilePage() {
                             </div>
                           </div>
                           <div><label style={labelStyle}>Relationship to You</label>
-                            <select className="profile-edit-input" style={inputStyle} value={editMemberForm.relationship}
-                              onChange={e => setEditMemberForm(f => ({ ...f, relationship: e.target.value }))}>
-                              {Object.entries(REL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                            </select>
+                            <RelationshipField options={FAMILY_REL_OPTIONS} maxLength={20} otherValue="other" value={editMemberForm.relationship}
+                              onChange={v => setEditMemberForm(f => ({ ...f, relationship: v }))} />
+                            <RelationProblem text={memberRelProblem(editMemberForm)} />
                           </div>
+                          <DetailFields form={editMemberForm} setForm={setEditMemberForm} minor={isMinor(editMemberForm.date_of_birth)}
+                            ownAddress={Object.fromEntries(ADDRESS_KEYS.map(k => [k, form[k] || ""]))} />
                         </div>
                         <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-                          <button type="button" className="btn-outline" style={{ flex: 1, padding: "9px 0", fontSize: 13 }}
+                          <button type="button" className="btn-outline" style={{ flex: 1, padding: "9px 0", fontSize: "var(--font-size-base)" }}
                             onClick={cancelEditMember}>
                             Cancel
                           </button>
-                          <button type="submit" className="btn-primary" disabled={memberEditSaving} style={{ flex: 2, padding: "9px 0", fontSize: 13, fontWeight: 700 }}>
+                          <button type="submit" className="btn-primary" disabled={memberEditSaving} style={{ flex: 2, padding: "9px 0", fontSize: "var(--font-size-base)", fontWeight: 700 }}>
                             {memberEditSaving ? "Saving…" : "Save Changes"}
                           </button>
                         </div>
-                      </form>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            {familyOpen && (
-              <form onSubmit={handleAddMember} style={{ maxWidth: 420 }}>
+            </form>
+          </Modal>
+        )}
+        {familyOpen && (
+          <Modal title="Add a family member" subtitle="Book appointments for them. They don’t need their own login." icon={Users} width={520} busy={memberSaving} closeOnBackdrop={false} onClose={() => setFamilyOpen(false)}>
+            <form onSubmit={handleAddMember}>
                 <div style={{ display: "grid", gap: 14 }}>
                   <div><label style={labelStyle}>Full Name</label>
                     <input className="profile-edit-input" style={inputStyle} value={memberForm.full_name}
                       onChange={e => setMemberForm(f => ({ ...f, full_name: e.target.value }))} required />
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-                    <div><label style={labelStyle}>Date of Birth</label>
-                      <input type="date" className="profile-edit-input" style={inputStyle} value={memberForm.date_of_birth}
-                        onChange={e => setMemberForm(f => ({ ...f, date_of_birth: e.target.value }))} required />
-                    </div>
+                    <DobField value={memberForm.date_of_birth} onChange={e => setMemberForm(f => ({ ...f, date_of_birth: e.target.value }))} />
                     <div><label style={labelStyle}>Gender</label>
                       <select className="profile-edit-input" style={inputStyle} value={memberForm.gender}
                         onChange={e => setMemberForm(f => ({ ...f, gender: e.target.value }))}>
@@ -747,29 +827,42 @@ export default function MyProfilePage() {
                     </div>
                   </div>
                   <div><label style={labelStyle}>Relationship to You</label>
-                    <select className="profile-edit-input" style={inputStyle} value={memberForm.relationship}
-                      onChange={e => setMemberForm(f => ({ ...f, relationship: e.target.value }))}>
-                      {Object.entries(REL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
+                    <RelationshipField options={FAMILY_REL_OPTIONS} maxLength={20} otherValue="other" value={memberForm.relationship}
+                      onChange={v => setMemberForm(f => ({ ...f, relationship: v }))} />
+                    <RelationProblem text={relationshipProblem(memberForm.relationship, memberForm.date_of_birth, ownDob)} />
+                  </div>
+                  <div>
+                    <ChipSelect label="Their address" value={memberForm.addressMode}
+                      options={[{ value: "same", label: "Same as mine" }, { value: "new", label: "A different address" }]}
+                      onChange={v => setMemberForm(f => ({ ...f, addressMode: v || f.addressMode }))} />
+                    {memberForm.addressMode === "same" ? (
+                      <div style={{ marginTop: 10, padding: "10px 14px", borderRadius: 10, background: "var(--color-bg)", border: "1px solid var(--color-border-strong, #A3B8AE)", fontSize: "var(--font-size-base)" }}>
+                        {joinAddress(form)
+                          ? <><span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-sm)" }}>Your address</span><div style={{ fontWeight: 600, marginTop: 2 }}>{joinAddress(form)}</div></>
+                          : <span style={{ color: "var(--color-text-muted)" }}>You haven’t saved an address yet. Choose “A different address” to add one for them.</span>}
+                      </div>
+                    ) : (
+                      <AddressSection form={memberForm} setForm={setMemberForm} />
+                    )}
                   </div>
                 </div>
-                <button type="submit" className="btn-primary" disabled={memberSaving} style={{ width: "100%", padding: "10px 0", marginTop: 18, fontSize: 13, fontWeight: 700 }}>
+                <button type="submit" className="btn-primary" disabled={memberSaving} style={{ width: "100%", padding: "10px 0", marginTop: 18, fontSize: "var(--font-size-base)", fontWeight: 700 }}>
                   {memberSaving ? "Adding…" : "Add Family Member"}
                 </button>
-              </form>
-            )}
-          </div>
-        </div>
-
+            </form>
+          </Modal>
+        )}
+        </>)}
+        {tab === "providers" && (<>
         {/* Linked hospitals — every hospital with a booking record for this account */}
         <div className="card" style={cardStyle}>
           <SectionHeader title="Linked Healthcare Providers" />
           <div style={{ padding: "14px 20px" }}>
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 14 }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 14 }}>
               Hospitals you've booked with — your shared history is visible to their doctors once you've booked there.
             </div>
             {health === null ? (
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>Loading…</div>
+              <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)" }}>Loading…</div>
             ) : health.linked_hospitals?.length > 0 ? (
               <div style={{ display: "grid", gap: 8 }}>
                 {health.linked_hospitals.map(h => (
@@ -781,8 +874,8 @@ export default function MyProfilePage() {
                       <Building2 size={15} />
                     </div>
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: 13 }}>{h.hospital_name}</div>
-                      <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
+                      <div style={{ fontWeight: 700, fontSize: "var(--font-size-base)" }}>{h.hospital_name}</div>
+                      <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
                         Last visit: {new Date(h.last_visit).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
                       </div>
                     </div>
@@ -790,51 +883,62 @@ export default function MyProfilePage() {
                 ))}
               </div>
             ) : (
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+              <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)" }}>
                 No hospitals yet — once you book your first appointment, it'll show up here.
               </div>
             )}
           </div>
         </div>
 
-        {/* Change password */}
-        <div className="card" style={cardStyle}>
-          <SectionHeader
-            title="Password"
-            action={
-              <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "4px 12px" }}
-                onClick={() => setPwOpen(o => !o)}>
-                {pwOpen ? "Cancel" : "Change Password"}
-              </button>
-            }
-          />
-          {pwOpen && (
-            <div style={{ padding: "14px 20px" }}>
-              <form onSubmit={handlePasswordSubmit} style={{ maxWidth: 360 }}>
-                <div style={{ display: "grid", gap: 14 }}>
-                  <div><label style={labelStyle}>Current Password</label>
-                    <input type="password" className="profile-edit-input" style={inputStyle} value={pw.current_password}
-                      onChange={e => setPw(p => ({ ...p, current_password: e.target.value }))} required />
-                  </div>
-                  <div><label style={labelStyle}>New Password</label>
-                    <input type="password" className="profile-edit-input" style={inputStyle} value={pw.new_password} minLength={8}
-                      onChange={e => setPw(p => ({ ...p, new_password: e.target.value }))} required />
-                  </div>
-                  <div><label style={labelStyle}>Confirm New Password</label>
-                    <input type="password" className="profile-edit-input" style={inputStyle} value={pw.confirm_password} minLength={8}
-                      onChange={e => setPw(p => ({ ...p, confirm_password: e.target.value }))} required />
+        </>)}
+        {tab === "security" && (<>
+        {/* Sign-in and security */}
+        <div className="card" style={{ ...cardStyle, marginTop: 0 }}>
+          <SectionHeader title="Sign-in & security" />
+          <div style={{ padding: "4px 20px 8px" }}>
+            {/* Member since */}
+            <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "14px 0", borderBottom: "1px solid var(--color-border)", flexWrap: "wrap" }}>
+              <span className="icon-chip icon-chip--green" style={{ width: 36, height: 36, flexShrink: 0 }}><CalendarPlus size={17} /></span>
+              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+                <div className="stat-label">Member since</div>
+                <div style={{ fontSize: "var(--font-size-md)", fontWeight: 600, marginTop: 2 }}>
+                  {profile?.created_at ? new Date(profile.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+                </div>
+                <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 2 }}>Your AWPID {profile?.awpid || ""} has been yours since then.</div>
+              </div>
+            </div>
+
+            {/* Password */}
+            <div style={{ padding: "14px 0" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                <span className="icon-chip icon-chip--rose" style={{ width: 36, height: 36, flexShrink: 0 }}><Lock size={17} /></span>
+                <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+                  <div className="stat-label">Password</div>
+                  <div style={{ fontSize: "var(--font-size-md)", fontWeight: 600, marginTop: 2, letterSpacing: "0.2em" }}>••••••••••</div>
+                  <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 2 }}>
+                    Pick something you don’t use anywhere else. After you change it you stay signed in on this device.
                   </div>
                 </div>
-                <button type="submit" className="btn-primary" disabled={pwSaving} style={{ width: "100%", padding: "10px 0", marginTop: 18, fontSize: 13, fontWeight: 700 }}>
-                  {pwSaving ? "Changing…" : "Change Password"}
+                <button type="button" className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "6px 14px" }} onClick={() => setPwOpen(true)}>
+                  Change password
                 </button>
-              </form>
+              </div>
+              {pwOpen && <PasswordChangeForm pw={pw} setPw={setPw} onSubmit={handlePasswordSubmit} onCancel={() => setPwOpen(false)} saving={pwSaving} />}
             </div>
-          )}
+          </div>
         </div>
 
         <DeleteAccountCard />
+        </>)}
       </PageShell>
+
+      {photoFor && (() => {
+        const member = family?.find(x => x.awpid === photoFor);
+        const initialsOf = (member?.full_name || "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+        return <PhotoDialog photo={member?.photo} initials={initialsOf || "?"} endpoint={API_ENDPOINTS.PORTAL.FAMILY_DETAIL(photoFor)}
+          onClose={() => setPhotoFor(null)} onSaved={() => { invalidate.family(); refreshFamily(); }} />;
+      })()}
+      {confirmChanges && <ConfirmDialog {...confirmChanges} onCancel={() => setConfirmChanges(null)} />}
     </AppShell>
   );
 }

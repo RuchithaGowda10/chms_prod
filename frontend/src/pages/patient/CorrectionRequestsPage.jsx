@@ -3,6 +3,7 @@ import { useState } from "react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import { useApi }    from "../../hooks/useApi";
+import { useHospitals } from "../../hooks/usePatientData";
 import { useToast }  from "../../hooks/useToast";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
@@ -31,7 +32,7 @@ function StatusPill({ status }) {
   };
   const s = map[status] || map.pending;
   return (
-    <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: s.bg, color: s.fg }}>
+    <span style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: s.bg, color: s.fg }}>
       {s.label}
     </span>
   );
@@ -40,7 +41,7 @@ function StatusPill({ status }) {
 export default function CorrectionRequestsPage() {
   const { selectedPatient } = usePatientContext();
   const { toastSuccess, toastError, toastApiError } = useToast();
-  const { data: hospitalsData } = useApi(API_ENDPOINTS.PORTAL.HOSPITALS);
+  const { data: hospitalsData } = useHospitals();
   const hospitals = hospitalsData?.results || [];
 
   const { data, isLoading, refetch } = useApi(API_ENDPOINTS.COMPLIANCE.PORTAL_AMENDMENTS, {
@@ -87,21 +88,21 @@ export default function CorrectionRequestsPage() {
   return (
     <AppShell>
       <PageShell title="Request a Correction">
-        <div style={{ fontSize: 12.5, color: "var(--color-text-muted)", marginBottom: 20, marginTop: -8, display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 20, marginTop: -8, display: "flex", alignItems: "center", gap: 6 }}>
           <ShieldCheck size={14} /> Under the DPDP Act 2023, you can ask a hospital to correct inaccurate personal data they hold about you.
         </div>
 
         <form onSubmit={submit} className="card" style={{ padding: 20, marginBottom: 24, display: "grid", gap: 12 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: "block" }}>Hospital</label>
+              <label style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 4, display: "block" }}>Hospital</label>
               <select className="form-input" style={{ appearance: "auto" }} value={form.hospital_id} onChange={set("hospital_id")} required>
                 <option value="">Select hospital…</option>
                 {hospitals.map(h => <option key={h.hospital_id} value={h.hospital_id}>{h.name}</option>)}
               </select>
             </div>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: "block" }}>What kind of record?</label>
+              <label style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 4, display: "block" }}>What kind of record?</label>
               <select className="form-input" style={{ appearance: "auto" }} value={form.resource_type} onChange={set("resource_type")}>
                 {RESOURCE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
@@ -109,41 +110,41 @@ export default function CorrectionRequestsPage() {
           </div>
 
           <div>
-            <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: "block" }}>Which field is wrong?</label>
+            <label style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 4, display: "block" }}>Which field is wrong?</label>
             <input className="form-input" placeholder="e.g. Date of birth, Phone number, Address…"
               value={form.field_name} onChange={set("field_name")} required />
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: "block" }}>What it currently says (optional)</label>
+              <label style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 4, display: "block" }}>What it currently says (optional)</label>
               <input className="form-input" value={form.current_value} onChange={set("current_value")} />
             </div>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: "block" }}>What it should say</label>
+              <label style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 4, display: "block" }}>What it should say</label>
               <input className="form-input" value={form.requested_value} onChange={set("requested_value")} required />
             </div>
           </div>
 
           <div>
-            <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, display: "block" }}>Reason (optional)</label>
+            <label style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 4, display: "block" }}>Reason (optional)</label>
             <textarea className="form-input" rows={2} value={form.reason} onChange={set("reason")} />
           </div>
 
           <div>
             <button type="submit" className="btn-primary" disabled={submitting}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, padding: "8px 18px" }}>
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-base)", padding: "8px 18px" }}>
               <Send size={14} /> {submitting ? "Submitting…" : "Submit request"}
             </button>
           </div>
         </form>
 
-        <h3 style={{ fontSize: 14, margin: "0 0 12px" }}>Your requests</h3>
+        <h3 style={{ fontSize: "var(--font-size-md)", margin: "0 0 12px" }}>Your requests</h3>
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
           {isLoading ? (
             <div style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
           ) : requests.length === 0 ? (
-            <div style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)", fontSize: 13 }}>
+            <div style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)", fontSize: "var(--font-size-base)" }}>
               You haven't submitted any correction requests yet.
             </div>
           ) : (
@@ -152,18 +153,18 @@ export default function CorrectionRequestsPage() {
                 <div key={`${r.hospital}-${r.record_amendment_id}`} style={{ padding: "14px 20px", borderBottom: "1px solid var(--color-border)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 700 }}>{r.field_name}</div>
-                      <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                      <div style={{ fontSize: "var(--font-size-base)", fontWeight: 700 }}>{r.field_name}</div>
+                      <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
                         {r.hospital} · requested {fmtDate(r.requested_at)}
                       </div>
                     </div>
                     <StatusPill status={r.status} />
                   </div>
-                  <div style={{ fontSize: 12, marginTop: 6 }}>
+                  <div style={{ fontSize: "var(--font-size-sm)", marginTop: 6 }}>
                     Requested: <strong>{r.requested_value}</strong>
                   </div>
                   {r.status !== "pending" && r.review_notes && (
-                    <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", marginTop: 6 }}>
+                    <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 6 }}>
                       Hospital's note: "{r.review_notes}"
                     </div>
                   )}

@@ -110,7 +110,7 @@ export default function AvailabilityCalendar({ value, onChange, min, max, workin
             >
               <ChevronLeft size={16} />
             </button>
-            <div style={{ fontSize: 13, fontWeight: 700 }}>{MONTH_NAMES[month]} {year}</div>
+            <div style={{ fontSize: "var(--font-size-base)", fontWeight: 700 }}>{MONTH_NAMES[month]} {year}</div>
             <button
               type="button" disabled={!canGoNext}
               onClick={() => setViewMonth(new Date(year, month + 1, 1))}
@@ -125,7 +125,7 @@ export default function AvailabilityCalendar({ value, onChange, min, max, workin
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2, marginBottom: 2 }}>
             {DAY_HEADERS.map(h => (
-              <div key={h} style={{ fontSize: 10, fontWeight: 700, textAlign: "center", color: "var(--color-text-muted)", padding: "4px 0" }}>
+              <div key={h} style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, textAlign: "center", color: "var(--color-text-muted)", padding: "4px 0" }}>
                 {h}
               </div>
             ))}
@@ -146,7 +146,7 @@ export default function AvailabilityCalendar({ value, onChange, min, max, workin
                   onClick={() => pick(d)}
                   style={{
                     aspectRatio: "1", border: isToday && !isSelected ? "1.5px solid var(--color-primary)" : "1.5px solid transparent",
-                    borderRadius: 8, fontSize: 12, fontWeight: isSelected ? 700 : 500,
+                    borderRadius: 8, fontSize: "var(--font-size-sm)", fontWeight: isSelected ? 700 : 500,
                     cursor: disabled ? "not-allowed" : "pointer",
                     background: isSelected ? "var(--color-primary)" : "transparent",
                     color: isSelected ? "#fff" : disabled ? "var(--color-text-muted)" : "var(--color-text)",
@@ -161,7 +161,7 @@ export default function AvailabilityCalendar({ value, onChange, min, max, workin
           </div>
 
           {unavailableLabel && (
-            <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--color-border)" }}>
+            <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--color-border)" }}>
               {unavailableLabel}
             </div>
           )}

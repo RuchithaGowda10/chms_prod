@@ -22,7 +22,7 @@ function Menu({ items }) {
           {items.map(it => (
             <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick(); }}
               style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: "8px 10px", borderRadius: 6,
-                       fontSize: 13, cursor: "pointer", color: it.danger ? "var(--color-danger)" : "var(--color-text)" }}>
+                       fontSize: "var(--font-size-base)", cursor: "pointer", color: it.danger ? "var(--color-danger)" : "var(--color-text)" }}>
               {it.label}
             </button>
           ))}
@@ -44,8 +44,7 @@ export default function ReportRow({ doc, active, selectMode, selected, onClick, 
   const items = [
     { label: "Open", onClick: onOpen },
     ...(state === "failed" ? [{ label: "Try again", onClick: () => onAct(doc, { action: "retry" }, "Trying again…") }] : []),
-    ...(state === "failed" && !hospital && onDismiss ? [{ label: "Remove", onClick: () => onDismiss(doc) }] : []),
-    ...(state === "duplicate" ? [{ label: "Keep anyway", onClick: () => onAct(doc, { action: "keep" }, "Keeping it — reading it now.") }] : []),
+    ...(doc.deletable && !hospital && onDismiss ? [{ label: "Delete", danger: true, onClick: () => onDismiss(doc) }] : []),
     ...(!hospital && !doc.confirmed && state !== "duplicate" && state !== "processing" ? [{ label: "Change type", onClick: onOpen }] : []),
     ...(priv && onLock && state !== "processing" ? [{ label: priv.private ? "Share with doctors" : "Hide from doctors", onClick: () => onLock(doc) }] : []),
   ];
@@ -60,12 +59,12 @@ export default function ReportRow({ doc, active, selectMode, selected, onClick, 
         <Icon size={19} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{chips.type.text}{doc.document_date ? ` · ${fmtDate(doc.document_date)}` : ""}</div>
-        <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-          Uploaded {fmtDate(doc.created_at)}
+        <div style={{ fontWeight: 600, fontSize: "var(--font-size-md)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{chips.type.text}{doc.document_date ? ` · ${fmtDate(doc.document_date)}` : ""}</div>
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
+          Uploaded {fmtDate(doc.created_at)}{doc.doctor_name ? ` · Dr. ${doc.doctor_name}` : ""}
         </div>
         {NEEDS_ATTENTION.has(state) && state !== "unclassified" && (
-          <div style={{ fontSize: 12, color: TONE[line.tone], marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{line.text}</div>
+          <div style={{ fontSize: "var(--font-size-sm)", color: TONE[line.tone], marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{line.text}</div>
         )}
       </div>
       <span style={chip(chips.type.tone)}>{chips.type.text}</span>

@@ -1474,20 +1474,28 @@ class EncounterSummaryPDFView(APIView):
         except OPDEncounter.DoesNotExist:
             return api_not_found("Not found.")
 
-        # The note is kept as a document (hospital folder and patient folder); the PDF is opened from there.
+        # The summary is the signed note's document (hospital folder and patient folder). An unsigned draft is never filed.
+        if not enc.signed_at:
+            return api_error("Sign the visit first: the consultation summary is made from the signed note.", status=409)
+        patient = enc.appointment.patient
         doc = store_consultation_note_document(enc, db, request.hospital_id)
         key = doc.file_name.name if doc else ""
-        if not key:                      # a patient without a shared record, or a note with nothing typed yet: the hospital's own copy
-            pdf_bytes, patient, _visit_date = build_consultation_summary(enc, db, request.hospital_id)
-            key = upload_hospital_copy(pdf_bytes, db, patient, "consult-notes", "consult-note") if patient else ""
+        if not key and patient:          # a patient without a shared record: the hospital's own copy, replaced (not added to) on each print
+            from apps.hospital_patients.hospital_log import event_for, record_document
+            pdf_bytes, _p, _visit_date = build_consultation_summary(enc, db, request.hospital_id)
+            key = upload_hospital_copy(pdf_bytes, db, patient, "consult-notes", "consult-note")
+            old = record_document(db, event_for(db, patient.pk, "consultation", enc.signed_at), key)
+            if old:
+                blob_storage.delete(old)
         url = blob_storage.signed_url(key)
         if not url:
             return api_error("The consultation summary could not be saved as a document. Please try again.")
-        patient = enc.appointment.patient
         uhid = patient.uhid if patient else str(enc.pk)[:8]
+        name = f"{uhid}_consultation_summary.pdf"
         return success(data={
             "file_data": url,
-            "file_name": f"{uhid}_consultation_summary.pdf",
+            "download_url": blob_storage.signed_url(key, download_name=name),
+            "file_name": name,
             "mime_type": "application/pdf",
         })
 
@@ -1551,6 +1559,8 @@ class PrescriptionItemView(APIView):
             rx = Prescription.objects.using(db).get(pk=pk)
         except Prescription.DoesNotExist:
             return api_not_found("Prescription not found.")
+        if rx.encounter.signed_at:
+            return api_error("This visit is signed, so its prescription can no longer be changed.", status=409)
 
         serializer = PrescriptionItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -1567,6 +1577,8 @@ class PrescriptionItemView(APIView):
             item = PrescriptionItem.objects.using(db).get(pk=item_id, prescription_id=pk)
         except PrescriptionItem.DoesNotExist:
             return api_not_found("Item not found.")
+        if item.prescription.encounter.signed_at:
+            return api_error("This visit is signed, so its prescription can no longer be changed.", status=409)
         item.delete(using=db)
         return Response(status=204)
 

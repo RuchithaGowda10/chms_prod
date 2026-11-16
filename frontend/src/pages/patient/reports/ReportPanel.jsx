@@ -2,9 +2,8 @@
 import { useEffect, useState } from "react";
 import { Download, FileText, Image as ImageIcon, Lock, Unlock, X } from "lucide-react";
 import { useToast } from "../../../hooks/useToast";
-import apiClient from "../../../services/api.client";
-import API_ENDPOINTS from "../../../config/api.config";
-import { chipsFor, fileKind, fmtDate, stateOf, typeLabel } from "../../../utils/reports";
+import { openPatientDocument, patientApi } from "../../../api/patient";
+import { chipsFor, fileKind, fmtDate, formatSize, stateOf, typeLabel } from "../../../utils/reports";
 import { FILE_TILE, TONE, chip, h3, iconBtn, inputStyle } from "./reportStyles";
 import { typeLook } from "./typeLook";
 
@@ -16,7 +15,7 @@ function explain(doc, original) {
     case "processing": return { tone: "muted", title: "Still being read", body: "We’re reading this file now. This page updates by itself — you don’t need to wait." };
     case "failed": return { tone: "error", title: "We couldn’t read this file", body: `${doc.error || "Something went wrong while reading it."} You can try again, or remove it and upload it again.` };
     case "duplicate": return { tone: "warn", title: "This file is already in your reports",
-      body: `${original ? `It’s the same as “${original.title}”. ` : doc.error ? `${doc.error} ` : ""}We didn’t add it a second time. Keep it anyway if you want both copies, or delete this one.` };
+      body: `${original ? `It’s the same as “${original.title}”. ` : doc.error ? `${doc.error} ` : ""}We didn’t add it a second time. You can delete this one.` };
     case "unclassified": return { tone: "warn", title: "We couldn’t tell what this is",
       body: "None of the report types set up here matched it. Choose the right type so it’s filed correctly." };
     default: return null;
@@ -25,7 +24,7 @@ function explain(doc, original) {
 
 function InfoRow({ label, children }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "150px 1fr", gap: 12, padding: "10px 0", borderTop: "1px solid var(--color-border)", fontSize: 13, alignItems: "center" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "150px 1fr", gap: 12, padding: "10px 0", borderTop: "1px solid var(--color-border)", fontSize: "var(--font-size-base)", alignItems: "center" }}>
       <span style={{ color: "var(--color-text-muted)" }}>{label}</span>
       <span style={{ fontWeight: 500, wordBreak: "break-word", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>{children}</span>
     </div>
@@ -39,21 +38,22 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
   const [choosing, setChoosing] = useState(false);
   const [newType, setNewType] = useState(doc.doc_type || "");
   const [busy, setBusy] = useState(false);
+  const [editingDoctor, setEditingDoctor] = useState(false);
+  const [doctorName, setDoctorName] = useState(doc.doctor_name || "");
   const state = stateOf(doc);
   const kind = fileKind(doc);
   const chips = chipsFor(doc);
   const hospital = !!doc.source_hospital_id || doc.uploaded_by === "staff";
   const canRetype = !hospital && !doc.confirmed && state !== "duplicate" && state !== "processing";
   const note = explain(doc, original);
-  const params = patientAwpid ? { patient_awpid: patientAwpid } : {};
   const look = typeLook(doc.doc_type, state);
   const Icon = look ? look.Icon : kind === "image" ? ImageIcon : FileText;
 
   useEffect(() => {          // a different report: start again on Details
-    setTab("details"); setChoosing(false); setNewType(doc.doc_type || ""); setDetail(null);
+    setTab("details"); setChoosing(false); setEditingDoctor(false); setDoctorName(doc.doctor_name || ""); setNewType(doc.doc_type || ""); setDetail(null);
     let alive = true;
-    apiClient.get(API_ENDPOINTS.PORTAL.DOCUMENT(doc.medical_document_id), { params })
-      .then(res => { if (alive) setDetail(res.data?.data || res.data); })
+    patientApi.getDocument(doc.medical_document_id, { patient: patientAwpid })
+      .then(d => { if (alive) setDetail(d); })
       .catch(() => { if (alive) setDetail({ file_data: "", doc_types: [], events: [] }); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when another report (or its state) is shown
@@ -62,17 +62,24 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
   async function saveType() {
     setBusy(true);
     try {
-      await apiClient.patch(API_ENDPOINTS.PORTAL.DOCUMENT(doc.medical_document_id), { doc_type: newType }, { params });
+      await patientApi.updateDocument(doc.medical_document_id, { doc_type: newType }, { patient: patientAwpid });
       toastSuccess(`Filed under ${typeLabel(newType)}.`);
       setChoosing(false); onChanged();
     } catch (err) { toastApiError(err, "Could not change the type."); } finally { setBusy(false); }
+  }
+  async function saveDoctor() {
+    setBusy(true);
+    try {
+      await patientApi.updateDocument(doc.medical_document_id, { doctor_name: doctorName }, { patient: patientAwpid });
+      toastSuccess(doctorName.trim() ? "Doctor name saved." : "Doctor name cleared.");
+      setEditingDoctor(false); onChanged();
+    } catch (err) { toastApiError(err, "Could not save the doctor’s name."); } finally { setBusy(false); }
   }
   async function act(payload, message) { setBusy(true); await onAct(doc, payload, message); setBusy(false); }
   const openInNewTab = () => { if (detail?.file_data) window.open(detail.file_data, "_blank", "noopener"); };
   async function download() {
     try {
-      const res = await apiClient.get(API_ENDPOINTS.PORTAL.DOCUMENT(doc.medical_document_id), { params: { ...params, download: 1 } });
-      const url = (res.data?.data || res.data)?.file_data;
+      const url = (await patientApi.getDocument(doc.medical_document_id, { patient: patientAwpid, download: true }))?.file_data;
       if (url) window.open(url, "_blank", "noopener");
     } catch (err) { toastApiError(err, "Could not download the file."); }
   }
@@ -87,7 +94,7 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
       <div role="tablist" style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--color-border)", marginBottom: 14 }}>
         {[["details", "Details"], ["preview", "Preview"], ["activity", "Activity"]].map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            style={{ padding: "8px 14px", fontSize: 13, background: "none", border: "none", cursor: "pointer",
+            style={{ padding: "8px 14px", fontSize: "var(--font-size-base)", background: "none", border: "none", cursor: "pointer",
                      borderBottom: `2px solid ${tab === id ? "var(--color-primary)" : "transparent"}`,
                      color: tab === id ? "var(--color-primary)" : "var(--color-text-secondary)", fontWeight: tab === id ? 600 : 400 }}>{label}</button>
         ))}
@@ -96,7 +103,7 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
       {tab === "details" && (
         <>
           {note && (
-            <div style={{ padding: "10px 12px", borderRadius: 9, marginBottom: 14, fontSize: 12.5, lineHeight: 1.5, border: `1px solid ${TONE[note.tone]}`, background: "var(--color-bg)" }}>
+            <div style={{ padding: "10px 12px", borderRadius: 9, marginBottom: 14, fontSize: "var(--font-size-sm)", lineHeight: 1.5, border: `1px solid ${TONE[note.tone]}`, background: "var(--color-bg)" }}>
               <b style={{ color: TONE[note.tone] }}>{note.title}</b>
               <div style={{ color: "var(--color-text-secondary)", marginTop: 2 }}>{note.body}</div>
             </div>
@@ -108,15 +115,15 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
                   ? <img src={detail.file_data} alt="" style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 8, objectFit: "cover" }} />
                   : <Icon size={40} />}
               </div>
-              <button className="btn-outline" style={{ fontSize: 12, padding: "5px 8px", marginTop: 8, width: "100%" }}
+              <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "5px 8px", marginTop: 8, width: "100%" }}
                 disabled={!detail?.file_data} onClick={openInNewTab}>Open in new tab</button>
             </div>
             <div style={{ flex: 1, minWidth: 260 }}>
               <InfoRow label="Document type">
                 <span style={chip(chips.type.tone)}>{chips.type.text}</span>
-                {doc.confirmed && !hospital && <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>Locked: you verified this type</span>}
+                {doc.confirmed && !hospital && <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>Locked: you verified this type</span>}
                 {canRetype && (detail?.doc_types || []).length > 0 && (
-                  <button className="btn-outline" style={{ fontSize: 12, padding: "3px 10px", marginLeft: "auto" }} onClick={() => setChoosing(c => !c)}>
+                  <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "3px 10px", marginLeft: "auto" }} onClick={() => setChoosing(c => !c)}>
                     {doc.doc_type ? "Change type" : "Choose type"}
                   </button>
                 )}
@@ -132,11 +139,32 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
               )}
               <InfoRow label="Classification">
                 {chips.extra ? <span style={chip(chips.extra.tone)}>{chips.extra.text}</span> : <span style={{ color: "var(--color-text-muted)" }}>—</span>}
+                {doc.suggested_type && !doc.confirmed && !hospital && <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>Read as {typeLabel(doc.suggested_type)}</span>}
               </InfoRow>
+              {!hospital && (
+                <InfoRow label="Doctor">
+                  {editingDoctor ? (
+                    <>
+                      <input style={{ ...inputStyle, flex: 1, minWidth: 140 }} value={doctorName} maxLength={60} aria-label="Doctor’s name" placeholder="Doctor’s name"
+                        onChange={e => setDoctorName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") saveDoctor(); }} />
+                      <button className="btn-primary" style={{ padding: "5px 12px" }} disabled={busy} onClick={saveDoctor}>Save</button>
+                      <button className="btn-outline" style={{ padding: "5px 12px" }} onClick={() => { setEditingDoctor(false); setDoctorName(doc.doctor_name || ""); }}>Cancel</button>
+                    </>
+                  ) : (
+                    <>
+                      {doc.doctor_name ? `Dr. ${doc.doctor_name}` : <span style={{ color: "var(--color-text-muted)" }}>Not added</span>}
+                      <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "3px 10px", marginLeft: "auto" }} onClick={() => setEditingDoctor(true)}>
+                        {doc.doctor_name ? "Edit" : "Add"}
+                      </button>
+                    </>
+                  )}
+                </InfoRow>
+              )}
               <InfoRow label="Source">{hospital ? "Issued by your hospital" : "Uploaded by you"}</InfoRow>
               {doc.document_date ? <InfoRow label="Report date">{fmtDate(doc.document_date)}</InfoRow> : null}
               {doc.public_document_id ? <InfoRow label="Document ID">{doc.public_document_id}</InfoRow> : null}
               <InfoRow label="Uploaded on">{fmtDate(doc.created_at)}</InfoRow>
+              {formatSize(detail?.size) ? <InfoRow label="File size">{formatSize(detail.size)}</InfoRow> : null}
               <InfoRow label="Status">
                 <span style={{ width: 9, height: 9, borderRadius: "50%", background: state === "failed" ? "var(--color-error)" : state === "ready" ? "#1e8e3e" : "var(--color-warning, #b45309)" }} />
                 {STATE_LABEL[state]}
@@ -148,31 +176,31 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
 
       {tab === "preview" && (
         <div style={{ minHeight: 320, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--color-bg)", borderRadius: 10, overflow: "hidden" }}>
-          {!detail ? <span style={{ color: "var(--color-text-muted)", fontSize: 13 }}>Loading…</span>
-            : !detail.file_data ? <span style={{ color: "var(--color-text-muted)", fontSize: 13, padding: 20, textAlign: "center" }}>A preview isn’t available for this file.</span>
+          {!detail ? <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-base)" }}>Loading…</span>
+            : !detail.file_data ? <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-base)", padding: 20, textAlign: "center" }}>A preview isn’t available for this file.</span>
             : kind === "image" ? <img src={detail.file_data} alt={doc.title} style={{ maxWidth: "100%", maxHeight: 560 }} />
             : <iframe title={doc.title} src={detail.file_data} style={{ width: "100%", height: 560, border: "none" }} />}
         </div>
       )}
 
       {tab === "activity" && (
-        !detail ? <span style={{ color: "var(--color-text-muted)", fontSize: 13 }}>Loading…</span> : (
+        !detail ? <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-base)" }}>Loading…</span> : (
           <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {(detail.events || []).map((e, i) => (
-              <li key={i} style={{ display: "flex", gap: 12, padding: "10px 0", borderTop: i ? "1px solid var(--color-border)" : "none", fontSize: 13 }}>
+              <li key={i} style={{ display: "flex", gap: 12, padding: "10px 0", borderTop: i ? "1px solid var(--color-border)" : "none", fontSize: "var(--font-size-base)" }}>
                 <span style={{ width: 110, flexShrink: 0, color: "var(--color-text-muted)" }}>{fmtDate(e.at)}</span>
                 <span>{e.text}</span>
               </li>
             ))}
-            {!(detail.events || []).length && <li style={{ fontSize: 13, color: "var(--color-text-muted)" }}>Nothing to show yet.</li>}
+            {!(detail.events || []).length && <li style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)" }}>Nothing to show yet.</li>}
           </ol>
         )
       )}
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--color-border)" }}>
         {state === "failed" && <button className="btn-primary" disabled={busy} onClick={() => act({ action: "retry" }, "Trying again…")}>Try again</button>}
-        {state === "failed" && !hospital && onDismiss && <button className="btn-outline" disabled={busy} onClick={() => onDismiss(doc)}>Remove</button>}
-        {state === "duplicate" && <button className="btn-primary" disabled={busy} onClick={() => act({ action: "keep" }, "Keeping it — reading it now.")}>Keep anyway</button>}
+        {doc.deletable && !hospital && onDismiss && <button className="btn-outline" disabled={busy} style={{ color: "var(--color-error)" }} onClick={() => onDismiss(doc)}>Delete</button>}
+        {detail?.handwritten_doc_id && <button className="btn-outline" onClick={() => openPatientDocument(detail.handwritten_doc_id, { patient: patientAwpid })}>Handwritten copy</button>}
         {state !== "processing" && <button className="btn-outline" onClick={download}><Download size={15} /> Download</button>}
         {priv && onLock && state !== "processing" && (
           <button className="btn-outline" onClick={() => onLock(doc)}>
@@ -181,8 +209,8 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
         )}
       </div>
       {hospital && (
-        <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 8 }}>
-          Your hospital keeps its own copy. Deleting removes it from your reports and from other hospitals.
+        <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 8 }}>
+          Your hospital issued this report, so it can’t be changed or deleted here.
         </div>
       )}
     </div>

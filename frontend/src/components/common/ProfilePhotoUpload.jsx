@@ -7,7 +7,7 @@ import { useToast }  from "../../hooks/useToast";
 const MAX_DIMENSION = 480;
 const JPEG_QUALITY   = 0.82;
 
-function resizeToDataUrl(file) {
+export function resizeToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const reader = new FileReader();
@@ -41,6 +41,8 @@ export default function ProfilePhotoUpload({
   // "dark" renders the button legible on a dark hero/gradient background
   variant = "light",
   avatarBorderColor,
+  // false: draw only the round picture (the buttons live elsewhere, e.g. inside an edit form)
+  showControls = true,
 }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
@@ -101,7 +103,7 @@ export default function ProfilePhotoUpload({
           ? <img src={photo} alt="Profile" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           : initials}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      {showControls && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button
           type="button"
           className={dark ? undefined : "btn-outline"}
@@ -133,7 +135,7 @@ export default function ProfilePhotoUpload({
           ref={inputRef} type="file" accept="image/*" hidden
           onChange={handleFile}
         />
-      </div>
+      </div>}
     </div>
   );
 }

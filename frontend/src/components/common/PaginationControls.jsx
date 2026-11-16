@@ -13,10 +13,10 @@ export default function PaginationControls({
       display: "flex", alignItems: "center", justifyContent: "space-between",
       flexWrap: "wrap", gap: 12, padding: "14px 20px", borderTop: "1px solid var(--color-border)",
     }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--color-text-muted)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
         <span>Show</span>
         <select
-          className="form-input" style={{ padding: "4px 8px", fontSize: 12, width: "auto" }}
+          className="form-input" style={{ padding: "4px 8px", fontSize: "var(--font-size-sm)", width: "auto" }}
           value={pageSize}
           onChange={e => {
             onPageSizeChange(Number(e.target.value));
@@ -29,14 +29,14 @@ export default function PaginationControls({
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        <button className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}
+        <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "6px 14px" }}
           disabled={!has_previous} onClick={() => onPageChange(Math.max(1, page - 1))}>
           ← Previous
         </button>
-        <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+        <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
           Page {page} of {total_pages}
         </span>
-        <button className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}
+        <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "6px 14px" }}
           disabled={!has_next} onClick={() => onPageChange(Math.min(total_pages, page + 1))}>
           Next →
         </button>

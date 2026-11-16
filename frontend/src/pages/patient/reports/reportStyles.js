@@ -4,11 +4,11 @@ export const backdrop = {
   display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
 };
 export const sheet = { width: "min(560px, 96vw)", maxHeight: "88vh", overflowY: "auto", padding: 22 };
-export const h3 = { fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17, margin: 0 };
-export const sub = { fontSize: 12.5, color: "var(--color-text-muted)", margin: "6px 0 0" };
+export const h3 = { fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-lg)", margin: 0 };
+export const sub = { fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", margin: "6px 0 0" };
 export const iconBtn = { background: "none", border: "none", cursor: "pointer", color: "var(--color-text-muted)", padding: 4, display: "inline-flex" };
 export const inputStyle = {
-  padding: "7px 10px", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 13, background: "var(--color-surface, #fff)",
+  padding: "7px 10px", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: "var(--font-size-base)", background: "var(--color-surface, #fff)",
 };
 
 // Chip colours: what it is ("type"), who decided it, and the problem states.
@@ -19,7 +19,7 @@ const CHIP = {
   bad:     { background: "#fdecec", color: "#b91c1c" },
 };
 export const chip = (tone) => ({
-  display: "inline-flex", alignItems: "center", fontSize: 11.5, fontWeight: 600, padding: "3px 10px",
+  display: "inline-flex", alignItems: "center", fontSize: "var(--font-size-xs)", fontWeight: 600, padding: "3px 10px",
   borderRadius: 999, whiteSpace: "nowrap", ...(CHIP[tone] || CHIP.neutral),
 });
 

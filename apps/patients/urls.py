@@ -3,6 +3,7 @@ from django.urls import include, path
 from apps.documents.views_timeline import (
     EmergencyClinicalSummaryView, EmergencyGrowthView, EmergencyHealthTimelineView, EmergencyImmunizationView,
 )
+from apps.patients.pincode import PortalPincodeLookupView
 from apps.patients.views import (
     PortalRegisterView,
     PortalHospitalListView,
@@ -27,10 +28,10 @@ from apps.patients.views import (
     PortalDocumentCountsView,
     PortalDocumentDaysView,
     PortalPrescriptionListView,
-    PortalPrescriptionReceiptPDFView,
     PortalProfileView,
     PortalChangePasswordView,
     PortalMobileChangeRequestOTPView,
+    PortalEmailChangeRequestOTPView,
     PortalInvoiceListView,
     PortalInvoiceReceiptPDFView,
     PortalHealthSummaryView,
@@ -42,9 +43,6 @@ from apps.patients.views import (
 from apps.documents.views import (
     PortalFamilyListCreateView,
     PortalFamilyDetailView,
-    PortalVaccinationListView,
-    PortalVaccinationUploadView,
-    PortalVaccinationFileView,
     PortalGrowthView,
 )
 from apps.patients.views import (
@@ -94,17 +92,15 @@ portal_urlpatterns = [
     path("documents/<int:doc_id>/",         PortalDocumentDetailView.as_view(), name="portal-document-detail"),
     path("documents/<int:doc_id>/preview/", PortalDocumentPreviewView.as_view(), name="portal-document-preview"),
     path("prescriptions/",                  PortalPrescriptionListView.as_view(), name="portal-prescriptions"),
-    path("prescriptions/<str:hospital_db>/<uuid:pk>/receipt/", PortalPrescriptionReceiptPDFView.as_view(), name="portal-prescription-receipt"),
     path("profile/",                        PortalProfileView.as_view(),      name="portal-profile"),
     path("profile/change-password/",        PortalChangePasswordView.as_view(), name="portal-change-password"),
     path("profile/delete-request/",         PortalDeleteRequestView.as_view(), name="portal-delete-request"),
     path("profile/mobile-change/request-otp/", PortalMobileChangeRequestOTPView.as_view(), name="portal-mobile-change-request-otp"),
+    path("pincode/<str:pin>/", PortalPincodeLookupView.as_view(), name="portal-pincode-lookup"),
+    path("profile/email-change/request-otp/", PortalEmailChangeRequestOTPView.as_view(), name="portal-email-change-request-otp"),
     path("family/",                         PortalFamilyListCreateView.as_view(), name="portal-family"),
     path("family/<str:awpid>/",             PortalFamilyDetailView.as_view(), name="portal-family-detail"),
     path("health-summary/",                 PortalHealthSummaryView.as_view(), name="portal-health-summary"),
-    path("vaccinations/",                   PortalVaccinationListView.as_view(), name="portal-vaccinations"),
-    path("vaccinations/upload/",            PortalVaccinationUploadView.as_view(), name="portal-vaccinations-upload"),
-    path("vaccinations/<int:record_id>/file/", PortalVaccinationFileView.as_view(), name="portal-vaccinations-file"),
     path("growth/",                         PortalGrowthView.as_view(), name="portal-growth"),
     path("timeline/",                       PortalHealthTimelineView.as_view(), name="portal-timeline"),
     path("notifications/",                  PortalNotificationsView.as_view(), name="portal-notifications"),

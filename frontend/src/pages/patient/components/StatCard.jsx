@@ -41,14 +41,14 @@ export default function StatCard({ icon: Icon, theme, value, label, subtext }) {
         <Icon size={18} />
       </div>
       <div style={{
-        fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 34, lineHeight: 1,
+        fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-display)", lineHeight: 1,
         color: t.numColor, letterSpacing: "-0.02em", marginBottom: 6,
       }}>
         {value}
       </div>
-      <div style={{ fontSize: 13, fontWeight: 600, color: t.labelColor, marginBottom: subtext ? 4 : 0 }}>{label}</div>
+      <div style={{ fontSize: "var(--font-size-base)", fontWeight: 600, color: t.labelColor, marginBottom: subtext ? 4 : 0 }}>{label}</div>
       {subtext && (
-        <div style={{ fontSize: 11, color: t.numColor, opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ fontSize: "var(--font-size-xs)", color: t.numColor, opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {subtext}
         </div>
       )}

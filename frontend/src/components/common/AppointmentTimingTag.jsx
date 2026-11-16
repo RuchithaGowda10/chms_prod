@@ -9,7 +9,7 @@ export default function AppointmentTimingTag({ appt, hideUpcoming = false, style
   const t = appointmentTiming(appt, now);
   if (!t || (hideUpcoming && t.kind === "upcoming")) return null;
   return (
-    <span className={`badge ${TONE_CLASS[t.tone] || "badge--neutral"}`} title={t.hint} style={{ fontSize: 10.5, whiteSpace: "nowrap", ...style }}>
+    <span className={`badge ${TONE_CLASS[t.tone] || "badge--neutral"}`} title={t.hint} style={{ fontSize: "var(--font-size-xs)", whiteSpace: "nowrap", ...style }}>
       {t.label}
     </span>
   );

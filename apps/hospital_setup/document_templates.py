@@ -106,8 +106,12 @@ def current_template(db, document_type):
 
     if db:
         row = DocumentTemplate.objects.using(db).filter(document_type=document_type, is_active=True).first()
-        if row is not None:
-            return row.html, "custom"
+        if row is not None and row.file:
+            from core import storage as blob_storage
+            try:
+                return blob_storage.get_bytes(row.file.name).decode("utf-8-sig"), "custom"
+            except Exception:
+                logger.exception("the hospital's %s template file could not be read (%s): the default is used", document_type, db)
     return default_html(document_type), "default"
 
 

@@ -75,11 +75,10 @@ const SharedMyProfile = lazy(() => import("./pages/shared/MyProfilePage"));
 // Patient
 const PatientDashboard     = lazy(() => import("./pages/patient/DashboardPage"));
 const PatientAppointments  = lazy(() => import("./pages/patient/AppointmentsPage"));
-const PatientHospitals       = lazy(() => import("./pages/patient/HospitalsPage"));
+const PatientFindCare        = lazy(() => import("./pages/patient/FindCarePage"));
 const PatientHospitalDoctors = lazy(() => import("./pages/patient/HospitalDoctorsPage"));
 const PatientDoctorProfile   = lazy(() => import("./pages/patient/DoctorProfilePage"));
 const PatientRecords       = lazy(() => import("./pages/patient/RecordsPage"));
-const PatientPrescriptions = lazy(() => import("./pages/patient/PrescriptionsPage"));
 const PatientMyReports     = lazy(() => import("./pages/patient/MyReportsPage"));
 const PatientSharedRecordsPrivacy = lazy(() => import("./pages/patient/SharedRecordsPrivacyPage"));
 const PatientNotifications = lazy(() => import("./pages/patient/NotificationsPage"));
@@ -149,6 +148,15 @@ function RootRedirect() {
   if (isLoading) return <PageLoader />;
   if (!user) return <Navigate to={ROUTES.LOGIN} replace />;
   return <Navigate to={getDefaultRoute(user)} replace />;
+}
+
+/** Old hospitals address: open Find Doctors & Hospitals on the right tab, keeping the search text and specialization. */
+function RedirectToFind({ tab }) {
+  const { search } = useLocation();
+  const p = new URLSearchParams(search);
+  if (tab) p.set("tab", tab);
+  const qs = p.toString();
+  return <Navigate to={{ pathname: ROUTES.PATIENT.FIND, search: qs ? `?${qs}` : "" }} replace />;
 }
 
 // ── App ───────────────────────────────────────────────────────────────────────
@@ -279,16 +287,15 @@ export default function App() {
             element={<PatientRoute><PatientDashboard /></PatientRoute>} />
           <Route path={ROUTES.PATIENT.APPOINTMENTS}
             element={<PatientRoute><PatientAppointments /></PatientRoute>} />
-          <Route path={ROUTES.PATIENT.HOSPITALS}
-            element={<PatientRoute><PatientHospitals /></PatientRoute>} />
+          {/* Find doctors and hospitals is its own page (not in the sidebar); the old hospitals address opens its Hospitals tab */}
+          <Route path={ROUTES.PATIENT.FIND} element={<PatientRoute><PatientFindCare /></PatientRoute>} />
+          <Route path={ROUTES.PATIENT.HOSPITALS} element={<RedirectToFind tab="hospitals" />} />
           <Route path="/patient/hospitals/:hospitalId/doctors"
             element={<PatientRoute><PatientHospitalDoctors /></PatientRoute>} />
           <Route path="/patient/hospitals/:hospitalId/doctors/:doctorId"
             element={<PatientRoute><PatientDoctorProfile /></PatientRoute>} />
           <Route path={ROUTES.PATIENT.RECORDS}
             element={<PatientRoute><PatientRecords /></PatientRoute>} />
-          <Route path={ROUTES.PATIENT.PRESCRIPTIONS}
-            element={<PatientRoute><PatientPrescriptions /></PatientRoute>} />
           <Route path={ROUTES.PATIENT.MY_REPORTS}
             element={<PatientRoute><PatientMyReports /></PatientRoute>} />
           <Route path={ROUTES.PATIENT.SHARED_RECORDS_PRIVACY}

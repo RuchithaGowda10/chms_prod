@@ -9,7 +9,7 @@ import { backdrop, h3, iconBtn, sheet, sub } from "./reportStyles";
 
 const CHUNK_BYTES = MAX_TOTAL_BYTES;
 const CHUNK_FILES = MAX_FILES;
-const LIMIT_HINT = { fontSize: 12, color: "var(--color-text-muted)", marginTop: 8 };
+const LIMIT_HINT = { fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 8 };
 const HARD_PICK_LIMIT = 1500;
 const OK_EXT = /\.(pdf|jpe?g|png)$/i;
 
@@ -185,20 +185,20 @@ export default function AddReportsModal({ onClose, onDone, onUploaded, patientAw
               }}
             >
               <FolderUp size={26} style={{ color: "var(--color-text-muted)", marginBottom: 8 }} />
-              <div style={{ fontSize: 14, fontWeight: 600 }}>Drop files &amp; folders here</div>
-              <div style={{ fontSize: 12.5, color: "var(--color-text-muted)", marginTop: 4 }}>
+              <div style={{ fontSize: "var(--font-size-md)", fontWeight: 600 }}>Drop files &amp; folders here</div>
+              <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 4 }}>
                 or click to browse files
               </div>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center" }}>
-              <button className="btn-outline" style={{ fontSize: 13 }} onClick={() => filesRef.current?.click()}>
+              <button className="btn-outline" style={{ fontSize: "var(--font-size-base)" }} onClick={() => filesRef.current?.click()}>
                 <Upload size={14} /> Browse files
               </button>
-              <button className="btn-outline" style={{ fontSize: 13 }} onClick={() => folderRef.current?.click()}>
+              <button className="btn-outline" style={{ fontSize: "var(--font-size-base)" }} onClick={() => folderRef.current?.click()}>
                 <FolderUp size={14} /> Browse a folder
               </button>
               <span style={{ flex: 1 }} />
-              <button className="btn-outline" style={{ fontSize: 13 }} onClick={() => (mob ? setPhase("pick") : onClose())}>{mob ? "Back" : "Cancel"}</button>
+              <button className="btn-outline" style={{ fontSize: "var(--font-size-base)" }} onClick={() => (mob ? setPhase("pick") : onClose())}>{mob ? "Back" : "Cancel"}</button>
             </div>
           </>
         )}
@@ -206,16 +206,15 @@ export default function AddReportsModal({ onClose, onDone, onUploaded, patientAw
         {phase === "stage" && (
           <>
             <h3 style={h3}>Review {ready.length} file{ready.length !== 1 ? "s" : ""}</h3>
-            <p style={sub}>{ready.length} ready to upload{skipped ? ` · ${skipped} will be skipped (not a PDF or image, empty, or over ${sizeText(MAX_FILE_BYTES)} — each is marked in the list below)` : ""}.
-              Files that are already in your reports are recognised after upload and left out, and you can still keep them.</p>
+            <p style={sub}>{ready.length} ready to upload{skipped ? ` · ${skipped} will be skipped (not a PDF or image, empty, or over ${sizeText(MAX_FILE_BYTES)} — each is marked in the list below)` : ""}.</p>
             <div style={{ maxHeight: 300, overflowY: "auto", border: "1px solid var(--color-border)", borderRadius: 8, padding: 4, margin: "10px 0" }}>
               {items.map((it, idx) => (
-                <div key={idx} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 8px", fontSize: 12.5, opacity: it.skip ? 0.5 : 1 }}>
+                <div key={idx} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 8px", fontSize: "var(--font-size-sm)", opacity: it.skip ? 0.5 : 1 }}>
                   <FileText size={15} style={{ color: "var(--color-text-muted)" }} />
                   <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textDecoration: it.skip ? "line-through" : "none" }}>{it.name}</span>
-                  <span style={{ color: "var(--color-text-muted)", fontSize: 11 }}>{sizeText(it.size)}</span>
+                  <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-xs)" }}>{sizeText(it.size)}</span>
                   {it.skip
-                    ? <span style={{ fontSize: 11, fontWeight: 600, color: "var(--color-error)", whiteSpace: "nowrap" }}>{it.reason ? `Skipped: ${it.reason}` : "Skipped"}</span>
+                    ? <span style={{ fontSize: "var(--font-size-xs)", fontWeight: 600, color: "var(--color-error)", whiteSpace: "nowrap" }}>{it.reason ? `Skipped: ${it.reason}` : "Skipped"}</span>
                     : <button onClick={() => setItems(p => p.filter((_, i) => i !== idx))} style={iconBtn}><X size={14} /></button>}
                 </div>
               ))}
@@ -235,7 +234,7 @@ export default function AddReportsModal({ onClose, onDone, onUploaded, patientAw
             <div style={{ height: 8, borderRadius: 6, background: "var(--color-border)", overflow: "hidden", margin: "16px 0 10px" }}>
               <div style={{ height: "100%", width: `${prog.total ? (prog.done / prog.total) * 100 : 0}%`, background: "var(--color-primary)", transition: "width .2s" }} />
             </div>
-            <div style={{ fontSize: 12.5, color: "var(--color-text-muted)", textAlign: "center" }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", textAlign: "center" }}>
               {prog.done} of {prog.total}{prog.name ? ` · ${prog.name}` : ""}
             </div>
             <p style={{ ...sub, textAlign: "center", marginTop: 14 }}>
@@ -287,15 +286,15 @@ function Method({ Icon, title, desc, off, onClick }) {
         cursor: off ? "default" : "pointer", opacity: off ? 0.55 : 1,
       }}
     >
-      <Icon size={20} style={{ color: "var(--color-primary)" }} />
-      <b style={{ fontSize: 13.5 }}>{title}{off && <span style={{ fontFamily: "monospace", fontSize: 9, marginLeft: 6, color: "var(--color-text-muted)", border: "1px solid var(--color-border)", borderRadius: 4, padding: "1px 4px" }}>MOBILE ONLY</span>}</b>
-      <small style={{ color: "var(--color-text-muted)", fontSize: 11.5 }}>{desc}</small>
+      <Icon size={20} style={{ color: "var(--color-primary-text, var(--color-primary))" }} />
+      <b style={{ fontSize: "var(--font-size-base)" }}>{title}{off && <span style={{ fontFamily: "monospace", fontSize: "var(--font-size-xs)", marginLeft: 6, color: "var(--color-text-muted)", border: "1px solid var(--color-border)", borderRadius: 4, padding: "1px 4px" }}>MOBILE ONLY</span>}</b>
+      <small style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-xs)" }}>{desc}</small>
     </button>
   );
 }
 function SumRow({ label, n, ok }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--color-border)", fontSize: 13.5, color: ok ? "#166534" : "var(--color-text-secondary)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid var(--color-border)", fontSize: "var(--font-size-base)", color: ok ? "#166534" : "var(--color-text-secondary)" }}>
       {ok ? <CheckSquare size={15} /> : <HelpCircle size={15} />}
       <span style={{ flex: 1 }}>{label}</span>
       <b style={{ fontFamily: "monospace" }}>{n}</b>

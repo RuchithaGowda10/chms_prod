@@ -6,7 +6,9 @@ import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import AvailabilityCalendar from "../../components/common/AvailabilityCalendar";
 import HospitalDirections from "../../components/common/HospitalDirections";
-import { useApi }    from "../../hooks/useApi";
+import { usePortalQuery } from "../../hooks/usePortalQuery";
+import { usePatientContext } from "../../context/PatientContext";
+import { patientApi } from "../../api/patient";
 import { useToast }  from "../../hooks/useToast";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
@@ -33,7 +35,7 @@ function StepProgress({ current }) {
             <div style={{
               width: 22, height: 22, borderRadius: "50%",
               display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 11, fontWeight: 700,
+              fontSize: "var(--font-size-xs)", fontWeight: 700,
               background: i < current
                 ? "linear-gradient(135deg, var(--color-hero) 0%, var(--color-hero-2) 100%)"
                 : i === current
@@ -44,7 +46,7 @@ function StepProgress({ current }) {
               {i < current ? "✓" : i + 1}
             </div>
             <div style={{
-              fontSize: 10, marginTop: 4, whiteSpace: "nowrap",
+              fontSize: "var(--font-size-xs)", marginTop: 4, whiteSpace: "nowrap",
               color: i <= current ? "var(--color-primary)" : "var(--color-text-muted)",
               fontWeight: i === current ? 700 : 500,
             }}>
@@ -68,7 +70,7 @@ export default function PatientDoctorProfilePage() {
   const navigate = useNavigate();
   const { toastSuccess, toastApiError } = useToast();
 
-  const { data: doctor, isLoading } = useApi(API_ENDPOINTS.PORTAL.DOCTOR_DETAIL(hospitalId, doctorId));
+  const { data: doctor, isLoading } = usePortalQuery(API_ENDPOINTS.PORTAL.DOCTOR_DETAIL(hospitalId, doctorId));
 
   const [date,   setDate]   = useState(TODAY);
   const [reason, setReason] = useState(() => {
@@ -85,19 +87,14 @@ export default function PatientDoctorProfilePage() {
   // Set when the backend tells us this is the patient's first booking at
 
   // Family members this account can book for, plus who the booking is for
-  const [family, setFamily] = useState([]);
   const [bookingFor, setBookingFor] = useState("self");
   const [addingMember, setAddingMember] = useState(false);
   const [memberForm, setMemberForm] = useState({ full_name: "", date_of_birth: "", gender: "", relationship: "child" });
   const [memberSaving, setMemberSaving] = useState(false);
 
-  function loadFamily() {
-    return apiClient.get(API_ENDPOINTS.PORTAL.FAMILY)
-      .then(({ data: res }) => setFamily(res?.data?.results || []))
-      .catch(() => setFamily([]));
-  }
+  const { familyMembers: family, refreshFamily } = usePatientContext();
+  const loadFamily = () => refreshFamily();
 
-  useEffect(() => { loadFamily(); }, []);
   useEffect(() => { setDuplicate(null); }, [date, selectedSlot, bookingFor]);     // the warning belongs to one choice of day, time and person
 
   async function handleAddMember(e) {
@@ -108,7 +105,7 @@ export default function PatientDoctorProfilePage() {
     }
     setMemberSaving(true);
     try {
-      const { data: res } = await apiClient.post(API_ENDPOINTS.PORTAL.FAMILY, memberForm);
+      const { data: res } = await patientApi.createFamilyMember(memberForm);
       const newAwpid = res?.data?.awpid;
       await loadFamily();
       if (newAwpid) setBookingFor(newAwpid);
@@ -128,8 +125,8 @@ export default function PatientDoctorProfilePage() {
     setSlots([]);
     if (!date) return;
     setSlotsLoading(true);
-    apiClient.get(API_ENDPOINTS.PORTAL.SLOTS(hospitalId, doctorId), { params: { date } })
-      .then(({ data: d }) => setSlots(d?.results || []))
+    patientApi.listSlots(hospitalId, doctorId, date)
+      .then(setSlots)
       .catch(() => setSlots([]))
       .finally(() => setSlotsLoading(false));
   }, [hospitalId, doctorId, date]);
@@ -139,9 +136,8 @@ export default function PatientDoctorProfilePage() {
     if (!date || confirmation) return undefined;
     const id = setInterval(() => {
       if (document.hidden) return;
-      apiClient.get(API_ENDPOINTS.PORTAL.SLOTS(hospitalId, doctorId), { params: { date } })
-        .then(({ data: d }) => {
-          const fresh = d?.results || [];
+      patientApi.listSlots(hospitalId, doctorId, date, { fresh: true })
+        .then((fresh) => {
           setSlots(fresh);
           setSelectedSlot(prev => {
             if (!prev) return prev;
@@ -159,7 +155,7 @@ export default function PatientDoctorProfilePage() {
     setBooking(true);
     setConfirmation(null);
     try {
-      const { data } = await apiClient.post(API_ENDPOINTS.PORTAL.BOOK, {
+      const { data } = await patientApi.book({
         hospital_id: hospitalId,
         doctor_id: doctorId,
         scheduled_date: date,
@@ -217,7 +213,7 @@ export default function PatientDoctorProfilePage() {
               disabled={!s.available}
               onClick={() => setSelectedSlot(s.time)}
               style={{
-                padding: "7px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 700,
+                padding: "7px 12px", borderRadius: 8, fontSize: "var(--font-size-sm)", fontWeight: 700,
                 cursor: s.available ? "pointer" : "not-allowed",
                 border: `1.5px solid ${isSelected ? "var(--color-primary)" : s.available ? "var(--color-success)" : "var(--color-border)"}`,
                 background: isSelected
@@ -243,7 +239,7 @@ export default function PatientDoctorProfilePage() {
       <PageShell title={doctor?.name || "Doctor Profile"}>
         <Link
           to={ROUTES.PATIENT.HOSPITAL_DOCTORS(hospitalId)}
-          style={{ fontSize: 12, color: "var(--color-text-muted)", display: "inline-block", marginBottom: 14 }}
+          style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", display: "inline-block", marginBottom: 14 }}
         >
           ← All doctors{doctor?.hospital ? ` at ${doctor.hospital.name}` : ""}
         </Link>
@@ -254,10 +250,10 @@ export default function PatientDoctorProfilePage() {
             background: "var(--color-primary-light)", border: "1.5px solid var(--color-primary)",
           }}>
             <CircleCheck size={32} style={{ color: "var(--color-success)", marginBottom: 8 }} />
-            <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 20, marginBottom: 4 }}>
+            <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-xl)", marginBottom: 4 }}>
               Booked — {confirmation.time || selectedSlot}, token #{confirmation.token_number}
             </div>
-            <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 18 }}>
+            <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", marginBottom: 18 }}>
               {confirmation.doctor} at {confirmation.hospital} on {confirmation.date}.
               Please arrive a little early with this token number.
               {confirmation.payment_preference === "pay_online"
@@ -266,8 +262,8 @@ export default function PatientDoctorProfilePage() {
             </div>
             {confirmation.room_name && (
               <div style={{
-                display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700,
-                color: "var(--color-primary)", background: "#fff", border: "1.5px solid var(--color-primary)",
+                display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-base)", fontWeight: 700,
+                color: "var(--color-primary-text, var(--color-primary))", background: "#fff", border: "1.5px solid var(--color-primary)",
                 borderRadius: 10, padding: "8px 16px", marginBottom: 18,
               }}>
                 Go to {confirmation.room_name}{confirmation.floor ? `, Floor ${confirmation.floor}` : ""}
@@ -303,8 +299,8 @@ export default function PatientDoctorProfilePage() {
                     width: 88, height: 88, borderRadius: "50%",
                     border: "3px solid color-mix(in srgb, var(--color-accent) 55%, transparent)",
                     background: "#fff",
-                    display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, fontWeight: 700,
-                    color: "var(--color-primary)", overflow: "hidden",
+                    display: "flex", alignItems: "center", justifyContent: "center", fontSize: "var(--font-size-display)", fontWeight: 700,
+                    color: "var(--color-primary-text, var(--color-primary))", overflow: "hidden",
                   }}>
                     {doctor?.photo
                       ? <img src={doctor.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -314,7 +310,7 @@ export default function PatientDoctorProfilePage() {
                     <div style={{
                       position: "absolute", bottom: -10, left: "50%", transform: "translateX(-50%)",
                       background: "var(--color-success)", whiteSpace: "nowrap",
-                      color: "#fff", fontSize: 10, fontWeight: 700, padding: "4px 11px", borderRadius: 12,
+                      color: "#fff", fontSize: "var(--font-size-xs)", fontWeight: 700, padding: "4px 11px", borderRadius: 12,
                       display: "flex", alignItems: "center", gap: 5,
                       border: "2px solid rgba(255,255,255,0.3)",
                     }}>
@@ -322,10 +318,10 @@ export default function PatientDoctorProfilePage() {
                     </div>
                   )}
                 </div>
-                <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 22, color: "#fff", textAlign: "center", marginTop: availableToday ? 10 : 0, position: "relative" }}>
+                <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-xl)", color: "#fff", textAlign: "center", marginTop: availableToday ? 10 : 0, position: "relative" }}>
                   {doctor?.name}
                 </div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: "var(--color-accent)", marginTop: 4, position: "relative" }}>
+                <div style={{ fontSize: "var(--font-size-base)", fontWeight: 600, color: "var(--color-accent)", marginTop: 4, position: "relative" }}>
                   {doctor?.specialisation || "Specialisation not listed yet"}
                 </div>
               </div>
@@ -334,23 +330,23 @@ export default function PatientDoctorProfilePage() {
                 {/* Trust indicators — all real, computed server-side */}
                 <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
                   {doctor?.experience_years != null && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--font-size-base)" }}>
                       <CircleCheck size={15} style={{ color: "var(--color-success)", flexShrink: 0 }} />
                       {doctor.experience_years}+ years of experience
                     </div>
                   )}
                   {doctor?.consultations_count > 0 && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--font-size-base)" }}>
                       <CircleCheck size={15} style={{ color: "var(--color-success)", flexShrink: 0 }} />
                       {doctor.consultations_count}+ consultations at this hospital
                     </div>
                   )}
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--font-size-base)" }}>
                     <CircleCheck size={15} style={{ color: "var(--color-success)", flexShrink: 0 }} />
                     Accepting new patients
                   </div>
                   {availableToday && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--font-size-base)" }}>
                       <CircleCheck size={15} style={{ color: "var(--color-success)", flexShrink: 0 }} />
                       {availableCount} slot{availableCount === 1 ? "" : "s"} open today
                     </div>
@@ -367,7 +363,7 @@ export default function PatientDoctorProfilePage() {
                 )}
 
                 {doctor?.bio && (
-                  <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.6, marginBottom: 16, fontStyle: "italic" }}>
+                  <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", lineHeight: 1.6, marginBottom: 16, fontStyle: "italic" }}>
                     "{doctor.bio}"
                   </div>
                 )}
@@ -389,8 +385,8 @@ export default function PatientDoctorProfilePage() {
                     padding: "12px 16px", borderRadius: 10, background: "#FFF8E1",
                     border: "1px solid color-mix(in srgb, var(--color-accent) 35%, transparent)", marginBottom: 16,
                   }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--color-warning)" }}>Consultation fee</span>
-                    <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 18, color: "var(--color-accent)" }}>
+                    <span style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, color: "var(--color-warning)" }}>Consultation fee</span>
+                    <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-lg)", color: "var(--color-accent)" }}>
                       ₹{doctor.consultation_fee}
                     </span>
                   </div>
@@ -415,9 +411,9 @@ export default function PatientDoctorProfilePage() {
                         </div>
                       )}
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 13 }}>{doctor.hospital.name}</div>
+                        <div style={{ fontWeight: 700, fontSize: "var(--font-size-base)" }}>{doctor.hospital.name}</div>
                         {doctor.hospital.city && (
-                          <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{doctor.hospital.city}</div>
+                          <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>{doctor.hospital.city}</div>
                         )}
                       </div>
                     </div>
@@ -472,7 +468,7 @@ export default function PatientDoctorProfilePage() {
                     background: "var(--color-primary-light)",
                   }}
                 >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--color-primary)" }}>
+                  <div style={{ fontSize: "var(--font-size-sm)", fontWeight: 700, color: "var(--color-primary-text, var(--color-primary))" }}>
                     Add patient details
                   </div>
                   <input
@@ -509,11 +505,11 @@ export default function PatientDoctorProfilePage() {
                     <option value="other">Other</option>
                   </select>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <button type="submit" disabled={memberSaving} className="btn-primary" style={{ flex: 1, padding: "8px 0", fontSize: 12.5 }}>
+                    <button type="submit" disabled={memberSaving} className="btn-primary" style={{ flex: 1, padding: "8px 0", fontSize: "var(--font-size-sm)" }}>
                       {memberSaving ? "Adding…" : "Add & select"}
                     </button>
                     <button
-                      type="button" className="btn-outline" style={{ padding: "8px 14px", fontSize: 12.5 }}
+                      type="button" className="btn-outline" style={{ padding: "8px 14px", fontSize: "var(--font-size-sm)" }}
                       onClick={() => setAddingMember(false)}
                     >
                       Cancel
@@ -543,25 +539,25 @@ export default function PatientDoctorProfilePage() {
                 )}
               </label>
               {slotsLoading ? (
-                <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16 }}>Checking availability…</div>
+                <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)", marginBottom: 16 }}>Checking availability…</div>
               ) : slots.length === 0 ? (
-                <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16 }}>No slots configured for this date.</div>
+                <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)", marginBottom: 16 }}>No slots configured for this date.</div>
               ) : (
                 <div style={{ marginBottom: 8 }}>
                   {morningSlots.length > 0 && (
                     <>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", marginBottom: 6 }}>Morning</div>
+                      <div style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", marginBottom: 6 }}>Morning</div>
                       <SlotGrid items={morningSlots} />
                     </>
                   )}
                   {afternoonSlots.length > 0 && (
                     <>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", marginBottom: 6, marginTop: 4 }}>Afternoon</div>
+                      <div style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", marginBottom: 6, marginTop: 4 }}>Afternoon</div>
                       <SlotGrid items={afternoonSlots} />
                     </>
                   )}
                   {slots.every(s => !s.available) && (
-                    <div style={{ fontSize: 12, color: "var(--color-warning)", marginTop: 4 }}>
+                    <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-warning)", marginTop: 4 }}>
                       No slots left on this date — try another day.
                     </div>
                   )}
@@ -588,8 +584,8 @@ export default function PatientDoctorProfilePage() {
                     background: paymentPreference === "pay_at_desk" ? "var(--color-primary-light)" : "var(--color-surface)",
                   }}
                 >
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>Pay at front desk</div>
-                  <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 2 }}>
+                  <div style={{ fontSize: "var(--font-size-base)", fontWeight: 700 }}>Pay at front desk</div>
+                  <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 2 }}>
                     {deskMethods.length > 0 ? `${deskMethods.join(", ")} on arrival` : "On arrival"}
                   </div>
                 </button>
@@ -603,8 +599,8 @@ export default function PatientDoctorProfilePage() {
                       background: paymentPreference === "pay_online" ? "var(--color-primary-light)" : "var(--color-surface)",
                     }}
                   >
-                    <div style={{ fontSize: 13, fontWeight: 700 }}>Pay online</div>
-                    <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 2 }}>Coming soon — you'll pay at the desk for now</div>
+                    <div style={{ fontSize: "var(--font-size-base)", fontWeight: 700 }}>Pay online</div>
+                    <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 2 }}>Coming soon — you'll pay at the desk for now</div>
                   </button>
                 )}
               </div>
@@ -613,7 +609,7 @@ export default function PatientDoctorProfilePage() {
               <div style={{
                 display: "flex", flexDirection: "column", gap: 6,
                 padding: "12px 14px", borderRadius: 10, marginBottom: 16,
-                background: "var(--color-info-light)", fontSize: 12, color: "var(--color-info)",
+                background: "var(--color-info-light)", fontSize: "var(--font-size-sm)", color: "var(--color-info)",
               }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
                   <Lock size={13} /> Secure booking
@@ -628,11 +624,11 @@ export default function PatientDoctorProfilePage() {
 
               {selectedSlot && (
                 <div style={{
-                  padding: "10px 14px", borderRadius: 10, marginBottom: 16, fontSize: 13,
+                  padding: "10px 14px", borderRadius: 10, marginBottom: 16, fontSize: "var(--font-size-base)",
                   background: "var(--color-primary-light)", border: "1px solid var(--color-primary)",
                   display: "flex", alignItems: "center", gap: 8,
                 }}>
-                  <Clock size={14} style={{ flexShrink: 0, color: "var(--color-primary)" }} />
+                  <Clock size={14} style={{ flexShrink: 0, color: "var(--color-primary-text, var(--color-primary))" }} />
                   Booking for <strong>{selectedSlot}</strong> on {date}.
                 </div>
               )}
@@ -651,16 +647,16 @@ export default function PatientDoctorProfilePage() {
                       <TriangleAlert size={17} />
                     </span>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14, color: "var(--color-text)" }}>You already have a visit with this doctor that day</div>
+                      <div style={{ fontWeight: 700, fontSize: "var(--font-size-md)", color: "var(--color-text)" }}>You already have a visit with this doctor that day</div>
                       <div style={{
                         display: "inline-flex", alignItems: "center", gap: 6, margin: "8px 0", padding: "4px 10px", borderRadius: 99,
-                        background: "rgba(255,255,255,0.7)", border: "1px solid var(--color-warning)", fontSize: 13, fontWeight: 600,
+                        background: "rgba(255,255,255,0.7)", border: "1px solid var(--color-warning)", fontSize: "var(--font-size-base)", fontWeight: 600,
                       }}>
                         <Clock size={13} />
                         {duplicate.existing?.time || "Already booked"}
                         {duplicate.existing?.token_number ? <span style={{ fontWeight: 500, color: "var(--color-text-muted)" }}>· token #{duplicate.existing.token_number}</span> : null}
                       </div>
-                      <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                      <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)" }}>
                         Book another at <strong style={{ color: "var(--color-text)" }}>{selectedSlot}</strong> as well?
                       </div>
                     </div>
@@ -679,7 +675,7 @@ export default function PatientDoctorProfilePage() {
               {/* Gold gradient CTA confirm button */}
               <button
                 style={{
-                  width: "100%", padding: "12px 0", fontSize: 14, fontWeight: 700,
+                  width: "100%", padding: "12px 0", fontSize: "var(--font-size-md)", fontWeight: 700,
                   border: "none", borderRadius: "var(--radius-button)", cursor: !date || !selectedSlot || booking ? "not-allowed" : "pointer",
                   background: !date || !selectedSlot || booking
                     ? "var(--color-border)"

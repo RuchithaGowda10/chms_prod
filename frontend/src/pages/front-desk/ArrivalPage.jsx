@@ -14,6 +14,7 @@ import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
+import { patientApi } from "../../api/patient";
 import { billingApi } from "../../api";
 import API_ENDPOINTS from "../../config/api.config";
 import { ROUTES }    from "../../config/routes.config";
@@ -405,8 +406,8 @@ function VisitStep({ patient, appointment, isNew, onCreated, onContinue }) {
   useEffect(() => {
     setSlots([]);
     if (!f.doctor || !user?.hospital_id) return;
-    apiClient.get(API_ENDPOINTS.PORTAL.SLOTS(user.hospital_id, f.doctor), { params: { date: f.date } })
-      .then(({ data }) => setSlots((data?.results || []).filter(s => !s.past))).catch(() => setSlots([]));
+    patientApi.listSlots(user.hospital_id, f.doctor, f.date, { fresh: true })
+      .then(rows => setSlots(rows.filter(s => !s.past))).catch(() => setSlots([]));
   }, [f.doctor, f.date, user]);
 
   const set = (k) => (e) => { setF(x => ({ ...x, [k]: e.target.value, ...(k === "department" ? { doctor: "", slot: "" } : {}), ...(k === "doctor" || k === "date" ? { slot: "" } : {}) })); setErrors(er => ({ ...er, [k]: undefined })); };

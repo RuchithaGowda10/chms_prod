@@ -94,11 +94,11 @@ export const ROUTES = {
   PATIENT: {
     DASHBOARD:          "/patient/dashboard",
     APPOINTMENTS:       "/patient/appointments",
+    FIND:               "/patient/find",
     HOSPITALS:          "/patient/hospitals",
     HOSPITAL_DOCTORS:   (hospitalId) => `/patient/hospitals/${hospitalId}/doctors`,
     DOCTOR_PROFILE:     (hospitalId, doctorId) => `/patient/hospitals/${hospitalId}/doctors/${doctorId}`,
     RECORDS:            "/patient/records",
-    PRESCRIPTIONS:      "/patient/prescriptions",
     MY_REPORTS:         "/patient/my-reports",
     SHARED_RECORDS_PRIVACY: "/patient/shared-records-privacy",
     HEALTH_SUMMARY:     "/patient/health-summary",

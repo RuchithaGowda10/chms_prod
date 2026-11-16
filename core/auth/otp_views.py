@@ -26,6 +26,7 @@ PURPOSE_LABELS = {
     Purpose.REGISTRATION_PATIENT:   "account verification",
     Purpose.LOGIN_PATIENT:          "sign in",
     Purpose.CONTACT_CHANGE_PATIENT: "mobile number change",
+    Purpose.EMAIL_CHANGE_PATIENT:   "email change",
 }
 
 # Purposes OTPRequestView resolves itself — contact_change_patient's
@@ -37,7 +38,7 @@ _HANDLED_PURPOSES = {
 }
 
 # OTPVerifyView additionally accepts contact_change_patient — verifying a
-_VERIFIABLE_PURPOSES = _HANDLED_PURPOSES | {Purpose.CONTACT_CHANGE_PATIENT}
+_VERIFIABLE_PURPOSES = _HANDLED_PURPOSES | {Purpose.CONTACT_CHANGE_PATIENT, Purpose.EMAIL_CHANGE_PATIENT}
 
 
 def _resolve_staff_target(identifier):

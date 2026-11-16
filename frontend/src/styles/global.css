@@ -37,6 +37,7 @@ a:hover {
 
 button {
   font-family: inherit;
+  font-size: inherit;
   cursor: pointer;
 }
 
@@ -81,12 +82,12 @@ input, select, textarea {
 /* Small pill tag — for "known for", accreditations, and similar chips */
 .tag-pill {
   display: inline-block;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-weight: 600;
   padding: 3px 10px;
   border-radius: var(--radius-badge);
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-primary-text, var(--color-primary));
 }
 
 /* Serif display heading */
@@ -98,7 +99,7 @@ input, select, textarea {
 
 /* Letterspaced caps micro-label (like "COLLECTED THIS WEEK") */
 .stat-label {
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -110,7 +111,7 @@ input, select, textarea {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -142,13 +143,13 @@ input, select, textarea {
 .hero-card .stat-label { color: var(--color-hero-text); }
 .hero-number {
   font-family: var(--font-display);
-  font-size: 34px;
+  font-size: var(--font-size-display);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
 .hero-sub {
-  font-size: 12.5px;
+  font-size: var(--font-size-sm);
   font-weight: 500;
   color: var(--color-hero-text);
 }
@@ -173,7 +174,7 @@ input, select, textarea {
 .badge--error    { background: var(--color-error-light);    color: var(--color-error); }
 .badge--info     { background: var(--color-info-light);     color: var(--color-info); }
 .badge--neutral  { background: var(--color-border);         color: var(--color-text-muted); }
-.badge--primary  { background: var(--color-primary-light);  color: var(--color-primary); }
+.badge--primary  { background: var(--color-primary-light);  color: var(--color-primary-text, var(--color-primary)); }
 
 /* Primary button */
 .btn-primary {
@@ -250,8 +251,8 @@ input, select, textarea {
 }
 .form-label {
   display: block;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
   color: var(--color-text-secondary);
   margin-bottom: 6px;
 }
@@ -265,7 +266,7 @@ input, select, textarea {
   .form-grid-2 { grid-template-columns: 1fr; }
 }
 .hint {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   margin-top: 4px;
 }
@@ -283,13 +284,13 @@ input, select, textarea {
   margin-bottom: 20px;
 }
 .callout-title {
-  font-size: 12.5px;
+  font-size: var(--font-size-sm);
   font-weight: 700;
   color: var(--color-primary-dark);
   margin-bottom: 3px;
 }
 .callout-body {
-  font-size: 12.5px;
+  font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
   line-height: 1.5;
 }
@@ -320,14 +321,14 @@ input, select, textarea {
    slightly different inline value (was 26-28px, weight 500-600). */
 .page-greeting-title {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: var(--font-size-h1);
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--color-text);
   line-height: 1.25;
 }
 .page-greeting-sub {
-  font-size: 13px;
+  font-size: var(--font-size-base);
   font-weight: 500;
   color: var(--color-text-muted);
   margin-top: 4px;
@@ -342,10 +343,10 @@ input, select, textarea {
 .data-table th {
   background: var(--color-table-header);
   color: var(--color-text-secondary);
-  font-weight: 700;
+  font-weight: 600;
   padding: 10px 16px;
   text-align: left;
-  font-size: 10px;
+  font-size: var(--font-size-xs);
   text-transform: uppercase;
   letter-spacing: 0.1em;
 }
@@ -395,7 +396,7 @@ input, select, textarea {
   background: transparent;
   color: var(--color-hero-text);
   font-weight: 500;
-  font-size: 13.5px;
+  font-size: var(--font-size-base);
   width: 100%;
   text-align: left;
   cursor: pointer;
@@ -428,11 +429,11 @@ input, select, textarea {
 .sb-link--active .sb-icon { color: var(--color-accent); opacity: 1 !important; }
 .sb-link--indent {
   padding-left: 34px;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .sb-section {
-  font-size: 10.5px;
+  font-size: var(--font-size-xs);
   font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -457,14 +458,14 @@ input, select, textarea {
   background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-warning) 100%);
   display: flex; align-items: center; justify-content: center;
   color: var(--color-text);
-  font-weight: 700; font-size: 12px;
+  font-weight: 700; font-size: var(--font-size-sm);
   box-shadow: 0 0 0 2px rgba(201, 162, 75, 0.25);
 }
 .sb-logout-btn {
   display: flex; align-items: center; gap: 10px;
   width: 100%; padding: 9px 12px; border-radius: 10px;
   border: none; background: transparent;
-  color: #E8998A; font-size: 12px; font-weight: 600;
+  color: #E8998A; font-size: var(--font-size-sm); font-weight: 600;
   cursor: pointer;
   transition: background var(--transition-fast), transform var(--transition-fast);
 }
@@ -474,7 +475,7 @@ input, select, textarea {
   display: flex; align-items: center; gap: 10px;
   width: 100%; padding: 9px 12px; border-radius: 10px;
   border: none; background: transparent;
-  color: var(--color-hero-muted); font-size: 12px; font-weight: 500;
+  color: var(--color-hero-muted); font-size: var(--font-size-sm); font-weight: 500;
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
@@ -485,3 +486,28 @@ input, select, textarea {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #D8D2C6; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #B5AE9F; }
+
+/* ── Patient portal top bar: narrow screens ─────────────────────────────── */
+@media (max-width: 1000px) {
+  .pt-search { display: none !important; }
+}
+@media (max-width: 640px) {
+  .pt-crumb, .pt-name { display: none !important; }
+}
+.pt-viewing { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
+
+/* ── Form sections: fields side by side, separated by thin vertical dividers ─────────────────────────────── */
+.fs-grid { display: flex; flex-wrap: wrap; row-gap: 16px; }
+.fs-grid > * { flex: 1 1 var(--fs-min, 220px); min-width: 0; padding: 0 20px; border-left: 1px solid var(--color-border-strong, #A3B8AE); }
+.fs-grid > *:first-child { padding-left: 0; border-left: none; }
+.fs-grid > [data-span] { flex-basis: 100%; padding: 0; border-left: none; }
+@media (max-width: 700px) {
+  .fs-grid > * { padding: 0; border-left: none; flex-basis: 100%; }
+}
+
+/* A clearer outline for the patient portal's cards and form boxes: the theme border is too faint against the page. */
+html.portal-patient .card { border-color: var(--color-border-strong, #A3B8AE); }
+html.portal-patient .profile-edit-input:not(:focus) { border-color: var(--color-border-strong, #A3B8AE); }
+
+@keyframes spin-around { to { transform: rotate(360deg); } }
+.spin { animation: spin-around 0.9s linear infinite; }

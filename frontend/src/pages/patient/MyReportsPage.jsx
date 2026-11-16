@@ -4,6 +4,7 @@ import { AlertTriangle, CheckSquare, Clock, Download, Lock, Plus, Search } from 
 import { Link } from "react-router-dom";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
+import ReportsTabs from "../../components/patient/ReportsTabs";
 import { usePaginatedList } from "../../hooks/usePaginatedList";
 import { useClientPaging } from "../../hooks/usePagedApi";
 import PaginationControls from "../../components/common/PaginationControls";
@@ -12,6 +13,7 @@ import apiClient from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import ROUTES from "../../config/routes.config";
 import { usePatientContext } from "../../context/PatientContext";
+import { patientApi, scopeToPatient } from "../../api/patient";
 import { todayLocal } from "../../utils/dates";
 import { NEEDS_ATTENTION, SORTS, matchesSearch, sortReports, stateOf, typeLabel } from "../../utils/reports";
 import AddReportsModal from "./reports/AddReportsModal";
@@ -40,9 +42,9 @@ export default function MyReportsPage() {
 
   const { items: docs, isLoading, hasMore, loadMore, refetch } = usePaginatedList(
     API_ENDPOINTS.PORTAL.DOCUMENTS,
-    { pageSize: 50, params: { review: "all", ...(patientAwpid ? { patient_awpid: patientAwpid } : {}) } },
+    { pageSize: 50, params: { review: "all", ...scopeToPatient(patientAwpid) } },
   );
-  const awpidParam = patientAwpid ? { patient_awpid: patientAwpid } : {};
+  const awpidParam = scopeToPatient(patientAwpid);
 
   // Files still being read / classified → refresh every 4 s until they're done.
   const processingCount = docs.filter(d => stateOf(d) === "processing").length;
@@ -80,27 +82,27 @@ export default function MyReportsPage() {
     setSubmitting(false);
   }
 
-  // One place for every action on a report (try again, keep a duplicate).
+  // One place for every action on a report (try again, change type).
   async function actOn(doc, payload, message) {
     try {
-      await apiClient.patch(API_ENDPOINTS.PORTAL.DOCUMENT(doc.medical_document_id), payload, { params: awpidParam });
+      await patientApi.updateDocument(doc.medical_document_id, payload, { patient: patientAwpid });
       toastSuccess(message);
       refetch();
     } catch (err) { toastApiError(err, "That didn’t work — please try again."); }
   }
-  // A file that failed can be removed for good (the server refuses to delete anything else).
+  // An upload that failed, or was read but not confirmed yet, can be deleted for good (the server refuses anything else).
   async function dismiss(doc) {
     try {
-      await apiClient.delete(API_ENDPOINTS.PORTAL.DOCUMENT(doc.medical_document_id), { params: awpidParam });
-      toastSuccess("File removed.");
+      await patientApi.deleteDocument(doc.medical_document_id, { patient: patientAwpid });
+      toastSuccess("File deleted.");
       setOpenId(null);
       refetch();
-    } catch (err) { toastApiError(err, "Couldn’t remove that file — please try again."); }
+    } catch (err) { toastApiError(err, "Couldn’t delete that file — please try again."); }
   }
   function askDismiss(doc) {
-    setLockDlg({ title: "Remove this file?",
-      message: `${doc.title} couldn’t be read. Removing it deletes it for good; you can upload it again any time.`,
-      actions: [{ label: "Cancel" }, { label: "Remove", primary: true, onClick: () => dismiss(doc) }] });
+    setLockDlg({ title: "Delete this file?",
+      message: `${doc.title} will be deleted for good. You can upload it again any time.`,
+      actions: [{ label: "Cancel" }, { label: "Delete", primary: true, onClick: () => dismiss(doc) }] });
   }
   function afterUpload({ sent, error, background }) {
     refetch();
@@ -118,8 +120,7 @@ export default function MyReportsPage() {
   const loadPrivacy = useCallback(async () => {
     if (!privEnabled) return;
     try {
-      const res = await apiClient.get(API_ENDPOINTS.PORTAL.RECORDS_PRIVACY);
-      const d = res?.data?.data ?? res?.data ?? {};
+      const d = await patientApi.getPrivacy();
       const map = new Map();
       (d.documents || []).forEach((x) => map.set(x.medical_document_id, x));
       setPrivMap(map);
@@ -135,14 +136,14 @@ export default function MyReportsPage() {
 
   async function privToggle(docId, makePrivate) {
     try {
-      await apiClient.post(API_ENDPOINTS.PORTAL.RECORDS_PRIVACY_TOGGLE, { doc_id: docId, private: makePrivate });
+      await patientApi.togglePrivacy(docId, makePrivate);
       loadPrivacy();
     } catch (err) { toastApiError(err, "Could not update."); }
   }
   async function privReveal(docId, scope) {
     if (!privSession) return;
     try {
-      await apiClient.post(API_ENDPOINTS.PORTAL.RECORDS_SHARE_REVEAL(privSession.token), { doc_ids: [docId], scope });
+      await patientApi.revealDocuments(privSession.token, [docId], scope);
       loadPrivacy();
     } catch (err) { toastApiError(err, "Could not update."); }
   }
@@ -240,39 +241,40 @@ export default function MyReportsPage() {
         title={selectedPatient?.isSelf ? "My Reports" : `${selectedPatient?.name || "Family member"}'s Reports`}
         action={<button className="btn-primary" onClick={() => setAddOpen(true)}><Plus size={16} /> Add Report</button>}
       >
-        <p style={{ fontSize: 13, color: "var(--color-text-muted)", margin: "-6px 0 14px" }}>
+        <ReportsTabs />
+        <p style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)", margin: "-6px 0 14px" }}>
           View and manage your medical documents securely. These are private and only visible to you unless shared with a doctor.
         </p>
         {privEnabled && privSession && (
           <div className="card" style={{ padding: "10px 13px", marginBottom: 12, display: "flex", gap: 9, alignItems: "flex-start", borderColor: "var(--color-warning, #b45309)", background: "var(--color-warning-light, #fbf3e6)" }}>
             <Clock size={13} style={{ marginTop: 2, flexShrink: 0, color: "var(--color-warning, #b45309)" }} />
-            <span style={{ fontSize: 12, lineHeight: 1.5 }}>
+            <span style={{ fontSize: "var(--font-size-sm)", lineHeight: 1.5 }}>
               <b>{privSession.requester_label || "A doctor"} is viewing your records now.</b> Making a report visible
               asks whether it&rsquo;s <b>just this visit</b> or <b>always</b>. Locking one takes effect right away.
             </span>
           </div>
         )}
         {privEnabled && (
-          <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", marginBottom: 12, display: "flex", alignItems: "center", gap: 6 }}>
+          <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginBottom: 12, display: "flex", alignItems: "center", gap: 6 }}>
             <Lock size={12} />
             <span><b>{privateCount}</b> of {privMap.size || docs.length} report{privMap.size === 1 ? "" : "s"} private — hidden from doctors you share with.</span>
-            <Link to={ROUTES.PATIENT.SHARED_RECORDS_PRIVACY} style={{ color: "var(--color-primary)", fontWeight: 600, textDecoration: "none", marginLeft: 4 }}>
+            <Link to={ROUTES.PATIENT.SHARED_RECORDS_PRIVACY} style={{ color: "var(--color-primary-text, var(--color-primary))", fontWeight: 600, textDecoration: "none", marginLeft: 4 }}>
               Shared records privacy →
             </Link>
           </div>
         )}
 
         {processing && (
-          <div className="card" style={{ padding: "10px 13px", marginBottom: 12, display: "flex", gap: 9, alignItems: "center", fontSize: 12.5 }}>
-            <Clock size={14} style={{ flexShrink: 0, color: "var(--color-primary)" }} />
+          <div className="card" style={{ padding: "10px 13px", marginBottom: 12, display: "flex", gap: 9, alignItems: "center", fontSize: "var(--font-size-sm)" }}>
+            <Clock size={14} style={{ flexShrink: 0, color: "var(--color-primary-text, var(--color-primary))" }} />
             <span><b>Reading {processingCount} report{processingCount === 1 ? "" : "s"}…</b> Their type appears here by itself in a few seconds — you can keep using the app.</span>
           </div>
         )}
         {!processing && attentionCount > 0 && activeTab !== ATTENTION && (
-          <div className="card" style={{ padding: "10px 13px", marginBottom: 12, display: "flex", gap: 9, alignItems: "center", fontSize: 12.5, borderColor: TONE.warn, background: "var(--color-warning-light, #fbf3e6)" }}>
+          <div className="card" style={{ padding: "10px 13px", marginBottom: 12, display: "flex", gap: 9, alignItems: "center", fontSize: "var(--font-size-sm)", borderColor: TONE.warn, background: "var(--color-warning-light, #fbf3e6)" }}>
             <AlertTriangle size={14} style={{ flexShrink: 0, color: TONE.warn }} />
             <span style={{ flex: 1 }}><b>{attentionCount} report{attentionCount === 1 ? " needs" : "s need"} your attention</b> — we couldn’t read, classify or add {attentionCount === 1 ? "it" : "them"}.</span>
-            <button className="btn-outline" style={{ fontSize: 12, padding: "4px 10px" }} onClick={() => setTab(ATTENTION)}>Review</button>
+            <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "4px 10px" }} onClick={() => setTab(ATTENTION)}>Review</button>
           </div>
         )}
 
@@ -280,7 +282,7 @@ export default function MyReportsPage() {
         <div role="tablist" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, marginBottom: 12 }}>
           {tabs.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={activeTab === id} onClick={() => setTab(id)} style={{
-              padding: "8px 16px", fontSize: 13, borderRadius: 10, whiteSpace: "nowrap", cursor: "pointer",
+              padding: "8px 16px", fontSize: "var(--font-size-base)", borderRadius: 10, whiteSpace: "nowrap", cursor: "pointer",
               border: `1px solid ${activeTab === id ? "var(--color-primary)" : "var(--color-border)"}`,
               background: activeTab === id ? "var(--color-primary)" : "var(--color-surface, #fff)",
               color: activeTab === id ? "#fff" : id === ATTENTION ? TONE.warn : "var(--color-text-secondary)",
@@ -294,7 +296,7 @@ export default function MyReportsPage() {
           <div style={{ flex: 1, minWidth: 220, display: "flex", alignItems: "center", gap: 8, border: "1px solid var(--color-border)", borderRadius: 10, padding: "9px 12px", background: "var(--color-surface, #fff)" }}>
             <Search size={15} color="var(--color-text-muted)" />
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by file name, document type or keyword…" aria-label="Search reports"
-              style={{ border: "none", outline: "none", flex: 1, fontSize: 13, background: "transparent" }} />
+              style={{ border: "none", outline: "none", flex: 1, fontSize: "var(--font-size-base)", background: "transparent" }} />
           </div>
           {years.length > 0 && (
             <select aria-label="Filter by year" value={activeYear} onChange={e => setYear(e.target.value)} style={{ ...inputStyle, padding: "10px 12px", borderRadius: 10 }}>
@@ -310,12 +312,12 @@ export default function MyReportsPage() {
 
         {selectMode && (
           <div className="card" style={{ padding: "10px 14px", marginBottom: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--font-size-base)", cursor: "pointer" }}>
               <input type="checkbox" checked={allShownSelected}
                 onChange={() => setSel(allShownSelected ? new Set() : new Set(shown.map(d => d.medical_document_id)))} />
               Select all {shown.length}
             </label>
-            <span style={{ fontSize: 13, color: "var(--color-text-muted)", flex: 1 }}>{sel.size} selected</span>
+            <span style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)", flex: 1 }}>{sel.size} selected</span>
             <button className="btn-outline" disabled={!sel.size} onClick={downloadSelected}><Download size={14} /> Download</button>
             <button className="btn-outline" onClick={stopSelecting}>Cancel</button>
           </div>
@@ -326,7 +328,7 @@ export default function MyReportsPage() {
             {isLoading && !docs.length ? (
               <div className="card" style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
             ) : !shown.length ? (
-              <div className="card" style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)", fontSize: 13 }}>
+              <div className="card" style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)", fontSize: "var(--font-size-base)" }}>
                 {docs.length ? (activeTab === ATTENTION ? "Nothing needs your attention." : "Nothing matches your search.")
                   : "No reports yet — tap “Add Report” to upload a prescription, lab report or scan. You can pick files, a whole folder, or drop them in."}
               </div>
@@ -350,7 +352,7 @@ export default function MyReportsPage() {
         {pending.length > 0 && (
           <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", padding: "12px 16px", marginTop: 16,
                         border: "1px solid var(--color-border)", borderRadius: 12, background: "var(--color-surface, #fff)" }}>
-            <div style={{ fontSize: 13 }}>
+            <div style={{ fontSize: "var(--font-size-base)" }}>
               <strong>{pending.length} new report{pending.length === 1 ? "" : "s"} to confirm.</strong>{" "}
               Check the type shown on each one (open it to change it), then submit. Submitted reports are locked and appear in your health journey.
             </div>
@@ -373,15 +375,15 @@ export default function MyReportsPage() {
       {lockDlg && (
         <div onClick={() => setLockDlg(null)} style={{ position: "fixed", inset: 0, background: "rgba(15,23,20,.42)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
           <div onClick={e => e.stopPropagation()} className="card" style={{ width: "min(400px,100%)", padding: 22 }}>
-            <h3 style={{ margin: "0 0 8px", fontSize: 15.5 }}>{lockDlg.title}</h3>
-            <p style={{ margin: "0 0 15px", fontSize: 12.5, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>{lockDlg.message}</p>
+            <h3 style={{ margin: "0 0 8px", fontSize: "var(--font-size-lg)" }}>{lockDlg.title}</h3>
+            <p style={{ margin: "0 0 15px", fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)", lineHeight: 1.5 }}>{lockDlg.message}</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
               {lockDlg.actions.map((a, i) => (
                 <button key={i} onClick={() => { setLockDlg(null); a.onClick?.(); }}
                   className={a.primary ? "btn-primary" : "btn-outline"}
                   style={{ width: a.sub ? "100%" : "auto", alignSelf: a.sub ? "stretch" : "flex-end", textAlign: a.sub ? "left" : "center", padding: a.sub ? "9px 13px" : "8px 14px" }}>
                   <span style={{ fontWeight: 600 }}>{a.label}</span>
-                  {a.sub && <span style={{ display: "block", fontSize: 10.5, fontWeight: 400, color: a.primary ? "rgba(255,255,255,.85)" : "var(--color-text-muted)" }}>{a.sub}</span>}
+                  {a.sub && <span style={{ display: "block", fontSize: "var(--font-size-xs)", fontWeight: 400, color: a.primary ? "rgba(255,255,255,.85)" : "var(--color-text-muted)" }}>{a.sub}</span>}
                 </button>
               ))}
             </div>

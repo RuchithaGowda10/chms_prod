@@ -20,7 +20,7 @@ export default function HealthSummaryCard({
       <div style={{
         borderRadius: 20, marginBottom: 20, overflow: "hidden",
         background: "linear-gradient(135deg, var(--color-hero) 0%, var(--color-hero-2) 100%)",
-        padding: "28px 28px 24px", color: "var(--color-hero-muted)", fontSize: 13,
+        padding: "28px 28px 24px", color: "var(--color-hero-muted)", fontSize: "var(--font-size-base)",
       }}>
         Loading patient profile…
       </div>
@@ -32,7 +32,7 @@ export default function HealthSummaryCard({
       <div style={{
         borderRadius: 20, marginBottom: 20, overflow: "hidden",
         background: "linear-gradient(135deg, var(--color-hero) 0%, var(--color-hero-2) 100%)",
-        padding: "28px 28px 24px", color: "var(--color-hero-muted)", fontSize: 13,
+        padding: "28px 28px 24px", color: "var(--color-hero-muted)", fontSize: "var(--font-size-base)",
       }}>
         Could not load patient profile right now.
       </div>
@@ -67,7 +67,7 @@ export default function HealthSummaryCard({
             border: "3px solid color-mix(in srgb, var(--color-accent) 55%, transparent)",
             background: "linear-gradient(135deg, var(--color-hero-2) 0%, var(--color-hero) 100%)",
             display: "flex", alignItems: "center", justifyContent: "center",
-            color: "var(--color-hero-text)", fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 28,
+            color: "var(--color-hero-text)", fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-h1)",
           }}>
             {photo
               ? <img src={photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -77,12 +77,12 @@ export default function HealthSummaryCard({
           {/* Patient info */}
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{
-              fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 22,
+              fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-xl)",
               color: "var(--color-hero-text)", letterSpacing: "-0.01em", lineHeight: 1.2,
             }}>
               {name ?? "—"}
             </div>
-            <div style={{ fontSize: 13, color: "var(--color-hero-muted)", marginTop: 5, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-hero-muted)", marginTop: 5, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               {[ageLabel, genderLabel].filter(Boolean).map((t, i) => (
                 <span key={i} style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   {i > 0 && <span style={{ opacity: 0.4 }}>•</span>}
@@ -93,13 +93,13 @@ export default function HealthSummaryCard({
             {hospitalName && (
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
                 <Building2 size={12} style={{ color: "var(--color-accent)", flexShrink: 0 }} />
-                <span style={{ fontSize: 12, color: "var(--color-accent)", fontWeight: 500 }}>{hospitalName}</span>
+                <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-accent)", fontWeight: 500 }}>{hospitalName}</span>
               </div>
             )}
             {lastVisitDate && (
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
                 <CalendarDays size={12} style={{ color: "var(--color-hero-muted)", flexShrink: 0 }} />
-                <span style={{ fontSize: 12, color: "var(--color-hero-muted)" }}>Last visit: {lastVisitDate}</span>
+                <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-hero-muted)" }}>Last visit: {lastVisitDate}</span>
               </div>
             )}
           </div>

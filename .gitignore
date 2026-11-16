@@ -86,3 +86,6 @@ core/tests/tests_destructive_probe*.py
 .ruff_cache/
 frontend/.eslintcache
 frontend/.vite/
+
+# Audit write-ups and other local working notes, not part of the product
+/*_AUDIT.md

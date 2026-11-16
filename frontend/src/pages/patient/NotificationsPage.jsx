@@ -7,11 +7,12 @@ import PaginationControls from "../../components/common/PaginationControls";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import { usePatientContext } from "../../context/PatientContext";
+import { patientApi } from "../../api/patient";
 import { Calendar, Stethoscope, Syringe, Building2, CircleCheck } from "lucide-react";
 import { todayLocal, toLocalISODate } from "../../utils/dates";
 
 const TYPE_META = {
-  appointment_reminder: { label: "Appointment", icon: Calendar,    color: "var(--color-primary)", bg: "var(--color-primary-light)" },
+  appointment_reminder: { label: "Appointment", icon: Calendar,    color: "var(--color-primary-text, var(--color-primary))", bg: "var(--color-primary-light)" },
   followup_reminder:    { label: "Follow-up",    icon: Stethoscope, color: "var(--color-info)",     bg: "var(--color-info-light)" },
   vaccination_due:      { label: "Vaccination",  icon: Syringe,     color: "var(--color-warning)",  bg: "#FFF8E1" },
 };
@@ -47,7 +48,7 @@ export default function NotificationsPage() {
     const logId = n.id.slice(sepIndex + 1);
     setMarkingId(n.id);
     try {
-      await apiClient.post(API_ENDPOINTS.PORTAL.NOTIFICATION_READ(hospitalDb, logId));
+      await patientApi.markNotificationRead(hospitalDb, logId);
       refetch();
     } catch {
       // Best-effort — leaving it unread just means it stays highlighted, not harmful.
@@ -70,7 +71,7 @@ export default function NotificationsPage() {
                   value={notifFor}
                   onChange={e => setNotifFor(e.target.value)}
                   className="form-input"
-                  style={{ fontSize: 12, padding: "4px 8px", width: "auto" }}
+                  style={{ fontSize: "var(--font-size-sm)", padding: "4px 8px", width: "auto" }}
                 >
                   <option value="">Myself</option>
                   {familyMembers.map(m => (
@@ -78,7 +79,7 @@ export default function NotificationsPage() {
                   ))}
                 </select>
               )}
-              <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px" }} onClick={refetch}>Refresh</button>
+              <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "5px 14px" }} onClick={refetch}>Refresh</button>
             </div>
           </div>
 
@@ -86,10 +87,10 @@ export default function NotificationsPage() {
             <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
           ) : notifications.length === 0 ? (
             <div style={{ padding: 48, textAlign: "center" }}>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 600, marginBottom: 6 }}>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: "var(--font-size-lg)", fontWeight: 600, marginBottom: 6 }}>
                 Nothing here yet
               </div>
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+              <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)" }}>
                 Appointment reminders, follow-up nudges, and vaccination-due alerts will show up here.
               </div>
             </div>
@@ -118,13 +119,13 @@ export default function NotificationsPage() {
                     </span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: meta.color, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        <span style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, color: meta.color, textTransform: "uppercase", letterSpacing: "0.04em" }}>
                           {meta.label}
                         </span>
                         {!n.read && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--color-accent)" }} />}
                       </div>
-                      <div style={{ fontSize: 13.5, color: "var(--color-text)", lineHeight: 1.5 }}>{n.body}</div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4, fontSize: 11.5, color: "var(--color-text-muted)" }}>
+                      <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text)", lineHeight: 1.5 }}>{n.body}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4, fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
                         <span>{relativeDate(n.date)}</span>
                         {n.hospital && (
                           <span style={{ display: "flex", alignItems: "center", gap: 3 }}>

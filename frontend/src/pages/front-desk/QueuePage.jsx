@@ -10,6 +10,7 @@ import { useApi }    from "../../hooks/useApi";
 import { useAuth }   from "../../hooks/useAuth";
 import { useToast }  from "../../hooks/useToast";
 import apiClient     from "../../services/api.client";
+import { patientApi } from "../../api/patient";
 import API_ENDPOINTS from "../../config/api.config";
 import { ROUTES }    from "../../config/routes.config";
 import { Search, Filter, X, CalendarDays, Users, Clock, Stethoscope, CheckCircle2 } from "lucide-react";
@@ -48,8 +49,8 @@ function RescheduleModal({ appt, onClose, onDone }) {
     if (!date || !appt.doctor_id || !user?.hospital_id) return;
     setSlotsLoading(true);
     setSlot("");
-    apiClient.get(API_ENDPOINTS.PORTAL.SLOTS(user.hospital_id, appt.doctor_id), { params: { date } })
-      .then(({ data }) => setSlots((data?.results || []).filter(s => !s.past)))
+    patientApi.listSlots(user.hospital_id, appt.doctor_id, date, { fresh: true })
+      .then(rows => setSlots(rows.filter(s => !s.past)))
       .catch(() => setSlots([]))
       .finally(() => setSlotsLoading(false));
   }, [date, appt.doctor_id, user]);

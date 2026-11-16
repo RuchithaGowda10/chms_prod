@@ -470,6 +470,7 @@ class InvoicePDFView(APIView):
             return error("The invoice could not be saved as a document. Please try again.")
         return success(data={
             "file_data": url,
+            "download_url": blob_storage.signed_url(key, download_name=f"{inv.invoice_number}.pdf"),
             "file_name": f"{inv.invoice_number}.pdf",
             "mime_type": "application/pdf",
         })

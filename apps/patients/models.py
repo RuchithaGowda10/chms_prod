@@ -38,6 +38,7 @@ class Patient(models.Model):
     emergency_contact_relation = models.CharField(max_length=30, blank=True)
     alternate_mobile           = models.CharField(max_length=15, blank=True, default="")
     address_line1              = models.CharField(max_length=255, blank=True, default="")
+    address_line2              = models.CharField(max_length=255, blank=True, default="")
     city                       = models.CharField(max_length=100, blank=True, default="")
     state                      = models.CharField(max_length=100, blank=True, default="")
     pincode                    = models.CharField(max_length=10, blank=True, default="")

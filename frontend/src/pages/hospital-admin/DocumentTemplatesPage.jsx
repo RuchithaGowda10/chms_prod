@@ -5,6 +5,7 @@ import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import API_ENDPOINTS from "../../config/api.config";
+import { downloadFile } from "../../utils/fileViewer";
 import { FileText, Eye, Download, Upload, RotateCcw, X, ChevronDown, ChevronUp, Power } from "lucide-react";
 
 const btn = { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, padding: "7px 12px" };
@@ -12,14 +13,6 @@ const btn = { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12
 function formatDate(value) {
   if (!value) return "";
   return new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-}
-
-function saveTextFile(text, fileName) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/html;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = fileName;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function PreviewModal({ title, url, onClose }) {
@@ -86,12 +79,12 @@ function TemplateCard({ item, onChanged, onPreview }) {
 
   const download = () => run("download", async () => {
     const { data } = await apiClient.get(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATE(item.document_type));
-    saveTextFile(data.data.html, `${item.document_type}.html`);
+    downloadFile(data.data.download_url, `${item.document_type}.html`);
   });
 
   const downloadDefault = () => run("default", async () => {
     const { data } = await apiClient.get(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATE_DEFAULT(item.document_type));
-    saveTextFile(data.data.html, data.data.file_name);
+    downloadFile(data.data.download_url, data.data.file_name);
   });
 
   async function upload(e) {
@@ -193,6 +186,7 @@ export default function DocumentTemplatesPage() {
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [selected, setSelected] = useState("");
 
   const load = useCallback(() => {
     apiClient.get(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATES)
@@ -214,11 +208,18 @@ export default function DocumentTemplatesPage() {
 
         {!items && !failed && <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>Loading…</div>}
         {failed && !items && <button className="btn-outline" onClick={load} style={{ fontSize: 13, padding: "7px 16px" }}>Try again</button>}
-        {items && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 20, alignItems: "stretch" }}>
-            {items.map(item => <TemplateCard key={item.document_type} item={item} onChanged={load} onPreview={setPreview} />)}
-          </div>
-        )}
+        {items && items.length > 0 && (() => {
+          const current = items.find(i => i.document_type === selected) || items[0];
+          return (
+            <div style={{ maxWidth: 640 }}>
+              <label htmlFor="template-type" style={{ display: "block", fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>Document</label>
+              <select id="template-type" className="form-input" value={current.document_type} onChange={e => setSelected(e.target.value)} style={{ width: "100%", marginBottom: 16 }}>
+                {items.map(i => <option key={i.document_type} value={i.document_type}>{i.label}{i.source === "custom" ? " (your template)" : ""}</option>)}
+              </select>
+              <TemplateCard key={current.document_type} item={current} onChanged={load} onPreview={setPreview} />
+            </div>
+          );
+        })()}
         {preview && <PreviewModal title={preview.title} url={preview.url} onClose={closePreview} />}
       </PageShell>
     </AppShell>

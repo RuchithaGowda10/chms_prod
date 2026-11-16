@@ -6,7 +6,7 @@ import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import DoctorCard    from "../../components/common/DoctorCard";
 import HospitalDirections from "../../components/common/HospitalDirections";
-import { useApi }    from "../../hooks/useApi";
+import { useHospitals, useHospitalDoctors } from "../../hooks/usePatientData";
 import { useClientPaging } from "../../hooks/usePagedApi";
 import PaginationControls from "../../components/common/PaginationControls";
 import API_ENDPOINTS from "../../config/api.config";
@@ -16,10 +16,10 @@ export default function PatientHospitalDoctorsPage() {
   const { hospitalId } = useParams();
   const navigate = useNavigate();
 
-  const { data: hospData } = useApi(API_ENDPOINTS.PORTAL.HOSPITALS);
+  const { data: hospData } = useHospitals();
   const hospital = (hospData?.results || []).find(h => String(h.hospital_id) === String(hospitalId));
 
-  const { data, isLoading, error, refetch } = useApi(API_ENDPOINTS.PORTAL.DOCTORS(hospitalId));
+  const { data, isLoading, error, refetch } = useHospitalDoctors(hospitalId);
   const allDoctors = useMemo(() => data?.results || [], [data]);
 
   const specialties = useMemo(() => {
@@ -53,7 +53,7 @@ export default function PatientHospitalDoctorsPage() {
   return (
     <AppShell>
       <PageShell title={hospital ? hospital.name : "Doctors"}>
-        <Link to={ROUTES.PATIENT.HOSPITALS} style={{ fontSize: 12, color: "var(--color-text-muted)", display: "inline-block", marginBottom: 14 }}>
+        <Link to={ROUTES.PATIENT.HOSPITALS} style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", display: "inline-block", marginBottom: 14 }}>
           ← All hospitals
         </Link>
 
@@ -78,11 +78,11 @@ export default function PatientHospitalDoctorsPage() {
                   : <Building2 size={24} />}
               </div>
               <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 17, color: "#fff" }}>
+                <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-lg)", color: "#fff" }}>
                   {hospital.name}
                 </div>
                 {(hospital.city || hospital.state) && (
-                  <div style={{ fontSize: 12, color: "var(--color-hero-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 4 }}>
+                  <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-hero-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 4 }}>
                     <MapPin size={11} />
                     {[hospital.city, hospital.state].filter(Boolean).join(", ")}
                   </div>
@@ -93,7 +93,7 @@ export default function PatientHospitalDoctorsPage() {
             {(hospital.about || hospital.accreditations?.length > 0 || (hospital.latitude != null && hospital.longitude != null)) && (
               <div style={{ padding: "14px 20px", display: "grid", gap: 12 }}>
                 {hospital.about && (
-                  <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
+                  <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
                     {hospital.about}
                   </div>
                 )}
@@ -128,7 +128,7 @@ export default function PatientHospitalDoctorsPage() {
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Search doctors by name, specialization, or condition"
                 className="form-input"
-                style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px 12px 38px", fontSize: 13.5, borderRadius: 10 }}
+                style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px 12px 38px", fontSize: "var(--font-size-base)", borderRadius: 10 }}
               />
             </div>
 
@@ -136,14 +136,14 @@ export default function PatientHospitalDoctorsPage() {
               <button
                 onClick={() => setShowFilters(s => !s)}
                 className="btn-outline"
-                style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, padding: "7px 14px" }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: "var(--font-size-sm)", fontWeight: 700, padding: "7px 14px" }}
               >
                 <SlidersHorizontal size={13} />
                 {showFilters ? "Hide filters" : "Filters"}
                 {!showFilters && activeFilterCount > 0 && (
                   <span style={{
-                    background: "var(--color-accent)", color: "#fff", borderRadius: 20, fontSize: 10.5,
-                    fontWeight: 800, padding: "1px 7px", minWidth: 18, textAlign: "center",
+                    background: "var(--color-accent)", color: "#fff", borderRadius: 20, fontSize: "var(--font-size-xs)",
+                    fontWeight: 700, padding: "1px 7px", minWidth: 18, textAlign: "center",
                   }}>
                     {activeFilterCount}
                   </span>
@@ -153,7 +153,7 @@ export default function PatientHospitalDoctorsPage() {
                 <button
                   onClick={clearFilters}
                   style={{
-                    display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700,
+                    display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--font-size-sm)", fontWeight: 700,
                     color: "var(--color-text-muted)", background: "none", border: "none", cursor: "pointer", padding: "6px 4px",
                   }}
                 >
@@ -164,7 +164,7 @@ export default function PatientHospitalDoctorsPage() {
 
             {showFilters && (
               <div className="card" style={{ marginTop: 10, padding: 14 }}>
-                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "var(--color-text-muted)", marginBottom: 4 }}>
+                <label style={{ display: "block", fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-text-muted)", marginBottom: 4 }}>
                   Kind of doctor / specialization
                 </label>
                 <select
@@ -172,7 +172,7 @@ export default function PatientHospitalDoctorsPage() {
                   value={specialty}
                   onChange={e => setSpecialty(e.target.value)}
                   style={{
-                    width: "100%", maxWidth: 320, boxSizing: "border-box", padding: "10px 12px", fontSize: 13,
+                    width: "100%", maxWidth: 320, boxSizing: "border-box", padding: "10px 12px", fontSize: "var(--font-size-base)",
                     borderRadius: 8, border: "1.5px solid var(--color-border)", background: "var(--color-surface)",
                     color: "var(--color-text)",
                   }}
@@ -194,7 +194,7 @@ export default function PatientHospitalDoctorsPage() {
             <div style={{ color: "var(--color-error, #b91c1c)", fontWeight: 600, marginBottom: 6 }}>
               Couldn't load doctors.
             </div>
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 14 }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 14 }}>
               {error?.message || "Something went wrong talking to the server."}
             </div>
             <button className="btn btn--secondary" onClick={refetch}>Retry</button>

@@ -1,10 +1,10 @@
 /** pages/patient/AppointmentsPage.jsx */
 import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
-import { useMemo, useState, useEffect, useCallback } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useMemo, useState, useEffect, useCallback, useRef } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Building2, Calendar, Clock, CircleCheck, ChevronRight, Stethoscope,
-  XCircle, Users2, FileText, MapPin, CalendarClock, Receipt, Download,
+  XCircle, Users2, MapPin, CalendarClock, Receipt, Download,
   Search, Filter, X, Plus,
 } from "lucide-react";
 import { AppShell }  from "../../components/layout/AppShell";
@@ -13,7 +13,8 @@ import HospitalDirections from "../../components/common/HospitalDirections";
 import { usePaginatedList } from "../../hooks/usePaginatedList";
 import { useClientPaging } from "../../hooks/usePagedApi";
 import PaginationControls from "../../components/common/PaginationControls";
-import { useApi } from "../../hooks/useApi";
+import { usePatientProfile } from "../../hooks/usePatientData";
+import { patientApi, bookingsForPatient } from "../../api/patient";
 import { useToast } from "../../hooks/useToast";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
@@ -33,7 +34,7 @@ const CANCELLABLE_STATUSES = ["scheduled", "waiting", "vitals_done"];
 const RESCHEDULABLE_STATUSES = ["scheduled", "waiting"];
 
 const STATUS_META = {
-  scheduled:   { label: "Scheduled",              color: "var(--color-primary)", bg: "var(--color-primary-light)", icon: CircleCheck },
+  scheduled:   { label: "Scheduled",              color: "var(--color-primary-text, var(--color-primary))", bg: "var(--color-primary-light)", icon: CircleCheck },
   waiting:     { label: "Waiting",                color: "var(--color-info)",    bg: "var(--color-info-light)",    icon: Clock },
   vitals_done: { label: "Vitals Done",             color: "var(--color-info)",    bg: "var(--color-info-light)",    icon: CircleCheck },
   in_progress: { label: "In Progress",             color: "var(--color-accent)",  bg: "var(--color-accent-light)",  icon: Stethoscope },
@@ -62,7 +63,7 @@ function StatusBadge({ status }) {
   const Icon = meta.icon;
   return (
     <span style={{
-      display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700,
+      display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--font-size-xs)", fontWeight: 700,
       padding: "4px 10px", borderRadius: 20, background: meta.bg, color: meta.color,
     }}>
       <Icon size={12} /> {meta.label}
@@ -135,7 +136,7 @@ function DoctorAvatar({ photo, name, size = 44 }) {
       width: size, height: size, borderRadius: "50%", flexShrink: 0,
       display: "flex", alignItems: "center", justifyContent: "center",
       background: "linear-gradient(135deg, var(--color-hero) 0%, var(--color-hero-2) 100%)",
-      color: "#fff", fontWeight: 800, fontSize: Math.round(size * 0.38), fontFamily: "var(--font-display)",
+      color: "#fff", fontWeight: 700, fontSize: Math.round(size * 0.38), fontFamily: "var(--font-display)",
     }}>
       {getInitials(name)}
     </div>
@@ -147,7 +148,7 @@ function FamilyTag({ b, ownAwpid }) {
   const isSelf = ownAwpid && b.patient_awpid === ownAwpid;
   return (
     <span style={{
-      display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 700,
+      display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--font-size-xs)", fontWeight: 700,
       padding: "3px 9px", borderRadius: 20,
       background: isSelf ? "var(--color-surface-secondary, #f6f4ee)" : "var(--color-accent-light)",
       color: isSelf ? "var(--color-text-muted)" : "var(--color-accent)",
@@ -169,7 +170,7 @@ function AppointmentActions({ b, onCancel, onReschedule, size = 12, direction = 
           <button
             onClick={() => onReschedule(b)}
             className="btn-outline"
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, cursor: "pointer", fontSize: size, fontWeight: 700, padding: "7px 14px" }}
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, cursor: "pointer", fontSize: "var(--font-size-sm)", fontWeight: 700, padding: "7px 14px" }}
           >
             <CalendarClock size={size + 1} /> Reschedule
           </button>
@@ -179,7 +180,7 @@ function AppointmentActions({ b, onCancel, onReschedule, size = 12, direction = 
             onClick={() => onCancel(b)}
             style={{
               display: "flex", alignItems: "center", justifyContent: "center", gap: 5, cursor: "pointer",
-              fontSize: size, fontWeight: 700, padding: "7px 14px", borderRadius: "var(--radius-button)",
+              fontSize: "var(--font-size-sm)", fontWeight: 700, padding: "7px 14px", borderRadius: "var(--radius-button)",
               border: "1.5px solid var(--color-error)", background: "transparent", color: "var(--color-error)",
             }}
           >
@@ -196,7 +197,7 @@ function AppointmentActions({ b, onCancel, onReschedule, size = 12, direction = 
           onClick={() => onReschedule(b)}
           style={{
             display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", cursor: "pointer",
-            fontSize: size, fontWeight: 700, color: "var(--color-primary)", padding: 0,
+            fontSize: "var(--font-size-sm)", fontWeight: 700, color: "var(--color-primary-text, var(--color-primary))", padding: 0,
           }}
         >
           <CalendarClock size={size + 1} /> Reschedule
@@ -207,7 +208,7 @@ function AppointmentActions({ b, onCancel, onReschedule, size = 12, direction = 
           onClick={() => onCancel(b)}
           style={{
             display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", cursor: "pointer",
-            fontSize: size, fontWeight: 700, color: "var(--color-error)", padding: 0,
+            fontSize: "var(--font-size-sm)", fontWeight: 700, color: "var(--color-error)", padding: 0,
           }}
         >
           <XCircle size={size + 1} /> Cancel
@@ -230,8 +231,8 @@ function RescheduleModal({ booking, onClose, onDone }) {
     if (!date || !booking.hospital_id || !booking.doctor_id) return;
     setSlotsLoading(true);
     setSelectedSlot(null);
-    apiClient.get(API_ENDPOINTS.PORTAL.SLOTS(booking.hospital_id, booking.doctor_id), { params: { date } })
-      .then(res => setSlots(res.data?.results || []))
+    patientApi.listSlots(booking.hospital_id, booking.doctor_id, date)
+      .then(setSlots)
       .catch(() => setSlots([]))
       .finally(() => setSlotsLoading(false));
   }, [date, booking.hospital_id, booking.doctor_id]);
@@ -240,7 +241,7 @@ function RescheduleModal({ booking, onClose, onDone }) {
     if (!selectedSlot) return;
     setSaving(true);
     try {
-      await apiClient.post(API_ENDPOINTS.PORTAL.RESCHEDULE_BOOKING(booking.patient_booking_id), {
+      await patientApi.rescheduleBooking(booking.patient_booking_id, {
         scheduled_date: date, scheduled_time: selectedSlot,
       });
       toastSuccess("Appointment rescheduled.");
@@ -259,15 +260,15 @@ function RescheduleModal({ booking, onClose, onDone }) {
     <div style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div style={{ background: "var(--color-surface)", borderRadius: 16, width: "100%", maxWidth: 440, padding: 26, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-          <h2 style={{ margin: 0, fontSize: 16 }}>Reschedule appointment</h2>
-          <button type="button" onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer" }}>✕</button>
+          <h2 style={{ margin: 0, fontSize: "var(--font-size-lg)" }}>Reschedule appointment</h2>
+          <button type="button" onClick={onClose} style={{ background: "none", border: "none", fontSize: "var(--font-size-xl)", cursor: "pointer" }}>✕</button>
         </div>
-        <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 18 }}>
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 18 }}>
           {formatDoctorName(booking.doctor)} · {booking.hospital}
         </div>
 
         {!canPickHospitalDoctor ? (
-          <div style={{ fontSize: 13, color: "var(--color-error)", marginBottom: 16 }}>
+          <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-error)", marginBottom: 16 }}>
             Can't reschedule this booking online right now — please contact the hospital directly.
           </div>
         ) : (
@@ -281,9 +282,9 @@ function RescheduleModal({ booking, onClose, onDone }) {
 
             <label className="stat-label" style={{ display: "block", marginBottom: 8 }}>Available slots</label>
             {slotsLoading ? (
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16 }}>Checking availability…</div>
+              <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)", marginBottom: 16 }}>Checking availability…</div>
             ) : slots.length === 0 ? (
-              <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16 }}>No slots configured for this date.</div>
+              <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)", marginBottom: 16 }}>No slots configured for this date.</div>
             ) : (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
                 {slots.map(s => {
@@ -293,7 +294,7 @@ function RescheduleModal({ booking, onClose, onDone }) {
                       key={s.time} type="button" disabled={!s.available}
                       onClick={() => setSelectedSlot(s.time)}
                       style={{
-                        padding: "7px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 700,
+                        padding: "7px 12px", borderRadius: 8, fontSize: "var(--font-size-sm)", fontWeight: 700,
                         cursor: s.available ? "pointer" : "not-allowed",
                         border: `1.5px solid ${isSelected ? "var(--color-primary)" : s.available ? "var(--color-success)" : "var(--color-border)"}`,
                         background: isSelected
@@ -341,9 +342,9 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
         @media (max-width: 520px) {
           .hero-content     { padding: 16px 16px !important; }
           .hero-top-grid    { gap: 12px !important; margin-bottom: 14px !important; }
-          .hero-room-tag    { font-size: 11px !important; padding: 3px 8px !important; }
+          .hero-room-tag    { font-size: var(--font-size-xs) !important; padding: 3px 8px !important; }
           .hero-token-badge { padding: 4px 10px !important; }
-          .hero-token-number{ font-size: 16px !important; }
+          .hero-token-number{ font-size: var(--font-size-lg) !important; }
           .hero-complaint   { margin-bottom: 12px !important; }
           .hero-queue-box   { padding: 10px 12px !important; gap: 12px !important; margin-bottom: 12px !important; }
           .hero-timeline    { gap: 5px !important; margin-bottom: 4px !important; }
@@ -358,7 +359,7 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#fff", position: "relative" }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#7EE0A8" }} />
-          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>
+          <span style={{ fontSize: "var(--font-size-sm)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase" }}>
             Upcoming Appointment
           </span>
         </div>
@@ -378,30 +379,30 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
             width: 76, padding: "10px 6px", borderRadius: 12, flexShrink: 0, color: "#fff",
             background: "linear-gradient(135deg, var(--color-hero) 0%, var(--color-hero-2) 100%)",
           }}>
-            <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.85 }}>
+            <div style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", opacity: 0.85 }}>
               {dateWord === "Today" || dateWord === "Tomorrow" ? dateWord : dateObj.toLocaleDateString("en-IN", { month: "short" })}
             </div>
-            <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 26, lineHeight: 1.1 }}>
+            <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-h1)", lineHeight: 1.1 }}>
               {dateObj.getDate()}
             </div>
-            {b.time && <div style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.9, marginTop: 2 }}>{formatTime12h(b.time)}</div>}
+            {b.time && <div style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, opacity: 0.9, marginTop: 2 }}>{formatTime12h(b.time)}</div>}
           </div>
 
           {/* Appointment meta — the time/status/booking-reference block, */}
           <div className="hero-meta-panel" style={{
             flexShrink: 0, borderLeft: "1px solid var(--color-border)", paddingLeft: 24, minWidth: 170,
           }}>
-            <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--color-text-muted)", marginBottom: 6 }}>
+            <div style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--color-text-muted)", marginBottom: 6 }}>
               Next Appointment
             </div>
             {b.time && (
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
-                <span style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 22 }}>{formatTime12h(b.time)}</span>
+                <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-xl)" }}>{formatTime12h(b.time)}</span>
                 <StatusBadge status={b.status} />
                 <AppointmentTimingTag appt={b} />
               </div>
             )}
-            <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", lineHeight: 1.8 }}>
+            <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", lineHeight: 1.8 }}>
               <div>Booking ID<br /><strong style={{ color: "var(--color-text-secondary)" }}>{b.patient_booking_id != null ? `#${b.patient_booking_id}` : "—"}</strong></div>
               {formatBookedOn(b.booked_at) && <div style={{ marginTop: 4 }}>Booked on<br />{formatBookedOn(b.booked_at)}</div>}
             </div>
@@ -414,17 +415,17 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
           }}>
             <DoctorAvatar photo={b.doctor_photo} name={b.doctor} size={46} />
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 2 }}>{formatDoctorName(b.doctor)}</div>
+              <div style={{ fontSize: "var(--font-size-lg)", fontWeight: 700, marginBottom: 2 }}>{formatDoctorName(b.doctor)}</div>
               {b.doctor_specialisation && (
-                <div style={{ fontSize: 12.5, color: "var(--color-text-muted)", marginBottom: 4 }}>{b.doctor_specialisation}</div>
+                <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 4 }}>{b.doctor_specialisation}</div>
               )}
-              <div className="hero-hospital-row" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--color-text-secondary)", flexWrap: "wrap" }}>
+              <div className="hero-hospital-row" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", flexWrap: "wrap" }}>
                 <Building2 size={13} />
                 {b.hospital}{(b.hospital_city || b.hospital_state) ? `, ${[b.hospital_city, b.hospital_state].filter(Boolean).join(", ")}` : ""}
                 {b.room_name && (
                   <span className="hero-room-tag" style={{
-                    display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, fontWeight: 700,
-                    color: "var(--color-primary)", padding: "3px 9px", borderRadius: 20, background: "var(--color-primary-light)",
+                    display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--font-size-xs)", fontWeight: 700,
+                    color: "var(--color-primary-text, var(--color-primary))", padding: "3px 9px", borderRadius: 20, background: "var(--color-primary-light)",
                   }}>
                     <MapPin size={11} /> {b.room_name}{b.floor ? ` · Fl ${b.floor}` : ""}
                   </span>
@@ -437,7 +438,7 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
               ) : mapsUrl(b.hospital, b.hospital_city, b.hospital_state) && (
                 <a
                   href={mapsUrl(b.hospital, b.hospital_city, b.hospital_state)} target="_blank" rel="noreferrer"
-                  style={{ display: "inline-flex", alignItems: "center", gap: 3, marginTop: 6, fontSize: 11.5, fontWeight: 700, color: "var(--color-primary)", textDecoration: "none" }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 3, marginTop: 6, fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-primary-text, var(--color-primary))", textDecoration: "none" }}
                 >
                   <MapPin size={11} /> View on map
                 </a>
@@ -452,11 +453,11 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
             display: "flex", flexDirection: "column", gap: 12,
           }}>
             <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>
+              <div style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>
                 Appointment for
               </div>
               <div style={{
-                display: "flex", alignItems: "center", gap: 5, fontSize: 14, fontWeight: 800,
+                display: "flex", alignItems: "center", gap: 5, fontSize: "var(--font-size-md)", fontWeight: 700,
                 color: isSelf ? "var(--color-text)" : "var(--color-accent)",
                 marginBottom: b.token_number != null ? 10 : 0,
               }}>
@@ -468,8 +469,8 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
                   display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 14px", borderRadius: 12,
                   background: "#FFF8E1", border: "1.5px solid color-mix(in srgb, var(--color-accent) 40%, transparent)",
                 }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, color: "var(--color-warning)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Token</span>
-                  <span className="hero-token-number" style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 18, color: "var(--color-accent)", lineHeight: 1 }}>
+                  <span style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-warning)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Token</span>
+                  <span className="hero-token-number" style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-lg)", color: "var(--color-accent)", lineHeight: 1 }}>
                     #{b.token_number}
                   </span>
                 </div>
@@ -482,7 +483,7 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
 
         {b.chief_complaint && (
           <div className="hero-complaint" style={{
-            fontSize: 13, color: "var(--color-text-secondary)", marginBottom: 16, fontStyle: "italic",
+            fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", marginBottom: 16, fontStyle: "italic",
             borderLeft: "3px solid var(--color-primary)", paddingLeft: 12,
           }}>
             "{b.chief_complaint}"
@@ -497,13 +498,13 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
             {b.now_serving_token != null && (
               <div>
                 <div className="stat-label" style={{ color: "var(--color-info)" }}>Currently serving</div>
-                <div style={{ fontWeight: 700, fontSize: 15, color: "var(--color-info)" }}>Token #{b.now_serving_token}</div>
+                <div style={{ fontWeight: 700, fontSize: "var(--font-size-lg)", color: "var(--color-info)" }}>Token #{b.now_serving_token}</div>
               </div>
             )}
             {b.people_ahead != null && (
               <div>
                 <div className="stat-label" style={{ color: "var(--color-info)" }}>Patients ahead of you</div>
-                <div style={{ fontWeight: 700, fontSize: 15, color: "var(--color-info)" }}>
+                <div style={{ fontWeight: 700, fontSize: "var(--font-size-lg)", color: "var(--color-info)" }}>
                   {b.people_ahead === 0 ? "You're next" : b.people_ahead}
                 </div>
               </div>
@@ -519,10 +520,10 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
             { key: "consult", label: "Doctor consultation",           done: ["in_progress", "done"].includes(b.status), active: b.status === "in_progress" },
             { key: "rx",      label: "Prescription available",        done: b.status === "done" },
           ].map(step => (
-            <div key={step.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+            <div key={step.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--font-size-sm)" }}>
               <span style={{
                 width: 18, height: 18, borderRadius: "50%", flexShrink: 0,
-                display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10,
+                display: "flex", alignItems: "center", justifyContent: "center", fontSize: "var(--font-size-xs)",
                 background: step.done
                   ? "linear-gradient(135deg, var(--color-hero) 0%, var(--color-hero-2) 100%)"
                   : step.active
@@ -545,7 +546,7 @@ function HeroAppointment({ b, ownAwpid, onCancel, onReschedule }) {
 }
 
 // Table-row-style list item — a scannable strip (date, doctor/hospital,
-function AppointmentRow({ b, onOpenPrescriptions, ownAwpid, onCancel, onReschedule }) {
+function AppointmentRow({ b, ownAwpid, onCancel, onReschedule }) {
   const expired = isExpired(b);
   const displayStatus = expired ? "expired" : b.status;
   const isPast = b.status === "done" || b.status === "cancelled" || b.status === "no_show" || expired;
@@ -561,10 +562,10 @@ function AppointmentRow({ b, onOpenPrescriptions, ownAwpid, onCancel, onReschedu
         display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
         width: 52, flexShrink: 0, padding: "6px 4px", borderRadius: 10, background: meta.bg,
       }}>
-        <div style={{ fontSize: 9.5, fontWeight: 700, textTransform: "uppercase", color: meta.color }}>
+        <div style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, textTransform: "uppercase", color: meta.color }}>
           {dateObj.toLocaleDateString("en-IN", { month: "short" })}
         </div>
-        <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 18, color: meta.color, lineHeight: 1.1 }}>
+        <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-lg)", color: meta.color, lineHeight: 1.1 }}>
           {dateObj.getDate()}
         </div>
       </div>
@@ -573,29 +574,29 @@ function AppointmentRow({ b, onOpenPrescriptions, ownAwpid, onCancel, onReschedu
         <DoctorAvatar photo={b.doctor_photo} name={b.doctor} size={36} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontWeight: 700, fontSize: 14 }}>{formatDoctorName(b.doctor)}</span>
+            <span style={{ fontWeight: 700, fontSize: "var(--font-size-md)" }}>{formatDoctorName(b.doctor)}</span>
             <FamilyTag b={b} ownAwpid={ownAwpid} />
           </div>
           {b.doctor_specialisation && (
-            <div style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}>{b.doctor_specialisation}</div>
+            <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>{b.doctor_specialisation}</div>
           )}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: 12, color: "var(--color-text-muted)", marginTop: 3 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 3 }}>
             <span style={{ display: "flex", alignItems: "center", gap: 4 }}><Building2 size={11} /> {b.hospital}</span>
             {b.time && <span style={{ display: "flex", alignItems: "center", gap: 4 }}><Clock size={11} /> {formatTime12h(b.time)}</span>}
             {b.room_name && <span style={{ display: "flex", alignItems: "center", gap: 4 }}><MapPin size={11} /> {b.room_name}{b.floor ? ` · Fl ${b.floor}` : ""}</span>}
           </div>
           {b.chief_complaint && (
-            <div style={{ fontSize: 12, color: "var(--color-text-secondary)", marginTop: 5, fontStyle: "italic" }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)", marginTop: 5, fontStyle: "italic" }}>
               "{b.chief_complaint}"
             </div>
           )}
           {b.status === "no_show" && (
-            <div style={{ fontSize: 11.5, color: "var(--color-error)", marginTop: 5 }}>
+            <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-error)", marginTop: 5 }}>
               Missed check-in — marked as not completed.
             </div>
           )}
           {expired && (
-            <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", marginTop: 5 }}>
+            <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 5 }}>
               Day passed without the hospital marking this complete.
             </div>
           )}
@@ -604,8 +605,8 @@ function AppointmentRow({ b, onOpenPrescriptions, ownAwpid, onCancel, onReschedu
 
       {b.token_number != null && (
         <div style={{ textAlign: "center", flexShrink: 0 }}>
-          <div style={{ fontSize: 9.5, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase" }}>Token</div>
-          <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 15, color: "var(--color-accent)" }}>#{b.token_number}</div>
+          <div style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase" }}>Token</div>
+          <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-lg)", color: "var(--color-accent)" }}>#{b.token_number}</div>
         </div>
       )}
 
@@ -613,17 +614,6 @@ function AppointmentRow({ b, onOpenPrescriptions, ownAwpid, onCancel, onReschedu
         <StatusBadge status={displayStatus} />
         {!isPast && <AppointmentTimingTag appt={b} />}
         {!isPast && <AppointmentActions b={b} onCancel={onCancel} onReschedule={onReschedule} size={11.5} />}
-        {isPast && b.status === "done" && (
-          <button
-            onClick={onOpenPrescriptions}
-            style={{
-              display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", cursor: "pointer",
-              fontSize: 11.5, fontWeight: 700, color: "var(--color-primary)", padding: 0,
-            }}
-          >
-            <FileText size={12} /> Prescription
-          </button>
-        )}
         {isPast && b.hospital_id && (
           <Link
             to={b.doctor_id
@@ -631,7 +621,7 @@ function AppointmentRow({ b, onOpenPrescriptions, ownAwpid, onCancel, onReschedu
               : ROUTES.PATIENT.HOSPITAL_DOCTORS(b.hospital_id)}
             style={{
               display: "flex", alignItems: "center", gap: 4,
-              fontSize: 11.5, fontWeight: 700, color: "var(--color-primary)",
+              fontSize: "var(--font-size-xs)", fontWeight: 700, color: "var(--color-primary-text, var(--color-primary))",
             }}
           >
             Book follow-up <ChevronRight size={12} />
@@ -664,8 +654,8 @@ function StatCard({ icon: Icon, label, value, color, onClick, active }) {
         <Icon size={17} />
       </span>
       <div>
-        <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 20, lineHeight: 1.1 }}>{value}</div>
-        <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", fontWeight: 600 }}>{label}</div>
+        <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-xl)", lineHeight: 1.1 }}>{value}</div>
+        <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", fontWeight: 600 }}>{label}</div>
       </div>
     </Comp>
   );
@@ -674,7 +664,7 @@ function StatCard({ icon: Icon, label, value, color, onClick, active }) {
 // Quick-glance counts, doubling as tab shortcuts — clicking a card jumps
 function StatsRow({ stats, activeTab, onSetTab }) {
   const cards = [
-    { key: "upcoming",  label: "Upcoming",           value: stats.upcomingCount,  color: "var(--color-primary)", icon: CalendarClock, tab: "upcoming" },
+    { key: "upcoming",  label: "Upcoming",           value: stats.upcomingCount,  color: "var(--color-primary-text, var(--color-primary))", icon: CalendarClock, tab: "upcoming" },
     { key: "past",      label: "Past Visits",        value: stats.pastCount,      color: "var(--color-success)", icon: CircleCheck,   tab: "past" },
     { key: "cancelled", label: "Cancelled",          value: stats.cancelledCount, color: "var(--color-error)",   icon: XCircle,        tab: "cancelled" },
     { key: "total",     label: "Total Appointments", value: stats.totalCount,     color: "var(--color-accent)",  icon: Calendar },
@@ -729,23 +719,23 @@ function BillRow({ inv }) {
     }}>
       <div style={{ minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontWeight: 700, fontSize: 13.5 }}>{inv.invoice_number}</span>
+          <span style={{ fontWeight: 700, fontSize: "var(--font-size-base)" }}>{inv.invoice_number}</span>
           <span style={{
-            fontSize: 10.5, fontWeight: 700, padding: "3px 9px", borderRadius: 20,
+            fontSize: "var(--font-size-xs)", fontWeight: 700, padding: "3px 9px", borderRadius: 20,
             background: meta.bg, color: meta.color,
           }}>
             {meta.label}
           </span>
         </div>
-        <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 4 }}>
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 4 }}>
           <Building2 size={11} /> {inv.hospital}
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
         <div style={{ textAlign: "right" }}>
-          <div style={{ fontWeight: 700, fontSize: 14, fontFamily: "var(--font-display)" }}>₹{inv.total_amount}</div>
+          <div style={{ fontWeight: 700, fontSize: "var(--font-size-md)", fontFamily: "var(--font-display)" }}>₹{inv.total_amount}</div>
           {inv.status === "partially_paid" && (
-            <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>₹{inv.paid_amount} paid</div>
+            <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>₹{inv.paid_amount} paid</div>
           )}
         </div>
         <button
@@ -753,7 +743,7 @@ function BillRow({ inv }) {
           disabled={downloading}
           style={{
             display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", cursor: "pointer",
-            fontSize: 12, fontWeight: 700, color: "var(--color-primary)", padding: 0,
+            fontSize: "var(--font-size-sm)", fontWeight: 700, color: "var(--color-primary-text, var(--color-primary))", padding: 0,
           }}
         >
           <Download size={13} /> {downloading ? "Preparing…" : "Receipt"}
@@ -780,7 +770,7 @@ function BillsSection() {
   return (
     <div style={{ marginTop: 24 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-        <span className="dot-label dot-label--gold" style={{ display: "inline-block", fontSize: 11, letterSpacing: "0.08em" }}>
+        <span className="dot-label dot-label--gold" style={{ display: "inline-block", fontSize: "var(--font-size-xs)", letterSpacing: "0.08em" }}>
           <Receipt size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
           My Bills ({invoices.length})
         </span>
@@ -789,7 +779,7 @@ function BillsSection() {
             value={billsFor}
             onChange={e => setBillsFor(e.target.value)}
             className="form-input"
-            style={{ fontSize: 12, padding: "4px 8px", width: "auto" }}
+            style={{ fontSize: "var(--font-size-sm)", padding: "4px 8px", width: "auto" }}
           >
             <option value="">Myself</option>
             {familyMembers.map(m => (
@@ -799,9 +789,9 @@ function BillsSection() {
         )}
       </div>
       {isLoading ? (
-        <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>Loading bills…</div>
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>Loading bills…</div>
       ) : invoices.length === 0 ? (
-        <div style={{ fontSize: 12, color: "var(--color-text-muted)", fontStyle: "italic" }}>No bills on file.</div>
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", fontStyle: "italic" }}>No bills on file.</div>
       ) : (
       <div style={{ display: "grid", gap: 10 }}>
         {billPaging.pageItems.map(inv => <BillRow key={`${inv.hospital_db}-${inv.invoice_id}`} inv={inv} />)}
@@ -815,7 +805,7 @@ function BillsSection() {
             onClick={loadMore}
             disabled={isLoadingMore}
             className="btn-outline"
-            style={{ padding: "8px 20px", fontSize: 12 }}>
+            style={{ padding: "8px 20px", fontSize: "var(--font-size-sm)" }}>
             {isLoadingMore ? "Loading…" : `Load more (${pagination?.total_count - invoices.length} more)`}
           </button>
         </div>
@@ -824,17 +814,30 @@ function BillsSection() {
   );
 }
 
+// Brief highlight around the appointment the patient jumped to from the dashboard.
+function flashStyle(flashId, b) {
+  const on = flashId && String(b.patient_booking_id) === flashId;
+  return { scrollMarginTop: 90, borderRadius: 16, transition: "box-shadow 400ms ease", boxShadow: on ? "0 0 0 3px var(--color-primary), 0 8px 24px rgba(0,0,0,0.12)" : "none" };
+}
+
 export default function PatientAppointmentsPage() {
   const navigate = useNavigate();
+  const [urlParams] = useSearchParams();
+  const focusId = urlParams.get("booking") || "";
+  const focusAction = urlParams.get("action") || "";
   const { toastSuccess, toastApiError } = useToast();
   const {
-    items: bookings, isLoading: bookingsLoading, pagination: bookingsPagination,
+    items: allBookings, isLoading: bookingsLoading, pagination: bookingsPagination,
     loadMore: loadMoreBookings, isLoadingMore: bookingsLoadingMore, hasMore: hasMoreBookings,
     refetch,
   } = usePaginatedList(API_ENDPOINTS.PORTAL.MY_BOOKINGS, { pageSize: 20, pollMs: 20000 });
 
-  const { data: profile } = useApi(API_ENDPOINTS.PORTAL.PROFILE);
+  const { data: profile } = usePatientProfile();
   const ownAwpid = profile?.awpid;
+
+  // Show only the person selected in the sidebar (Myself or a family member).
+  const { selectedPatient } = usePatientContext();
+  const bookings = useMemo(() => bookingsForPatient(allBookings, selectedPatient, ownAwpid), [allBookings, selectedPatient, ownAwpid]);
 
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [activeTab, setActiveTab] = useState("upcoming");
@@ -895,7 +898,7 @@ export default function PatientAppointmentsPage() {
     const when = `${relativeDate(b.date)}${b.time ? ` at ${formatTime12h(b.time)}` : ""}`;
     if (!window.confirm(`Cancel your appointment with ${formatDoctorName(b.doctor)} on ${when}? This cannot be undone.`)) return;
     try {
-      await apiClient.post(API_ENDPOINTS.PORTAL.CANCEL_BOOKING(b.patient_booking_id));
+      await patientApi.cancelBooking(b.patient_booking_id);
       toastSuccess("Appointment cancelled.");
       refetch();
     } catch (err) {
@@ -936,6 +939,31 @@ export default function PatientAppointmentsPage() {
   const apptPaging = useClientPaging(activeList, 5);
   const activeListLabel = activeTab === "upcoming" ? "Upcoming Appointments" : activeTab === "past" ? "Past Appointments" : "Cancelled Appointments";
 
+  // Arriving from a dashboard card: jump to that appointment (right tab and page), scroll to it and
+  // flash it; Reschedule / Cancel then open for it.
+  const [flashId, setFlashId] = useState("");
+  const jumpedRef = useRef(false);
+  useEffect(() => {
+    if (jumpedRef.current || !focusId || bookingsLoading || !bookings.length) return;
+    const target = bookings.find(b => String(b.patient_booking_id) === focusId);
+    if (!target) return;
+    const inHero = hero && hero.patient_booking_id === target.patient_booking_id;
+    const bucket = inHero || upcoming.includes(target) ? "upcoming" : past.includes(target) ? "past" : "cancelled";
+    const list = bucket === "upcoming" ? upcoming : bucket === "past" ? past : cancelled;
+    jumpedRef.current = true;
+    setActiveTab(bucket);
+    if (!inHero) apptPaging.setPage(Math.floor(list.indexOf(target) / apptPaging.pageSize) + 1);
+    setFlashId(String(target.patient_booking_id));
+    const t = setTimeout(() => {
+      document.getElementById(`appt-${target.patient_booking_id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (focusAction === "reschedule") setRescheduleTarget(target);
+      if (focusAction === "cancel") handleCancel(target);
+    }, 250);
+    const clear = setTimeout(() => setFlashId(""), 3500);
+    return () => { clearTimeout(t); clearTimeout(clear); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookings, bookingsLoading, focusId]);
+
   return (
     <AppShell>
       <PageShell
@@ -955,10 +983,10 @@ export default function PatientAppointmentsPage() {
           <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
         ) : bookings.length === 0 ? (
           <div className="card" style={{ padding: 44, textAlign: "center" }}>
-            <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 600, marginBottom: 6 }}>
+            <div style={{ fontFamily: "var(--font-display)", fontSize: "var(--font-size-lg)", fontWeight: 600, marginBottom: 6 }}>
               No appointments yet
             </div>
-            <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16 }}>
+            <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)", marginBottom: 16 }}>
               Book your first appointment to see it here.
             </div>
             <Link to={ROUTES.PATIENT.HOSPITALS} className="btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none", padding: "10px 20px" }}>
@@ -978,7 +1006,7 @@ export default function PatientAppointmentsPage() {
                     onClick={() => setActiveTab(t.key)}
                     style={{
                       background: "none", border: "none", cursor: "pointer", padding: "10px 6px", marginRight: 18,
-                      fontSize: 13.5, fontWeight: 700, color: isActive ? "var(--color-primary)" : "var(--color-text-muted)",
+                      fontSize: "var(--font-size-base)", fontWeight: 700, color: isActive ? "var(--color-primary)" : "var(--color-text-muted)",
                       borderBottom: isActive ? "2.5px solid var(--color-primary)" : "2.5px solid transparent",
                     }}
                   >
@@ -988,7 +1016,11 @@ export default function PatientAppointmentsPage() {
               })}
             </div>
 
-            {showHeroCard && <HeroAppointment b={hero} ownAwpid={ownAwpid} onCancel={handleCancel} onReschedule={setRescheduleTarget} />}
+            {showHeroCard && (
+              <div id={`appt-${hero.patient_booking_id}`} style={flashStyle(flashId, hero)}>
+                <HeroAppointment b={hero} ownAwpid={ownAwpid} onCancel={handleCancel} onReschedule={setRescheduleTarget} />
+              </div>
+            )}
 
             <StatsRow stats={listStats} activeTab={activeTab} onSetTab={setActiveTab} />
 
@@ -996,7 +1028,7 @@ export default function PatientAppointmentsPage() {
               <div style={{
                 display: "flex", gap: 10, alignItems: "flex-start", padding: "12px 16px",
                 borderRadius: 10, background: "var(--color-surface)", border: "1px solid var(--color-border)", marginBottom: 22,
-                fontSize: 12, color: "var(--color-text-secondary)", lineHeight: 1.7,
+                fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)", lineHeight: 1.7,
               }}>
                 <MapPin size={14} style={{ flexShrink: 0, marginTop: 1, color: "var(--color-text-muted)" }} />
                 <div>
@@ -1030,11 +1062,11 @@ export default function PatientAppointmentsPage() {
                 )}
                 <button
                   className="btn-outline" onClick={() => setShowFilters(v => !v)}
-                  style={{ fontSize: 12, padding: "8px 14px", display: "flex", alignItems: "center", gap: 6 }}
+                  style={{ fontSize: "var(--font-size-sm)", padding: "8px 14px", display: "flex", alignItems: "center", gap: 6 }}
                 >
                   <Filter size={13} /> Filter {(familyFilter || doctorFilter || dateFrom || dateTo) && <span style={{ color: "var(--color-accent)" }}>•</span>}
                 </button>
-                <button className="btn-outline" style={{ fontSize: 12, padding: "8px 14px" }} onClick={refetch}>
+                <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "8px 14px" }} onClick={refetch}>
                   Refresh
                 </button>
               </div>
@@ -1074,7 +1106,7 @@ export default function PatientAppointmentsPage() {
                   </div>
                   {hasActiveFilters && (
                     <div style={{ display: "flex", alignItems: "flex-end" }}>
-                      <button className="btn-outline" onClick={clearFilters} style={{ fontSize: 12, padding: "8px 14px", display: "flex", alignItems: "center", gap: 5 }}>
+                      <button className="btn-outline" onClick={clearFilters} style={{ fontSize: "var(--font-size-sm)", padding: "8px 14px", display: "flex", alignItems: "center", gap: 5 }}>
                         <X size={13} /> Clear
                       </button>
                     </div>
@@ -1091,7 +1123,7 @@ export default function PatientAppointmentsPage() {
             `}</style>
 
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-              <span className={`dot-label ${activeTab === "cancelled" ? "dot-label--gold" : "dot-label--green"}`} style={{ fontSize: 11, letterSpacing: "0.08em" }}>
+              <span className={`dot-label ${activeTab === "cancelled" ? "dot-label--gold" : "dot-label--green"}`} style={{ fontSize: "var(--font-size-xs)", letterSpacing: "0.08em" }}>
                 {activeListLabel.toUpperCase()} ({activeList.length})
               </span>
             </div>
@@ -1099,12 +1131,13 @@ export default function PatientAppointmentsPage() {
             {activeList.length > 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 {apptPaging.pageItems.map(b => (
+                  <div key={b.patient_booking_id} id={`appt-${b.patient_booking_id}`} style={flashStyle(flashId, b)}>
                   <AppointmentRow
-                    key={b.patient_booking_id} b={b} ownAwpid={ownAwpid}
+                    b={b} ownAwpid={ownAwpid}
                     onCancel={handleCancel}
                     onReschedule={setRescheduleTarget}
-                    onOpenPrescriptions={() => navigate(ROUTES.PATIENT.PRESCRIPTIONS)}
                   />
+                  </div>
                 ))}
                 <PaginationControls pagination={apptPaging.pagination} page={apptPaging.page} pageSize={apptPaging.pageSize}
                   onPageChange={apptPaging.setPage} onPageSizeChange={apptPaging.setPageSize} pageSizeOptions={[5, 10, 20]} />
@@ -1112,7 +1145,7 @@ export default function PatientAppointmentsPage() {
             ) : (
               <div className="card" style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)" }}>
                 {hasActiveFilters ? (
-                  <>Nothing matches these filters. <button onClick={clearFilters} className="btn-outline" style={{ fontSize: 12, padding: "5px 12px", marginLeft: 8 }}>Clear filters</button></>
+                  <>Nothing matches these filters. <button onClick={clearFilters} className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "5px 12px", marginLeft: 8 }}>Clear filters</button></>
                 ) : (
                   <>No {activeTab} appointments{activeTab === "upcoming" && !hero ? " — book one to see it here." : "."}</>
                 )}
@@ -1125,7 +1158,7 @@ export default function PatientAppointmentsPage() {
                   onClick={loadMoreBookings}
                   disabled={bookingsLoadingMore}
                   className="btn-outline"
-                  style={{ padding: "8px 20px", fontSize: 12 }}>
+                  style={{ padding: "8px 20px", fontSize: "var(--font-size-sm)" }}>
                   {bookingsLoadingMore ? "Loading…" : `Load more (${bookingsPagination?.total_count - bookings.length} more)`}
                 </button>
               </div>

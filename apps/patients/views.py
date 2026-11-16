@@ -1099,6 +1099,7 @@ class PortalInvoiceReceiptPDFView(APIView):
             return error("The bill could not be opened. Please try again.")
         return success(data={
             "file_data": url,
+            "download_url": blob_storage.signed_url(doc.file_name.name, download_name=f"{inv.invoice_number}.pdf"),
             "file_name": f"{inv.invoice_number}.pdf",
             "mime_type": "application/pdf",
             "medical_document_id": doc.pk,       # so the app can open the bill like any other document of the patient
@@ -1146,6 +1147,7 @@ def _booking_row(b, today):
     floor = None
     doctor_photo = None
     doctor_specialisation = ""
+    doctor_experience = None
     try:
         ensure_hospital_db(b.hospital.db_name)
         appt = Appointment.objects.using(b.hospital.db_name).select_related("doctor", "room__floor").get(pk=b.appointment_id)
@@ -1164,6 +1166,7 @@ def _booking_row(b, today):
                 doctor_photo = blob_storage.signed_url(staff_obj.photo) or None
             if staff_obj:
                 doctor_specialisation = staff_obj.specialisation or ""
+                doctor_experience = getattr(staff_obj, "experience_years", None)
 
         # Self-heal every ledger field that a STAFF-side action can
         dirty_fields = []
@@ -1210,6 +1213,7 @@ def _booking_row(b, today):
         "doctor": b.doctor_name,
         "doctor_photo": doctor_photo,
         "doctor_specialisation": doctor_specialisation,
+        "doctor_experience_years": doctor_experience,
         # So "Book follow-up" can deep-link straight to this same
         "doctor_id": doctor_id,
         "date": str(b.scheduled_date),
@@ -1771,55 +1775,43 @@ class PortalPrescriptionListView(APIView):
         results.sort(key=lambda r: r["created_at"], reverse=True)
         page_items, meta = paginate_list(request, results)
         return Response({"results": page_items, "pagination": meta})
-class PortalPrescriptionReceiptPDFView(APIView):
-    """GET /api/v1/portal/prescriptions/<hospital_db>/<pk>/receipt/"""
-    permission_classes = [IsPatient]
-
-    def get(self, request, hospital_db, pk):
-        import base64
-        from apps.opd.models import Appointment, Prescription
-        from apps.opd.pdf import generate_prescription_pdf
-        from apps.hospital_patients.models import HospitalPatient
-
-        if not Hospital.objects.using("default").filter(db_name=hospital_db, is_active=True).exists():
-            return error("Unknown hospital.")
-        ensure_hospital_db(hospital_db)
-
-        try:
-            # NOT prefetch_related("items") — under this app's custom
-            rx = Prescription.objects.using(hospital_db).select_related("encounter__appointment__doctor").get(pk=pk)
-        except Prescription.DoesNotExist:
-            return not_found("Prescription not found.")
-
-        try:
-            appt = Appointment.objects.using(hospital_db).select_related("branch_department__branch").get(pk=rx.encounter.appointment_id)
-            patient = HospitalPatient.objects.using(hospital_db).get(pk=appt.patient_id)
-        except (Appointment.DoesNotExist, HospitalPatient.DoesNotExist, AttributeError):
-            return not_found("Prescription not found.")
-
-        acct = accounts().get(pk=request.user.pk)
-        if patient.awpid != acct.awpid:
-            from apps.patients.models import PatientRelationship
-            is_family = PatientRelationship.objects.using("default").filter(
-                guardian__awpid=acct.awpid, dependent__awpid=patient.awpid,
-            ).exists()
-            if not is_family:
-                return error("This prescription does not belong to you.")
-
-        hospital = Hospital.objects.using("default").filter(db_name=hospital_db).first()
-        # The prescription is already a stored document (made when it was issued); this makes it only if it is missing.
-        from apps.opd.archive import store_prescription_document
-        doc = store_prescription_document(rx, hospital_db, hospital.pk if hospital else None)
-        url = blob_storage.signed_url(doc.file_name.name) if doc else ""
-        if not url:
-            return error("The prescription could not be opened. Please try again.")
-        rx_label = rx.rx_number or str(rx.pk)[:8]
-        return success(data={
-            "file_data": url,
-            "file_name": f"Prescription-{rx_label}.pdf",
-            "mime_type": "application/pdf",
-        })
 # ── My Profile ──────────────────────────────────────────────────────────────
+
+class PortalEmailChangeRequestOTPView(APIView):
+    """POST /api/v1/portal/profile/email-change/request-otp/  body: {email}. Sends a code to the NEW address; entering it proves the
+    patient owns that address. The email itself is saved by PortalProfileView.patch, which needs the action token the verified code gives."""
+    permission_classes = [IsPatient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+
+    def post(self, request):
+        from core.auth.otp import create_otp, mask_identifier, OTPError, Purpose
+        from core.messaging import send_otp_email
+        from core.validation import validate_email_domain
+
+        try:
+            acct = accounts().get(pk=request.user.pk)
+        except Patient.DoesNotExist:
+            return not_found("Account not found.")
+
+        new_email = (request.data.get("email") or "").strip().lower()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", new_email) or len(new_email) > 254:
+            return error("Enter a valid email address.", errors={"email": "Invalid format."})
+        if new_email == (acct.email or "").lower():
+            return error("That is already your email address.", errors={"email": "Unchanged."})
+        if accounts().filter(email__iexact=new_email).exclude(pk=acct.pk).exists():
+            return error("Another account already uses this email address.", errors={"email": "Already in use."})
+        ok, reason = validate_email_domain(new_email)
+        if not ok:
+            return error(reason, errors={"email": reason})
+        try:
+            code, _channel = create_otp(Purpose.EMAIL_CHANGE_PATIENT, new_email, target_type="patient", target_id=acct.pk)
+        except OTPError as exc:
+            return error(str(exc))
+        if not send_otp_email(new_email, code, "email change"):
+            return error("Couldn't send the verification code right now. Please try again shortly.")
+        return success(data={"masked_identifier": mask_identifier(new_email)}, message=f"Verification code sent to {mask_identifier(new_email)}.")
+
 
 class PortalMobileChangeRequestOTPView(APIView):
     """POST /api/v1/portal/profile/mobile-change/request-otp/"""
@@ -1855,6 +1847,9 @@ class PortalMobileChangeRequestOTPView(APIView):
 
         data = {"masked_identifier": mask_identifier(email)}
         return success(data=data, message=f"Verification code sent to {mask_identifier(email)}.")
+from apps.patients.profile_details import PROFILE_DETAIL_FIELDS, profile_details_from as _profile_details_from
+
+
 class PortalProfileView(APIView):
     """GET  /api/v1/portal/profile/  — the logged-in patient's own account details."""
     permission_classes = [IsPatient]
@@ -1870,13 +1865,14 @@ class PortalProfileView(APIView):
             "awpid":         acct.awpid,
             "full_name":     acct.full_name,
             "email":         acct.email,
-            "mobile":        "",                       # stored only scrambled; the screen says "on file"
+            "mobile":        acct.mobile or "",        # the patient sees their own sign-in number; hospitals never get it from here
             "mobile_on_file": bool(acct.mobile),
             "gender":        acct.gender,
             "date_of_birth": acct.date_of_birth,
             "created_at":    acct.created_at,
             "last_login":    acct.last_login,
             "blood_group":   identity.blood_group if identity else "",
+            **{k: getattr(acct, k) for k in PROFILE_DETAIL_FIELDS},
             "photo":         blob_storage.signed_url(acct.photo),
             "emergency_contact_name":     acct.emergency_contact_name,
             "emergency_contact_phone":    acct.emergency_contact_phone,
@@ -1933,6 +1929,23 @@ class PortalProfileView(APIView):
             if mobile_changed:
                 logger.info("Patient mobile number changed via OTP re-verification: "
                             "account_id=%s awpid=%s", acct.pk, acct.awpid)
+        if "email" in d:
+            from core.auth.otp import decode_action_token, OTPError, Purpose
+            new_email = (d.get("email") or "").strip().lower()
+            if new_email != (acct.email or "").lower():
+                if not new_email:
+                    return error("Email can't be blank.", errors={"email": "Required."})
+                try:
+                    payload = decode_action_token(d.get("email_action_token") or "", Purpose.EMAIL_CHANGE_PATIENT)
+                except OTPError as exc:
+                    return error(str(exc), errors={"email": "Verification required."})
+                if payload.get("target_id") != acct.pk or payload.get("identifier") != new_email:
+                    return error("Verification does not match this account.", errors={"email": "Verification required."})
+                if accounts().filter(email__iexact=new_email).exclude(pk=acct.pk).exists():
+                    return error("Another account already uses this email address.", errors={"email": "Already in use."})
+                acct.email = new_email
+                fields.append("email")
+                logger.info("Patient email changed via OTP verification: account_id=%s awpid=%s", acct.pk, acct.awpid)
         if "gender" in d:
             gender = (d.get("gender") or "").strip().upper()
             if gender and gender not in ("M", "F", "O"):
@@ -1962,6 +1975,11 @@ class PortalProfileView(APIView):
         if "emergency_contact_relation" in d:
             acct.emergency_contact_relation = (d.get("emergency_contact_relation") or "").strip()
             fields.append("emergency_contact_relation")
+        for key, value in _profile_details_from(d).items():
+            if isinstance(value, Response):
+                return value
+            setattr(acct, key, value)
+            fields.append(key)
         old_photo_key = acct.photo
         if "photo" in d:
             photo = d.get("photo") or ""
@@ -1992,13 +2010,15 @@ class PortalProfileView(APIView):
             "awpid":         acct.awpid,
             "full_name":     acct.full_name,
             "email":         acct.email,
-            "mobile":        "",
+            "mobile":        (mobile_of(d["mobile"].strip()) if str(d.get("mobile") or "").strip() else acct.mobile) or "",
             "mobile_on_file": bool(acct.mobile or d.get("mobile")),
             "gender":        acct.gender,
             "date_of_birth": acct.date_of_birth,
             "emergency_contact_name":     acct.emergency_contact_name,
             "emergency_contact_phone":    acct.emergency_contact_phone,
             "emergency_contact_relation": acct.emergency_contact_relation,
+            **{k: getattr(acct, k) for k in PROFILE_DETAIL_FIELDS},
+            "blood_group":   acct.blood_group,
             "photo":         blob_storage.signed_url(acct.photo),
         })
 class PortalHealthSummaryView(APIView):
@@ -2120,6 +2140,8 @@ class PortalHealthTimelineView(APIView):
             for item in roadmap:
                 if not item.get("administered_date"):
                     continue
+                if item.get("source") in ("extracted", "self_reported"):   # read from an uploaded file or typed by the patient: not a record the system made
+                    continue
                 entries.append({
                     "date":      item["administered_date"],
                     "type":      "vaccination",
@@ -2138,6 +2160,8 @@ class PortalHealthTimelineView(APIView):
         try:
             for v in history_readings(target_awpid, limit):
                 if not (v["height_cm"] or v["weight_kg"]):
+                    continue
+                if v.get("source") == "extracted":                         # read from an uploaded file, not measured by the system
                     continue
                 bits = []
                 if v["height_cm"]:

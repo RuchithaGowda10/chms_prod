@@ -22,8 +22,8 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
         {/* Photo */}
         <div style={{
           width: 84, height: 84, borderRadius: 12, background: "var(--color-primary-light)", flexShrink: 0,
-          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, fontWeight: 700,
-          color: "var(--color-primary)", overflow: "hidden",
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: "var(--font-size-h1)", fontWeight: 700,
+          color: "var(--color-primary-text, var(--color-primary))", overflow: "hidden",
         }}>
           {d.photo
             ? <img src={d.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -32,15 +32,15 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
 
         {/* Identity */}
         <div style={{ flex: "1 1 260px", minWidth: 0 }}>
-          <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 18 }}>{d.name}</div>
+          <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-lg)" }}>{d.name}</div>
           {hospital && (
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 5 }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 5 }}>
               <Building2 size={12} style={{ flexShrink: 0 }} />
               {hospital}{city ? `, ${city}` : ""}
               {d.distance_km != null && <span style={{ fontWeight: 700 }}>· {d.distance_km} km away</span>}
             </div>
           )}
-          <div style={{ fontSize: 13, color: "var(--color-text-secondary)", marginTop: 6 }}>
+          <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", marginTop: 6 }}>
             {d.specialisation || "Specialisation not listed"}
             {d.experience_years != null && ` · ${d.experience_years} years experience`}
           </div>
@@ -61,15 +61,15 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
         <div style={{ flex: "0 0 auto", textAlign: "right", minWidth: 160 }}>
           {d.consultation_fee ? (
             <>
-              <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 22 }}>
+              <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--font-size-xl)" }}>
                 ₹{d.consultation_fee}
               </div>
-              <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginBottom: 10 }}>
+              <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginBottom: 10 }}>
                 Per consultation
               </div>
             </>
           ) : (
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 10 }}>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 10 }}>
               Fee not listed
             </div>
           )}
@@ -78,7 +78,7 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
               onClick={(e) => { e.stopPropagation(); onBook?.(); }}
               style={{
                 padding: "9px 18px", borderRadius: "var(--radius-button)", border: "none",
-                background: "var(--color-accent)", color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer",
+                background: "var(--color-accent)", color: "#fff", fontWeight: 700, fontSize: "var(--font-size-base)", cursor: "pointer",
                 whiteSpace: "nowrap",
               }}
             >
@@ -88,7 +88,7 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
               onClick={(e) => { e.stopPropagation(); onViewProfile?.(); }}
               style={{
                 padding: "8px 18px", borderRadius: "var(--radius-button)", border: "1.5px solid var(--color-primary)",
-                background: "transparent", color: "var(--color-primary)", fontWeight: 700, fontSize: 12, cursor: "pointer",
+                background: "transparent", color: "var(--color-primary-text, var(--color-primary))", fontWeight: 700, fontSize: "var(--font-size-sm)", cursor: "pointer",
                 whiteSpace: "nowrap",
               }}
             >
@@ -103,7 +103,7 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
           {expanded && (
             <div style={{ padding: "0 20px 16px", display: "grid", gap: 12 }}>
               {d.bio && (
-                <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.6 }}>
+                <div style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", lineHeight: 1.6 }}>
                   {d.bio}
                 </div>
               )}
@@ -112,7 +112,7 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
                   <div className="stat-label" style={{ marginBottom: 6 }}>Qualifications</div>
                   <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 3 }}>
                     {qualifications.map(q => (
-                      <li key={q} style={{ fontSize: 13, color: "var(--color-text-secondary)" }}>{q}</li>
+                      <li key={q} style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)" }}>{q}</li>
                     ))}
                   </ul>
                 </div>
@@ -134,7 +134,7 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
               onClick={(e) => { e.stopPropagation(); setExpanded(v => !v); }}
               style={{
                 display: "flex", alignItems: "center", gap: 4, background: "none", border: "none", cursor: "pointer",
-                fontSize: 12, fontWeight: 700, color: "var(--color-primary)", padding: 0,
+                fontSize: "var(--font-size-sm)", fontWeight: 700, color: "var(--color-primary-text, var(--color-primary))", padding: 0,
               }}
             >
               {expanded ? "View less" : "View more"}

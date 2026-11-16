@@ -7,6 +7,7 @@ from datetime import date
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.views import APIView
+from rest_framework.response import Response
 from apps.patients.services import resolve_target_awpid_and_dob
 from core.api.permissions import (
     IsDoctorOrNurse,
@@ -27,8 +28,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from core import utils as _qt
 from core import storage as blob_storage
 from apps.documents.lib_roadmap import schedule_dict, template_dict, vaccination_rule_dict
-from core.validation import validate_data_uri, FileValidationError
 from core.utils import age_years_months
+from apps.patients.profile_details import PROFILE_DETAIL_FIELDS, profile_details_from
+from core.validation import validate_data_uri, FileValidationError
 from apps.documents.lib_documents import PATIENT_NOT_FOUND, get_patient, parse_date, text as _text
 from apps.documents.lib_vitals import add_percentiles
 from apps.documents.lib_roadmap import active_schedule, rules_for, schedule_usage
@@ -655,7 +657,6 @@ class BirthHistoryView(APIView):
                    resource_id=bh.pk, patient_id=patient,
                    metadata={"changed": changed, "replaced_other_hospitals_copy": replaced})
         return success(data=BirthHistorySerializer(bh).data, message="Birth history updated.")
-_MAX_CERTIFICATE_CHARS = 15_500_000      # about 11 MB of base64, the same cap as document uploads
 def _account(request):
     return accounts().get(pk=request.user.pk)
 # ── growth ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -680,86 +681,30 @@ class PortalGrowthView(APIView):
             "latest": series[-1] if series else None,
             "percentile_available": is_minor and add_percentiles(series, gender, dob),
         })
-# ── roadmaps ──────────────────────────────────────────────────────────────────────────────────────────────────────
-class PortalVaccinationListView(APIView):
-    permission_classes = [IsPatient]
-
-    def get(self, request):
-        from apps.documents.lib_roadmap import build_roadmap, summarize_roadmap
-
-        awpid, dob, err = resolve_target_awpid_and_dob(request)
-        if err:
-            return err
-        roadmap = build_roadmap(awpid, dob, rules_for("vaccination"))
-        summary = summarize_roadmap(roadmap)
-        return success(data={"date_of_birth": dob, "roadmap": roadmap, "completed_count": summary["completed_count"],
-                             "total_count": summary["total_count"], "next_recommended": summary["next_recommended"],
-                             "stats": summary["stats"]})
-# ── vaccination uploads ───────────────────────────────────────────────────────────────────────────────────────────
-class PortalVaccinationUploadView(APIView):
-    """Body: {vaccine_name, administered_date, scheduled_label?, patient_awpid?, file_data?}."""
-    permission_classes = [IsPatient]
-
-    def post(self, request):
-        awpid, _dob, err = resolve_target_awpid_and_dob(request)
-        if err:
-            return err
-        d = request.data
-        name = text(d, "vaccine_name")
-        if not name:
-            return error("Vaccine name is required.", errors={"vaccine_name": "Required."})
-        if not d.get("administered_date"):
-            return error("Administered date is required.", errors={"administered_date": "Required."})
-        given_on, err = parse_date(d["administered_date"], "administered_date", "Administered date")
-        if err:
-            return err
-
-        file_key = d.get("file_data") or ""
-        if file_key:
-            if len(file_key) > _MAX_CERTIFICATE_CHARS:
-                return error("File is too large. Please upload a smaller file (under ~11MB).")
-            try:
-                validate_data_uri(file_key)
-            except FileValidationError as exc:
-                return error(str(exc), errors={"file_data": str(exc)})
-            # a dose record keeps no file of its own (the roadmap reads record.document), so a certificate is refused rather than dropped
-            return error("A certificate can't be attached to a dose record.", errors={"file_data": "Not supported."})
-
-        record = ImmunizationRecord.objects.using("default").create(
-            patient=Patient.objects.using("default").filter(awpid=awpid).first(), vaccine_name=name, scheduled_label=text(d, "scheduled_label"), administered_date=given_on,
-            source=ImmunizationRecord.SOURCE_SELF_REPORTED, verification_status=ImmunizationRecord.STATUS_PENDING)
-        return success(data={"immunization_record_id": record.pk, "vaccine_name": record.vaccine_name,
-                             "administered_date": str(record.administered_date),
-                             "verification_status": record.verification_status},
-                       message="Submitted. This will show as pending review until a doctor confirms it.")
-class PortalVaccinationFileView(APIView):
-    """One certificate. The roadmap only says has_certificate; the file is fetched here, for the account or its family."""
-    permission_classes = [IsPatient]
-
-    def get(self, request, record_id):
-        record = ImmunizationRecord.objects.using("default").filter(pk=record_id).first()
-        if not record:
-            return not_found("Vaccination record not found.")
-        account = _account(request)
-        owner_awpid = record.patient.awpid if record.patient_id else ""
-        if owner_awpid != account.awpid and not PatientRelationship.objects.using("default").filter(
-                guardian__awpid=account.awpid, dependent__awpid=owner_awpid).exists():
-            return error("This record does not belong to you.", status=403)
-        doc = record.document
-        if not doc or not doc.file_name:
-            return not_found("No certificate has been uploaded for this record.")
-        return success(data={"file_data": blob_storage.signed_url(doc.file_name.name),
-                             "file_name": records.display_name(doc), "mime_type": records.mime_of(doc)})
 # ── family ────────────────────────────────────────────────────────────────────────────────────────────────────────
 class PortalFamilyListCreateView(APIView):
     """POST body: {full_name, date_of_birth, gender?, relationship?}. A member added here and one added by a hospital's"""
     permission_classes = [IsPatient]
 
     def get(self, request):
-        return success(data={"results": PatientService.list_family_members(_account(request).awpid)})
+        members = PatientService.list_family_members(_account(request).awpid)
+        # the guardian also sees and edits the personal details of each member (blood group, address, ...)
+        people = {p.awpid: p for p in Patient.objects.using("default").filter(awpid__in=[m["awpid"] for m in members])}
+        for m in members:
+            person = people.get(m["awpid"])
+            m.update({k: (getattr(person, k, "") or "") for k in PROFILE_DETAIL_FIELDS})
+            m["photo"] = blob_storage.signed_url(person.photo) if person and person.photo else ""
+        return success(data={"results": members})
 
     def post(self, request):
         account, d = _account(request), request.data
+        details = profile_details_from(d)               # an address (and other details) may come with the new member
+        for value in details.values():
+            if isinstance(value, Response):
+                return value
+        _dob, dob_error = parse_date(d.get("date_of_birth"), "date_of_birth", "Date of birth")
+        if dob_error:
+            return dob_error
         try:
             member = PatientService.add_family_member(
                 guardian_awpid=account.awpid, guardian_mobile=account.mobile,
@@ -767,19 +712,59 @@ class PortalFamilyListCreateView(APIView):
                       "gender": d.get("gender", ""), "relationship": d.get("relationship", "other")})
         except ValueError as exc:
             return error(str(exc))
+        if member.get("created") and details:           # someone who already existed keeps what is on their record
+            Patient.objects.using("default").filter(awpid=member["awpid"]).update(**details)
+            member.update(details)
         return success(data=member, message="Family member added." if member.get("created")
                        else "Reconnected — their existing records are linked again.")
+def _set_member_photo(awpid, photo, member):
+    """Save (or, when empty, remove) a family member's profile photo; the caller has already checked the member is linked to the account.
+    Returns an error response, or None after adding the new signed link to `member`."""
+    person = Patient.objects.using("default").filter(awpid=awpid).first()
+    if not person:
+        return error("Family member not found.")
+    old_key = person.photo
+    if photo:
+        try:
+            mime_type = validate_data_uri(photo)
+        except FileValidationError as exc:
+            return error(str(exc), errors={"photo": str(exc)})
+        identity = blob_storage.identity_slug(name=person.full_name, identifier=person.awpid)
+        try:
+            person.photo = blob_storage.upload_data_uri(photo, prefix="patient-photos", mime_type=mime_type, category="patient-photo", identity=identity)
+        except blob_storage.StorageError as exc:
+            return error(str(exc), errors={"photo": str(exc)})
+    else:
+        person.photo = ""
+    person.save(using="default", update_fields=["photo"])
+    if old_key and old_key != person.photo:
+        blob_storage.delete(old_key)
+    member["photo"] = blob_storage.signed_url(person.photo) if person.photo else ""
+    return None
+
+
 class PortalFamilyDetailView(APIView):
     """Edit a family member, or unlink them from this account (their records stay). Only for members linked to the account."""
     permission_classes = [IsPatient]
 
     def patch(self, request, awpid):
         changes = {k: request.data.get(k) for k in ("full_name", "date_of_birth", "gender", "relationship") if k in request.data}
+        details = profile_details_from(request.data)
+        for value in details.values():
+            if isinstance(value, Response):
+                return value
         try:
             member = PatientService.update_family_member(
                 guardian_awpid=_account(request).awpid, dependent_awpid=awpid, data=changes)
         except ValueError as exc:
             return error(str(exc))
+        if details:                      # the member is known to be linked to this account (update_family_member checked)
+            Patient.objects.using("default").filter(awpid=awpid).update(**details)
+            member.update(details)
+        if "photo" in request.data:
+            failed = _set_member_photo(awpid, request.data.get("photo") or "", member)
+            if failed:
+                return failed
         return success(data=member, message="Family member updated.")
 
     def delete(self, request, awpid):

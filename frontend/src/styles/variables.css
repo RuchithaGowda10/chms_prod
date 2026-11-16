@@ -14,6 +14,7 @@
   /* ── Brand ─────────────────────────────────────────────────────────── */
   --color-primary:        #1B5E43;   /* deep green accent */
   --color-primary-light:  #E9F1EC;   /* pale green wash   */
+  --color-primary-text:   #1B5E43;   /* primary for small text (AA on white) */
   --color-primary-dark:   #0F3D2B;
   --color-accent:         #C9A24B;   /* muted gold — money numbers */
   --color-accent-light:   #F7F0DF;
@@ -28,12 +29,13 @@
   --color-bg:             #FAF7F2;   /* warm ivory */
   --color-surface:        #FFFFFF;
   --color-border:         #ECE7DE;
+  --color-border-strong:  color-mix(in srgb, var(--color-text-muted) 55%, var(--color-surface));   /* visible outlines for form boxes and dividers */
   --color-table-header:   #F5F1E9;
 
   /* ── Text ──────────────────────────────────────────────────────────── */
   --color-text:           #1A1F1B;
   --color-text-secondary: #3D453F;
-  --color-text-muted:     #8A9088;
+  --color-text-muted:     #6B7268;
   --color-text-disabled:  #B5BAB2;
 
   /* ── Semantic ──────────────────────────────────────────────────────── */
@@ -73,8 +75,18 @@
   --font-size-lg:         16px;
   --font-size-xl:         20px;
   --font-size-h1:         26px;
+  --font-size-display:    32px;     /* big stat numbers */
 
   /* ── Transition ────────────────────────────────────────────────────── */
   --transition-fast:      120ms ease;
   --transition-base:      200ms ease;
+}
+
+/* Patient portal: a 14px reading baseline. 12px is the floor for secondary text; the staff UI keeps its own scale.
+   AppShell toggles .portal-patient on <html> for signed-in patients. */
+html.portal-patient {
+  --font-size-xs:   12px;
+  --font-size-sm:   13px;
+  --font-size-base: 14px;
+  --font-size-md:   14px;
 }

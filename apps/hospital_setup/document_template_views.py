@@ -14,6 +14,27 @@ from apps.hospital_setup.models import DocumentTemplate
 logger = logging.getLogger(__name__)
 
 
+def _default_download_url(db, document_type):
+    """A link that saves the built-in template as an HTML file: the default is kept in the hospital's folder in the bucket (templates/defaults/)."""
+    from core import storage as blob_storage
+    from apps.hospital_setup.models import hospital_folder
+
+    try:
+        key = blob_storage.put_bytes(f"{hospital_folder(db)}/templates/defaults/{document_type}.html", default_html(document_type).encode("utf-8"), mime_type="text/html")
+    except blob_storage.StorageError:
+        return ""
+    return blob_storage.signed_url(key, download_name=f"{document_type}.html")
+
+
+def _download_url(db, document_type, row):
+    """The link that saves the template in use: the hospital's own file while it has one, else the built-in default."""
+    from core import storage as blob_storage
+
+    if row is not None and row.file:
+        return blob_storage.signed_url(row.file.name, download_name=f"{document_type}.html")
+    return _default_download_url(db, document_type)
+
+
 def _summary(db, document_type):
     info = DOCUMENT_TYPES[document_type]
     row = DocumentTemplate.objects.using(db).filter(document_type=document_type).first()
@@ -80,8 +101,10 @@ class DocumentTemplateDetailView(APIView):
     def get(self, request, document_type):
         if not self._type(document_type):
             return not_found("Unknown document type.")
-        html, source = current_template(request.hospital_db, document_type)
-        return success(data={**_summary(request.hospital_db, document_type), "html": html, "source": source})
+        db = request.hospital_db
+        html, source = current_template(db, document_type)
+        row = DocumentTemplate.objects.using(db).filter(document_type=document_type, is_active=True).first() if source == "custom" else None
+        return success(data={**_summary(db, document_type), "html": html, "source": source, "download_url": _download_url(db, document_type, row)})
 
     def put(self, request, document_type):
         if not self._type(document_type):
@@ -93,8 +116,20 @@ class DocumentTemplateDetailView(APIView):
             return error(str(exc), errors={"file": str(exc)})
         name = (request.data.get("name") or filename or f"{DOCUMENT_TYPES[document_type]['label']} template")[:100]
         db = request.hospital_db
-        DocumentTemplate.objects.using(db).update_or_create(
-            document_type=document_type, defaults={"name": name, "html": html, "is_active": True, "uploaded_by_id": request.user.pk})
+        from django.core.files.base import ContentFile
+        from core import storage as blob_storage
+
+        row = DocumentTemplate.objects.using(db).filter(document_type=document_type).first() or DocumentTemplate(document_type=document_type)
+        old_file = row.file.name if row.pk and row.file else ""
+        row._state.db = db
+        row.name, row.is_active, row.uploaded_by_id = name, True, request.user.pk
+        try:
+            row.file.save(f"{document_type}.html", ContentFile(html.encode("utf-8")), save=False)
+        except blob_storage.StorageError as exc:
+            return error(str(exc))
+        row.save(using=db)
+        if old_file and old_file != row.file.name:
+            blob_storage.delete(old_file)
         return success(data=_summary(db, document_type), message="Template saved. New documents use it.")
 
     def patch(self, request, document_type):
@@ -111,7 +146,12 @@ class DocumentTemplateDetailView(APIView):
     def delete(self, request, document_type):
         if not self._type(document_type):
             return not_found("Unknown document type.")
-        DocumentTemplate.objects.using(request.hospital_db).filter(document_type=document_type).delete()
+        from core import storage as blob_storage
+        row = DocumentTemplate.objects.using(request.hospital_db).filter(document_type=document_type).first()
+        if row is not None:
+            old_file = row.file.name
+            row.delete(using=request.hospital_db)
+            blob_storage.delete(old_file)
         return success(data=_summary(request.hospital_db, document_type), message="Back to the default template.")
 
 
@@ -122,7 +162,10 @@ class DocumentTemplateDefaultView(APIView):
     def get(self, request, document_type):
         if document_type not in DOCUMENT_TYPES:
             return not_found("Unknown document type.")
-        return success(data={"document_type": document_type, "html": default_html(document_type), "file_name": f"{document_type}.html"})
+        url = _default_download_url(request.hospital_db, document_type)
+        if not url:
+            return error("The built-in template could not be prepared. Please try again.")
+        return success(data={"document_type": document_type, "download_url": url, "file_name": f"{document_type}.html"})
 
 
 class DocumentTemplatePreviewView(APIView):

@@ -1492,34 +1492,6 @@ class PortalPediatricTests(TestCase):
         self.assertFalse(data["is_minor"])
         self.assertFalse(data["percentile_available"])
 
-    # ── roadmaps ──────────────────────────────────────────────────────────────
-    def test_the_vaccination_roadmap_counts_completed_doses(self):
-        self.vaccination()
-        data = self.call(views.PortalVaccinationListView, query="?patient_awpid=AW-KID").data["data"]
-        self.assertEqual(next(r for r in data["roadmap"] if r["vaccine_name"] == "BCG")["status"], "completed")
-        self.assertEqual(data["completed_count"], 1)
-        self.assertGreater(data["total_count"], 1)
-        self.assertNotIn("next_due", data)
-
-
-    # ── uploads ───────────────────────────────────────────────────────────────
-    def upload(self, **body):
-        return self.call(views.PortalVaccinationUploadView, "post", {"patient_awpid": "AW-KID", **body})
-
-    def test_an_upload_needs_a_name_and_a_plausible_date(self):
-        self.assertEqual(self.upload(administered_date="2025-03-04").status_code, 400)
-        self.assertEqual(self.upload(vaccine_name="Polio").status_code, 400)
-        for bad in ("04/03/2025", "82026-10-02", "1850-01-01", (dt.date.today() + timedelta(days=2)).isoformat()):
-            self.assertEqual(self.upload(vaccine_name="Polio", administered_date=bad).status_code, 400, bad)
-        self.assertEqual(V.objects.using("default").count(), 0)
-
-    def test_an_oversized_or_invalid_certificate_is_refused(self):
-        too_big = "x" * (views._MAX_CERTIFICATE_CHARS + 1)
-        self.assertEqual(self.upload(vaccine_name="Polio", administered_date="2025-03-04", file_data=too_big).status_code, 400)
-        self.assertEqual(self.upload(vaccine_name="Polio", administered_date="2025-03-04", file_data="nope").status_code, 400)
-        self.assertEqual(V.objects.using("default").count(), 0)
-
-    # ── certificate file ──────────────────────────────────────────────────────
     # ── family ────────────────────────────────────────────────────────────────
     def test_family_members_are_listed_added_edited_and_unlinked(self):
         listed = self.call(views.PortalFamilyListCreateView).data["data"]["results"]

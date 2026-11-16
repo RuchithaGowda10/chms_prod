@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
+import ReportsTabs from "../../components/patient/ReportsTabs";
 import { useToast }  from "../../hooks/useToast";
 import apiClient      from "../../services/api.client";
 import API_ENDPOINTS  from "../../config/api.config";
@@ -74,7 +75,8 @@ export default function EmergencyQRPage() {
   return (
     <AppShell>
       <PageShell title="Emergency QR">
-        <div style={{ fontSize: 12.5, color: "var(--color-text-muted)", marginBottom: 20, marginTop: -8, display: "flex", alignItems: "flex-start", gap: 6, maxWidth: 560 }}>
+        <ReportsTabs />
+        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 20, marginTop: -8, display: "flex", alignItems: "flex-start", gap: 6, maxWidth: 560 }}>
           <ShieldAlert size={14} style={{ marginTop: 1, flexShrink: 0 }} />
           <span>
             For emergencies at a hospital outside our network. Generate a code, show it on this
@@ -84,7 +86,7 @@ export default function EmergencyQRPage() {
         </div>
 
         <div className="card" style={{ padding: 20, maxWidth: 480 }}>
-          <label style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, display: "block" }}>
+          <label style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 6, display: "block" }}>
             Who is this for?
           </label>
           <select
@@ -104,7 +106,7 @@ export default function EmergencyQRPage() {
               className="btn-primary"
               onClick={startGenerate}
               disabled={generating}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, padding: "9px 20px" }}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-base)", padding: "9px 20px" }}
             >
               <QrCode size={15} />
               {generating ? "Generating…" : expired ? "Generate a new code" : `Generate QR for ${targetLabel}`}
@@ -115,12 +117,12 @@ export default function EmergencyQRPage() {
                 <img src={result.qr_image} alt="Emergency QR code" width={220} height={220} style={{ display: "block" }} />
               </div>
 
-              <div style={{ fontSize: 13, fontWeight: 600 }}>
+              <div style={{ fontSize: "var(--font-size-base)", fontWeight: 600 }}>
                 For {targetLabel}
               </div>
 
               <div style={{
-                display: "flex", alignItems: "center", gap: 6, fontSize: 12.5,
+                display: "flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-sm)",
                 color: secondsLeft <= 60 ? "var(--color-danger, #b91c1c)" : "var(--color-text-muted)",
                 fontWeight: secondsLeft <= 60 ? 700 : 400,
               }}>
@@ -132,14 +134,14 @@ export default function EmergencyQRPage() {
                   className="btn-secondary"
                   onClick={startGenerate}
                   disabled={generating}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, padding: "7px 14px" }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-sm)", padding: "7px 14px" }}
                 >
                   <RefreshCw size={13} /> New code
                 </button>
                 <button
                   className="btn-secondary"
                   onClick={copyLink}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, padding: "7px 14px" }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-sm)", padding: "7px 14px" }}
                 >
                   <Copy size={13} /> Copy link
                 </button>
@@ -148,7 +150,7 @@ export default function EmergencyQRPage() {
           )}
 
           {expired && (
-            <div style={{ marginTop: 12, fontSize: 12, color: "var(--color-danger, #b91c1c)" }}>
+            <div style={{ marginTop: 12, fontSize: "var(--font-size-sm)", color: "var(--color-danger, #b91c1c)" }}>
               This code has expired. Generate a new one to show it again.
             </div>
           )}

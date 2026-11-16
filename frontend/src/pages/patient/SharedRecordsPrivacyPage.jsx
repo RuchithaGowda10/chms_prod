@@ -9,11 +9,9 @@ import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import { useToast } from "../../hooks/useToast";
 import { usePatientContext } from "../../context/PatientContext";
-import apiClient from "../../services/api.client";
-import API_ENDPOINTS from "../../config/api.config";
+import { patientApi } from "../../api/patient";
 import { TEST_CATEGORY_LABELS as CATEGORY_LABELS } from "../../constants/labels";
 
-const body = (res) => res?.data?.data ?? res?.data ?? {};
 
 // A type is whatever Platform Admin configured ("x_ray_report" → "X ray report"); "" = no type fit the document.
 const kindLabel = (k) => (k ? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ") : "Unable to classify");
@@ -43,15 +41,15 @@ function Dialog({ title, message, actions, onClose }) {
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,20,.42)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
       <div onClick={(e) => e.stopPropagation()} className="card" style={{ width: "min(420px,100%)", padding: 22 }}>
-        <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>{title}</h3>
-        <p style={{ margin: "0 0 16px", fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>{message}</p>
+        <h3 style={{ margin: "0 0 8px", fontSize: "var(--font-size-lg)" }}>{title}</h3>
+        <p style={{ margin: "0 0 16px", fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", lineHeight: 1.5 }}>{message}</p>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {actions.map((a, i) => (
             <button key={i} onClick={() => { onClose(); a.onClick?.(); }}
               className={a.primary ? "btn-primary" : "btn-outline"}
               style={{ width: a.sub ? "100%" : "auto", alignSelf: a.sub ? "stretch" : "flex-end", textAlign: a.sub ? "left" : "center", padding: a.sub ? "9px 13px" : "8px 14px" }}>
               <span style={{ fontWeight: 600 }}>{a.label}</span>
-              {a.sub && <span style={{ display: "block", fontSize: 11, fontWeight: 400, color: a.primary ? "rgba(255,255,255,.85)" : "var(--color-text-muted)" }}>{a.sub}</span>}
+              {a.sub && <span style={{ display: "block", fontSize: "var(--font-size-xs)", fontWeight: 400, color: a.primary ? "rgba(255,255,255,.85)" : "var(--color-text-muted)" }}>{a.sub}</span>}
             </button>
           ))}
         </div>
@@ -85,7 +83,7 @@ function StatusPill({ state, onClick, small }) {
     <button onClick={onClick} title="What a doctor sees when you share your records"
       style={{
         display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
-        font: "inherit", fontSize: small ? 10 : 10.5, fontWeight: 600, letterSpacing: ".02em",
+        font: "inherit", fontSize: "var(--font-size-xs)", fontWeight: 600, letterSpacing: ".02em",
         borderRadius: 999, padding: small ? "3px 10px" : "4px 12px", minWidth: small ? 0 : 78, cursor: "pointer",
         border: `1px solid ${on ? "var(--color-primary)" : "var(--color-border)"}`,
         background: on ? "var(--color-primary-soft, rgba(21,119,74,.10))" : "var(--color-surface, #fff)",
@@ -107,15 +105,15 @@ function MultiFilter({ label, options, selected, onChange }) {
     <div style={{ position: "relative" }}>
       <button onClick={() => setOpen((o) => !o)}
         className="btn-outline"
-        style={{ fontSize: 12.5, padding: "7px 10px", display: "inline-flex", alignItems: "center", gap: 7,
-          ...(active ? { borderColor: "var(--color-primary)", color: "var(--color-primary)" } : {}) }}>
+        style={{ fontSize: "var(--font-size-sm)", padding: "7px 10px", display: "inline-flex", alignItems: "center", gap: 7,
+          ...(active ? { borderColor: "var(--color-primary)", color: "var(--color-primary-text, var(--color-primary))" } : {}) }}>
         {label}{active ? ` · ${selected.length}` : ""}<ChevronDown size={12} />
       </button>
       {open && (
         <>
           <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 20 }} />
           <div className="card" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 30, minWidth: 230, padding: 6 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 8px 8px", borderBottom: "1px solid var(--color-border)", marginBottom: 4, fontSize: 10.5, textTransform: "uppercase", letterSpacing: ".05em", color: "var(--color-text-muted)", fontWeight: 600 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 8px 8px", borderBottom: "1px solid var(--color-border)", marginBottom: 4, fontSize: "var(--font-size-xs)", textTransform: "uppercase", letterSpacing: ".05em", color: "var(--color-text-muted)", fontWeight: 600 }}>
               <span>{label}</span>
               <span>
                 <button onClick={() => onChange(options.map((o) => o.value))} style={linkBtn}>All</button>
@@ -124,11 +122,11 @@ function MultiFilter({ label, options, selected, onChange }) {
               </span>
             </div>
             {options.map((o) => (
-              <label key={o.value} style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 8px", borderRadius: 6, fontSize: 12.5, cursor: "pointer" }}>
+              <label key={o.value} style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 8px", borderRadius: 6, fontSize: "var(--font-size-sm)", cursor: "pointer" }}>
                 <input type="checkbox" checked={selected.includes(o.value)}
                   onChange={(e) => onChange(e.target.checked ? [...selected, o.value] : selected.filter((v) => v !== o.value))} />
                 <span style={{ flex: 1 }}>{o.label}</span>
-                <span style={{ fontFamily: "monospace", fontSize: 10.5, color: "var(--color-text-muted)" }}>{o.count}</span>
+                <span style={{ fontFamily: "monospace", fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>{o.count}</span>
               </label>
             ))}
           </div>
@@ -137,7 +135,7 @@ function MultiFilter({ label, options, selected, onChange }) {
     </div>
   );
 }
-const linkBtn = { font: "inherit", fontSize: 11, fontWeight: 600, color: "var(--color-primary)", background: "none", border: 0, cursor: "pointer", textTransform: "none", letterSpacing: 0 };
+const linkBtn = { font: "inherit", fontSize: "var(--font-size-xs)", fontWeight: 600, color: "var(--color-primary-text, var(--color-primary))", background: "none", border: 0, cursor: "pointer", textTransform: "none", letterSpacing: 0 };
 
 // debounce a fast-changing value (the search box) so it drives one request
 function useDebounced(value, ms) {
@@ -154,7 +152,7 @@ function Pager({ meta, onPage }) {
   const { page, total_pages, has_next, has_previous } = meta;
   if (total_pages <= 1) return null;
   const btn = (dis) => ({
-    display: "inline-flex", alignItems: "center", gap: 4, font: "inherit", fontSize: 12.5,
+    display: "inline-flex", alignItems: "center", gap: 4, font: "inherit", fontSize: "var(--font-size-sm)",
     padding: "6px 12px", borderRadius: 8, border: "1px solid var(--color-border)",
     background: "var(--color-surface, #fff)", cursor: dis ? "default" : "pointer",
     opacity: dis ? 0.45 : 1,
@@ -164,7 +162,7 @@ function Pager({ meta, onPage }) {
       <button style={btn(!has_previous)} disabled={!has_previous} onClick={() => onPage(page - 1)}>
         <ChevronLeft size={14} /> Prev
       </button>
-      <span style={{ fontSize: 12, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>
+      <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>
         Page {page} of {total_pages}
       </span>
       <button style={btn(!has_next)} disabled={!has_next} onClick={() => onPage(page + 1)}>
@@ -209,7 +207,7 @@ export default function SharedRecordsPrivacyPage() {
       if (kindSel.length) params.kind = kindSel.join(",");
       if (month !== "all") params.month = month;
       if (qDebounced.trim()) params.q = qDebounced.trim();
-      setData(body(await apiClient.get(API_ENDPOINTS.PORTAL.RECORDS_PRIVACY, { params })));
+      setData(await patientApi.getPrivacy(params));
     } catch (err) {
       toastApiError(err, "Could not load your privacy settings.");
     } finally { setLoading(false); }
@@ -267,11 +265,10 @@ export default function SharedRecordsPrivacyPage() {
     if (!list.length) return;
     try {
       if (list.length === 1) {
-        await apiClient.post(API_ENDPOINTS.PORTAL.RECORDS_PRIVACY_TOGGLE, { doc_id: list[0], private: makePrivate });
+        await patientApi.togglePrivacy(list[0], makePrivate);
       } else {
         // paged list → send a delta, not a full replacement set
-        await apiClient.put(API_ENDPOINTS.PORTAL.RECORDS_PRIVACY,
-          makePrivate ? { add_hidden_doc_ids: list } : { remove_hidden_doc_ids: list });
+        await patientApi.updatePrivacy(makePrivate ? { add_hidden_doc_ids: list } : { remove_hidden_doc_ids: list });
       }
       await load();
     } catch (err) { toastApiError(err, "Could not update."); }
@@ -279,15 +276,15 @@ export default function SharedRecordsPrivacyPage() {
   async function reveal(ids, scope) {
     if (!session) return;
     try {
-      await apiClient.post(API_ENDPOINTS.PORTAL.RECORDS_SHARE_REVEAL(session.token), { doc_ids: Array.isArray(ids) ? ids : [ids], scope });
+      await patientApi.revealDocuments(session.token, ids, scope);
       await load();
     } catch (err) { toastApiError(err, "Could not update."); }
   }
   async function putConfig(patch, undoPatch, msg) {
     try {
-      await apiClient.put(API_ENDPOINTS.PORTAL.RECORDS_PRIVACY, patch);
+      await patientApi.updatePrivacy(patch);
       await load();
-      if (msg) toastUndo(msg, async () => { await apiClient.put(API_ENDPOINTS.PORTAL.RECORDS_PRIVACY, undoPatch); load(); });
+      if (msg) toastUndo(msg, async () => { await patientApi.updatePrivacy(undoPatch); load(); });
     } catch (err) { toastApiError(err, "Could not update."); }
   }
 
@@ -363,7 +360,7 @@ export default function SharedRecordsPrivacyPage() {
   return (
     <AppShell>
       <PageShell title="Shared records privacy">
-        <p style={{ marginTop: -8, marginBottom: 16, fontSize: 13, color: "var(--color-text-secondary)", maxWidth: "62ch" }}>
+        <p style={{ marginTop: -8, marginBottom: 16, fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", maxWidth: "62ch" }}>
           Choose what a doctor sees when you share your records. Nothing here is hidden from you, and nothing is deleted.
         </p>
 
@@ -374,7 +371,7 @@ export default function SharedRecordsPrivacyPage() {
             {session && (
               <div className="card" style={{ padding: "11px 14px", marginBottom: 14, display: "flex", gap: 10, alignItems: "flex-start", borderColor: "var(--color-warning, #b45309)", background: "var(--color-warning-soft, #fbf3e6)" }}>
                 <Clock size={14} style={{ marginTop: 2, flexShrink: 0, color: "var(--color-warning, #b45309)" }} />
-                <span style={{ fontSize: 12, lineHeight: 1.5 }}>
+                <span style={{ fontSize: "var(--font-size-sm)", lineHeight: 1.5 }}>
                   <b>{session.requester_label || "A doctor"} is viewing your records now.</b> Showing a private record
                   asks whether it&rsquo;s <b>just this visit</b> or <b>always</b>. Locking one takes effect right away.
                 </span>
@@ -383,11 +380,11 @@ export default function SharedRecordsPrivacyPage() {
 
             {/* readout */}
             <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-              <div style={{ fontSize: 10.5, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--color-text-muted)", fontWeight: 600 }}>Visible to a doctor</div>
+              <div style={{ fontSize: "var(--font-size-xs)", letterSpacing: ".06em", textTransform: "uppercase", color: "var(--color-text-muted)", fontWeight: 600 }}>Visible to a doctor</div>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 4 }}>
-                <span style={{ fontFamily: "monospace", fontSize: 20, fontWeight: 600, color: "var(--color-primary)" }}>{shownCount} / {vaultTotal}</span>
-                <span style={{ fontSize: 12, color: "var(--color-text-secondary)" }}>records</span>
-                <span style={{ marginLeft: "auto", display: "flex", gap: 10, fontSize: 12.5 }}>
+                <span style={{ fontFamily: "monospace", fontSize: "var(--font-size-xl)", fontWeight: 600, color: "var(--color-primary-text, var(--color-primary))" }}>{shownCount} / {vaultTotal}</span>
+                <span style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)" }}>records</span>
+                <span style={{ marginLeft: "auto", display: "flex", gap: 10, fontSize: "var(--font-size-sm)" }}>
                   <button style={linkBtn} onClick={() => bulkShow(summary.showable_ids || [])}>Show all</button>
                   <span style={{ color: "var(--color-border)" }}>·</span>
                   <button style={{ ...linkBtn, color: "var(--color-text-muted)" }} onClick={() => askHide((summary.hideable_ids || []).length, "every record", () => bulkHide(summary.hideable_ids || []))}>Hide all</button>
@@ -397,7 +394,7 @@ export default function SharedRecordsPrivacyPage() {
                 <div style={{ height: "100%", width: `${vaultTotal ? (shownCount / vaultTotal) * 100 : 0}%`, background: "var(--color-primary)" }} />
               </div>
               {summary.truncated && (
-                <div style={{ marginTop: 8, fontSize: 11, color: "var(--color-text-muted)" }}>
+                <div style={{ marginTop: 8, fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
                   Showing your {vaultTotal} most recent records.
                 </div>
               )}
@@ -405,14 +402,14 @@ export default function SharedRecordsPrivacyPage() {
 
             {/* broad rules */}
             <details className="card" style={{ padding: 0, marginBottom: 16 }}>
-              <summary style={{ padding: "13px 16px", cursor: "pointer", fontSize: 13, fontWeight: 600, listStyle: "none" }}>
-                Broad rules <span style={{ fontWeight: 400, fontSize: 11, color: "var(--color-text-muted)" }}>— hide whole categories, kinds or sections</span>
+              <summary style={{ padding: "13px 16px", cursor: "pointer", fontSize: "var(--font-size-base)", fontWeight: 600, listStyle: "none" }}>
+                Broad rules <span style={{ fontWeight: 400, fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>— hide whole categories, kinds or sections</span>
               </summary>
               <div style={{ borderTop: "1px solid var(--color-border)", padding: "6px 0 10px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px" }}>
                   <span style={{ flex: 1 }}>
-                    <span style={{ fontSize: 13, fontWeight: 600 }}>Hide everything by default</span>
-                    <span style={{ display: "block", fontSize: 11, color: "var(--color-text-muted)" }}>Every new share starts empty; you reveal what to show.</span>
+                    <span style={{ fontSize: "var(--font-size-base)", fontWeight: 600 }}>Hide everything by default</span>
+                    <span style={{ display: "block", fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>Every new share starts empty; you reveal what to show.</span>
                   </span>
                   <input type="checkbox" checked={!!data.hide_all}
                     onChange={(e) => putConfig({ hide_all: e.target.checked }, { hide_all: !e.target.checked },
@@ -435,15 +432,15 @@ export default function SharedRecordsPrivacyPage() {
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 4 }}>
               <MultiFilter label="Categories" options={catOptions} selected={catSel} onChange={setCat} />
               <MultiFilter label="Type" options={kindOptions} selected={kindSel} onChange={setKind} />
-              <select className="form-input" value={month} onChange={(e) => setMonthF(e.target.value)} style={{ fontSize: 12.5, padding: "7px 9px", maxWidth: 150 }}>
+              <select className="form-input" value={month} onChange={(e) => setMonthF(e.target.value)} style={{ fontSize: "var(--font-size-sm)", padding: "7px 9px", maxWidth: 150 }}>
                 <option value="all">Any month</option>
                 {monthOptions.map((k) => <option key={k} value={k}>{monthLabel(k)}</option>)}
               </select>
               <label style={{ position: "relative", flex: "1 1 160px", minWidth: 140, marginLeft: "auto" }}>
                 <Search size={13} style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="form-input" style={{ fontSize: 12.5, padding: "7px 10px 7px 28px", width: "100%" }} />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="form-input" style={{ fontSize: "var(--font-size-sm)", padding: "7px 10px 7px 28px", width: "100%" }} />
               </label>
-              <button className="btn-outline" style={{ fontSize: 12, padding: "6px 10px" }} onClick={load}><RotateCw size={12} /></button>
+              <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "6px 10px" }} onClick={load}><RotateCw size={12} /></button>
             </div>
             {filtersOn ? (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "10px 0 2px" }}>
@@ -455,12 +452,12 @@ export default function SharedRecordsPrivacyPage() {
               </div>
             ) : null}
 
-            <div ref={listTopRef} style={{ fontSize: 11.5, color: "var(--color-text-muted)", margin: "14px 0 2px", scrollMarginTop: 12 }}>
+            <div ref={listTopRef} style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", margin: "14px 0 2px", scrollMarginTop: 12 }}>
               {filteredTotal} of {vaultTotal} records
               {selectedIds.length ? ` · ${selectedIds.length} selected` : ""}
               {(summary.filtered_ids || []).length ? <>
                 {" · "}
-                <button style={{ ...linkBtn, fontSize: 11.5, textTransform: "none", letterSpacing: 0, color: "var(--color-text-muted)" }}
+                <button style={{ ...linkBtn, fontSize: "var(--font-size-xs)", textTransform: "none", letterSpacing: 0, color: "var(--color-text-muted)" }}
                   onClick={() => setSel((prev) => {
                     const fids = summary.filtered_ids || [];
                     const all = fids.length && fids.every((id) => prev.has(id));
@@ -474,24 +471,24 @@ export default function SharedRecordsPrivacyPage() {
             </div>
 
             {groups.length === 0 ? (
-              <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)", fontSize: 13 }}>No records match these filters.</div>
+              <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)", fontSize: "var(--font-size-base)" }}>No records match these filters.</div>
             ) : groups.map((g) => {
               const shown = g.list.filter((d) => stateOf(d) !== "off").length;
               const allShown = shown === g.list.length, none = shown === 0;
               return (
                 <div key={g.key} style={{ borderTop: "1px solid var(--color-border)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 2px" }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 600 }}>{g.label}</span>
-                    <span style={{ fontFamily: "monospace", fontSize: 10.5, color: "var(--color-text-muted)" }}>{g.list.length}</span>
+                    <span style={{ fontSize: "var(--font-size-sm)", fontWeight: 600 }}>{g.label}</span>
+                    <span style={{ fontFamily: "monospace", fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>{g.list.length}</span>
                     <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
-                      <button style={{ ...linkBtn, fontSize: 11 }} onClick={() => setSel((prev) => {
+                      <button style={{ ...linkBtn, fontSize: "var(--font-size-xs)" }} onClick={() => setSel((prev) => {
                         const ids = g.list.map((d) => d.medical_document_id);
                         const all = ids.every((id) => prev.has(id));
                         const n = new Set(prev); ids.forEach((id) => (all ? n.delete(id) : n.add(id)));
                         return n;
                       })}>{g.list.every((d) => sel.has(d.medical_document_id)) ? "Deselect" : "Select"}</button>
                       <button onClick={() => groupPill(g)}
-                        style={{ font: "inherit", fontSize: 10, fontWeight: 600, borderRadius: 999, padding: "4px 11px", cursor: "pointer",
+                        style={{ font: "inherit", fontSize: "var(--font-size-xs)", fontWeight: 600, borderRadius: 999, padding: "4px 11px", cursor: "pointer",
                           border: `1px solid ${allShown ? "var(--color-primary)" : "var(--color-border)"}`,
                           background: allShown ? "var(--color-primary-soft, rgba(21,119,74,.10))" : "transparent",
                           color: allShown ? "var(--color-primary)" : none ? "var(--color-text-muted)" : "var(--color-text-primary, inherit)" }}>
@@ -510,10 +507,10 @@ export default function SharedRecordsPrivacyPage() {
                           <Icon size={14} />
                         </span>
                         <span style={{ flex: 1, minWidth: 0 }}>
-                          <span style={{ fontSize: 12.5, fontWeight: 500, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: stateOf(d) === "off" ? "var(--color-text-muted)" : "inherit" }}>
+                          <span style={{ fontSize: "var(--font-size-sm)", fontWeight: 500, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: stateOf(d) === "off" ? "var(--color-text-muted)" : "inherit" }}>
                             {d.title}
                           </span>
-                          <span style={{ fontSize: 10.5, fontFamily: "monospace", color: "var(--color-text-muted)" }}>
+                          <span style={{ fontSize: "var(--font-size-xs)", fontFamily: "monospace", color: "var(--color-text-muted)" }}>
                             {[fmtDate(dOf(d)), catLabel((d.report_categories || [])[0] || "")].filter(Boolean).join(" · ")}
                             {d.private_by_rule ? " · by rule" : ""}
                           </span>
@@ -530,15 +527,15 @@ export default function SharedRecordsPrivacyPage() {
 
             {selectedIds.length > 0 && (
               <div className="card" style={{ position: "sticky", bottom: 16, marginTop: 16, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "10px 14px" }}>
-                <b style={{ fontSize: 12.5 }}>{selectedIds.length} selected</b>
+                <b style={{ fontSize: "var(--font-size-sm)" }}>{selectedIds.length} selected</b>
                 <span style={{ flex: 1 }} />
-                <button className="btn-outline" style={{ fontSize: 12, padding: "7px 13px" }} onClick={() => askHide(selectedIds.length, "the selected records", () => bulkHide(selectedIds))}>Hide</button>
-                <button className="btn-primary" style={{ fontSize: 12, padding: "7px 13px" }} onClick={() => bulkShow(selectedIds)}>Show</button>
+                <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "7px 13px" }} onClick={() => askHide(selectedIds.length, "the selected records", () => bulkHide(selectedIds))}>Hide</button>
+                <button className="btn-primary" style={{ fontSize: "var(--font-size-sm)", padding: "7px 13px" }} onClick={() => bulkShow(selectedIds)}>Show</button>
                 <button style={{ ...linkBtn, color: "var(--color-text-muted)", textDecoration: "underline" }} onClick={() => setSel(new Set())}>Clear</button>
               </div>
             )}
 
-            <p style={{ marginTop: 22, fontSize: 11, color: "var(--color-text-muted)", lineHeight: 1.6, maxWidth: "74ch" }}>
+            <p style={{ marginTop: 22, fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", lineHeight: 1.6, maxWidth: "74ch" }}>
               <Lock size={11} style={{ verticalAlign: "-1px" }} /> Locking a record only changes what a doctor sees
               when you share your records — it never removes it from your own view and never deletes it.
             </p>
@@ -553,7 +550,7 @@ export default function SharedRecordsPrivacyPage() {
 
 function Chip({ label, onX }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, border: "1px solid var(--color-border)", borderRadius: 999, padding: "4px 6px 4px 10px" }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-xs)", border: "1px solid var(--color-border)", borderRadius: 999, padding: "4px 6px 4px 10px" }}>
       {label}
       <button onClick={onX} style={{ width: 16, height: 16, border: 0, background: "none", cursor: "pointer", color: "var(--color-text-muted)", display: "flex", alignItems: "center", justifyContent: "center" }}><X size={12} /></button>
     </span>
@@ -563,15 +560,15 @@ function Chip({ label, onX }) {
 function RuleChips({ label, options, selected, onToggle }) {
   return (
     <>
-      <div style={{ fontFamily: "monospace", fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--color-text-muted)", padding: "12px 16px 6px" }}>{label}</div>
+      <div style={{ fontFamily: "monospace", fontSize: "var(--font-size-xs)", letterSpacing: ".12em", textTransform: "uppercase", color: "var(--color-text-muted)", padding: "12px 16px 6px" }}>{label}</div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "0 16px 6px" }}>
-        {options.length === 0 && <span style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}>None yet.</span>}
+        {options.length === 0 && <span style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>None yet.</span>}
         {options.map((o) => {
           const on = selected.includes(o.value);
           return (
             <button key={o.value}
               onClick={() => onToggle(on ? selected.filter((v) => v !== o.value) : [...selected, o.value])}
-              style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, padding: "7px 11px", borderRadius: 9, cursor: "pointer",
+              style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: "var(--font-size-sm)", padding: "7px 11px", borderRadius: 9, cursor: "pointer",
                 border: `1px solid ${on ? "var(--color-primary)" : "var(--color-border)"}`,
                 background: on ? "var(--color-primary-soft, rgba(21,119,74,.10))" : "var(--color-surface, #fff)",
                 color: on ? "var(--color-primary)" : "var(--color-text-muted)", fontWeight: on ? 600 : 400 }}>

@@ -210,8 +210,8 @@
 .phj-clin-item { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--phj-grid); }
 .phj-clin-title { font-weight: 600; }
 .phj-clin-birth { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--phj-grid); }
-.phj-mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.8rem; color: var(--phj-text-secondary); }
-.phj-badge { display: inline-block; justify-self: start; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3px; border-radius: 999px; padding: 2px 8px; white-space: nowrap; background: var(--phj-grid); color: var(--phj-text-secondary); }
+.phj-mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: var(--font-size-xs); color: var(--phj-text-secondary); }
+.phj-badge { display: inline-block; justify-self: start; font-size: var(--font-size-xs); font-weight: 700; letter-spacing: 0.3px; border-radius: 999px; padding: 2px 8px; white-space: nowrap; background: var(--phj-grid); color: var(--phj-text-secondary); }
 .phj-badge.critical { background: var(--phj-critical-tint); color: var(--phj-critical-text); }
 .phj-badge.serious { background: var(--phj-serious-tint); color: var(--phj-serious-text); }
 .phj-badge.warning { background: var(--phj-warning-tint); color: var(--phj-warning-text); }
@@ -229,8 +229,8 @@
 .phj-evidence { font-style: italic; color: var(--phj-text-secondary); max-width: 260px; }
 .phj-actions { white-space: nowrap; }
 .phj-actions .phj-link + .phj-link { margin-left: 10px; }
-.phj-check { display: inline-flex; gap: 6px; align-items: center; font-size: 0.85rem; color: var(--phj-text-secondary); }
-.phj-err { color: var(--phj-critical-text); margin: 6px 0 0; font-size: 0.85rem; }
+.phj-check { display: inline-flex; gap: 6px; align-items: center; font-size: var(--font-size-sm); color: var(--phj-text-secondary); }
+.phj-err { color: var(--phj-critical-text); margin: 6px 0 0; font-size: var(--font-size-sm); }
 .phj-table td.phj-mono { white-space: nowrap; }
 
 /* ---- adults: conditions, medicines, vitals, allergies ------------------ */
@@ -239,15 +239,15 @@
 .phj-c-critical { background: var(--phj-status-critical); }
 .phj-c-med { background: var(--phj-text-secondary); height: 5px !important; }
 .phj-c-serious-t { color: var(--phj-status-serious); }
-.phj-h4 { margin: 0; font-size: 0.95rem; font-weight: 600; }
-.phj-allergy { background: var(--phj-critical-tint); color: var(--phj-critical-text); border-radius: 8px; padding: 8px 12px; font-size: 0.9rem; border-left: 3px solid var(--phj-status-critical); }
+.phj-h4 { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
+.phj-allergy { background: var(--phj-critical-tint); color: var(--phj-critical-text); border-radius: 8px; padding: 8px 12px; font-size: var(--font-size-base); border-left: 3px solid var(--phj-status-critical); }
 .phj-allergy .phj-muted { color: inherit; opacity: 0.85; font-size: inherit; }
-.phj-allergy-none { font-size: 0.85rem; }
+.phj-allergy-none { font-size: var(--font-size-sm); }
 .phj-conds { display: grid; gap: 10px; }
 .phj-cond { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--phj-border); border-radius: 10px; }
 .phj-cond-child { margin-left: 20px; border-style: dashed; }
-.phj-cond-line { margin: 0; font-size: 0.875rem; }
-.phj-cond-list { margin: 0; padding-left: 18px; font-size: 0.875rem; display: grid; gap: 2px; }
+.phj-cond-line { margin: 0; font-size: var(--font-size-base); }
+.phj-cond-list { margin: 0; padding-left: 18px; font-size: var(--font-size-base); display: grid; gap: 2px; }
 .phj-cstrip { position: relative; height: 10px; border-radius: 5px; background: var(--phj-grid); overflow: hidden; }
 .phj-cseg { position: absolute; top: 0; bottom: 0; background: var(--phj-acute); border-right: 1px solid var(--phj-surface-1); }
 .phj-cseg.good { background: var(--phj-status-good); }
@@ -255,8 +255,8 @@
 .phj-cseg.critical { background: var(--phj-status-critical); }
 .phj-cseg.info { background: var(--phj-chronic); }
 .phj-risk { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--phj-grid); }
-.phj-details summary { cursor: pointer; color: var(--phj-text-secondary); font-size: 0.875rem; padding: 4px 0; }
-.phj-field { display: grid; gap: 2px; font-size: 0.75rem; color: var(--phj-text-muted); flex: 1 1 110px; }
+.phj-details summary { cursor: pointer; color: var(--phj-text-secondary); font-size: var(--font-size-base); padding: 4px 0; }
+.phj-field { display: grid; gap: 2px; font-size: var(--font-size-xs); color: var(--phj-text-muted); flex: 1 1 110px; }
 .phj-field input { flex: none; }
 .phj-tabs { flex-wrap: wrap; }
 @media (max-width: 600px) {

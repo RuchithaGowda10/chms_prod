@@ -14,6 +14,7 @@ import { useApi }    from "../../hooks/useApi";
 import { useAuth }   from "../../hooks/useAuth";
 import { useToast }  from "../../hooks/useToast";
 import apiClient     from "../../services/api.client";
+import { patientApi } from "../../api/patient";
 import API_ENDPOINTS from "../../config/api.config";
 import { todayLocal, formatDateLabel } from "../../utils/dates";
 
@@ -270,8 +271,8 @@ export function AppointmentsPageContent({ embedded = false }) {
   useEffect(() => {
     setSlots([]); setSlot("");
     if (!doctorId || !date || !user?.hospital_id) return;
-    apiClient.get(API_ENDPOINTS.PORTAL.SLOTS(user.hospital_id, doctorId), { params: { date } })
-      .then(({ data }) => setSlots((data?.results || []).filter(s => !s.past)))
+    patientApi.listSlots(user.hospital_id, doctorId, date, { fresh: true })
+      .then(rows => setSlots(rows.filter(s => !s.past)))
       .catch(() => setSlots([]));
   }, [doctorId, date, user]);
 
@@ -280,9 +281,9 @@ export function AppointmentsPageContent({ embedded = false }) {
     if (!doctorId || !date || !user?.hospital_id || booking) return undefined;
     const id = setInterval(() => {
       if (document.hidden) return;
-      apiClient.get(API_ENDPOINTS.PORTAL.SLOTS(user.hospital_id, doctorId), { params: { date } })
-        .then(({ data }) => {
-          const fresh = (data?.results || []).filter(s => !s.past);
+      patientApi.listSlots(user.hospital_id, doctorId, date, { fresh: true })
+        .then((data) => {
+          const fresh = data.filter(s => !s.past);
           setSlots(fresh);
           setSlot(prev => {
             if (!prev) return prev;

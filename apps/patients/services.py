@@ -948,7 +948,7 @@ def load_patient_details(patients):
              .filter(dependent__awpid__in=awpids).order_by("-pk")}                      # the oldest link is read last, so it is the one kept
     shared = ("full_name", "gender", "blood_group", "email", "mobile", "preferred_language", "guardian_mobile",
               "emergency_contact_name", "emergency_contact_phone", "emergency_contact_relation",
-              "alternate_mobile", "address_line1", "city", "state", "pincode", "marital_status", "nationality", "occupation")
+              "alternate_mobile", "address_line1", "address_line2", "city", "state", "pincode", "marital_status", "nationality", "occupation")
     for p in patients:
         person, link = people.get(p.awpid), links.get(p.awpid)
         d = {}

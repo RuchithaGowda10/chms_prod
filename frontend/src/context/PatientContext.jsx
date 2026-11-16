@@ -4,6 +4,8 @@ import { createContext, useState, useEffect, useContext, useCallback } from "rea
 import { apiClient }   from "../services/api.client";
 import API_ENDPOINTS   from "../config/api.config";
 import { AuthContext } from "./AuthContext";
+import { fetchQuery, queryKey, setCacheOwner } from "../api/queryCache";
+import { unwrap } from "../api/http";
 
 export const PatientContext = createContext(null);
 
@@ -36,6 +38,7 @@ function readStored(userId) {
 export function PatientProvider({ children }) {
   const { user } = useContext(AuthContext);
   const userId = user?.user_id ?? null;
+  setCacheOwner(userId);
   const [familyMembers, setFamilyMembers] = useState([]);
   const [isLoadingFamily, setIsLoadingFamily] = useState(false);
 
@@ -53,25 +56,33 @@ export function PatientProvider({ children }) {
     setSelectedPatient(prev => (prev.isSelf ? { ...prev, name: selfName } : prev));
   }, [selfName]);
 
+  // The family list is loaded through the shared cache, so every page reads it from here instead of fetching it again.
+  const applyFamily = useCallback((results) => {
+    setFamilyMembers(results);
+    // Belt-and-suspenders: the per-account key already means this
+    setSelectedPatient(prev => {
+      if (prev.isSelf) return prev;
+      const stillValid = results.some(m => m.awpid === prev.awpid);
+      if (stillValid) return prev;
+      clearStoredSelection(userId);
+      return { awpid: null, name: selfName, isSelf: true };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  const refreshFamily = useCallback(({ force = true } = {}) => {
+    if (!user) return Promise.resolve([]);
+    return fetchQuery(queryKey(API_ENDPOINTS.PORTAL.FAMILY, {}),
+      () => apiClient.get(API_ENDPOINTS.PORTAL.FAMILY).then(unwrap), { staleMs: 60_000, force })
+      .then(body => { const results = body?.results || []; applyFamily(results); return results; })
+      .catch(() => { setFamilyMembers([]); return []; });
+  }, [user, applyFamily]);
+
   // Fetch the family list once on mount (patient portal only).
   useEffect(() => {
     if (!user) return;
     setIsLoadingFamily(true);
-    apiClient.get(API_ENDPOINTS.PORTAL.FAMILY)
-      .then(({ data: res }) => {
-        const results = res?.data?.results || [];
-        setFamilyMembers(results);
-        // Belt-and-suspenders: the per-account key already means this
-        setSelectedPatient(prev => {
-          if (prev.isSelf) return prev;
-          const stillValid = results.some(m => m.awpid === prev.awpid);
-          if (stillValid) return prev;
-          clearStoredSelection(userId);
-          return { awpid: null, name: selfName, isSelf: true };
-        });
-      })
-      .catch(() => setFamilyMembers([]))
-      .finally(() => setIsLoadingFamily(false));
+    refreshFamily({ force: false }).finally(() => setIsLoadingFamily(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
@@ -88,7 +99,7 @@ export function PatientProvider({ children }) {
   }, [selfName, userId]);
 
   return (
-    <PatientContext.Provider value={{ familyMembers, isLoadingFamily, selectedPatient, selectPatient }}>
+    <PatientContext.Provider value={{ familyMembers, isLoadingFamily, selectedPatient, selectPatient, refreshFamily }}>
       {children}
     </PatientContext.Provider>
   );
