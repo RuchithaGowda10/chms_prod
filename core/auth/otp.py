@@ -70,8 +70,11 @@ def create_otp(purpose, identifier, target_type="", target_id=None, target_db=""
     code = generate_code()
     key = f"otp:{purpose}:{identifier}"
     r.delete(key)
-    r.hset(key, mapping={"code_hash": hash_code(code), "target_type": target_type or "", "target_id": "" if target_id is None else target_id,
-                         "target_db": target_db or "", "attempts": 0})
+    # One HSET call per field (not a single multi-field HSET): multi-field HSET needs Redis 4.0+, and some
+    # environments still run an older server where only the original single-pair form is supported.
+    for field, value in {"code_hash": hash_code(code), "target_type": target_type or "", "target_id": "" if target_id is None else target_id,
+                         "target_db": target_db or "", "attempts": 0}.items():
+        r.hset(key, field, value)
     r.expire(key, OTP_TTL_SECONDS)
     return code, detect_channel(identifier)
 

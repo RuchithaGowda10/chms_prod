@@ -39,6 +39,7 @@ const AdminBranches  = lazy(() => import("./pages/hospital-admin/BranchesPage"))
 const AdminRooms     = lazy(() => import("./pages/hospital-admin/RoomsPage"));
 const AdminBillingSetup = lazy(() => import("./pages/hospital-admin/BillingSetupPage"));
 const AdminDocumentTemplates = lazy(() => import("./pages/hospital-admin/DocumentTemplatesPage"));
+const AdminEmailSetup = lazy(() => import("./pages/hospital-admin/EmailSetupPage"));
 const AdminConsentForm = lazy(() => import("./pages/hospital-admin/ConsentFormPage"));
 const AdminPaymentLedger = lazy(() => import("./pages/hospital-admin/PaymentLedgerPage"));
 const AdminCompliance = lazy(() => import("./pages/hospital-admin/CompliancePage"));
@@ -224,6 +225,8 @@ export default function App() {
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminDocumentTemplates /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.CONSENT_FORM}
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminConsentForm /></ProtectedRoute>} />
+          <Route path={ROUTES.ADMIN.EMAIL_SETUP}
+            element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminEmailSetup /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.PAYMENT_LEDGER}
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminPaymentLedger /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.COMPLIANCE}

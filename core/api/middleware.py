@@ -32,6 +32,8 @@ EXEMPT_PREFIXES = (
                                       # (apps/hospital_patients/document_view_views.py) — no Atomwalk login at all;
     "/health/",
     "/django-admin/",
+    "/media/",                        # local (non-S3) file storage for this demo — unguessable key in the
+                                      # path is the access control, same model as an S3 presigned URL
 )
 
 # drf-spectacular's schema and Swagger views are AllowAny once past this middleware, so

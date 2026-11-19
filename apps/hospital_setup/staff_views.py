@@ -24,7 +24,7 @@ from core import storage as blob_storage
 from apps.hospital_master.models import GlobalStaffUserIndexCatalog
 from apps.hospital_master.services import parameters_of
 
-from apps.hospital_setup.models import Branch, Room
+from apps.hospital_setup.models import Branch, HospitalEmailSettings, Room
 from apps.hospital_setup.models import INITIAL_PASSWORD, MODULE_HEADERS, ROLE_ADMIN, ROLE_ALL, ROLE_DOCTOR, BranchDepartment, StaffUser, UserGroup, UserPermission
 from apps.hospital_setup.rbac import ACTS_AS_ALL, GROUP_ROLE, ROLE_KEY, ROLE_LABELS, acts_as_q, api_role, modules_of, resolve_acts_as, role_q, system_role
 from apps.hospital_setup.staff_services import by_name, create_staff, last_logins, name_or_email_q, set_login_password, sync_catalog
@@ -912,6 +912,80 @@ class HospitalSettingsView(APIView):
             "about": params.about, "accreditations": params.accreditations, "latitude": params.latitude, "longitude": params.longitude,
             "logo": params.logo.url if params.logo else "",
         }, message="Settings updated.")
+
+
+class HospitalEmailSettingsView(APIView):
+    """GET/PATCH /api/v1/org/settings/email/ — this hospital's own SMTP account."""
+
+    def get_permissions(self):
+        # Any staff role may read invoice_email_mode (the front-desk billing screens need it) and the non-secret
+        # fields alongside it; only a hospital admin may change the mailbox itself.
+        perm = IsHospitalStaff if self.request.method == "GET" else IsHospitalAdmin
+        return [IsAuthenticated(), perm()]
+
+    @staticmethod
+    def _data(row):
+        return {
+            "smtp_host": row.smtp_host, "smtp_port": row.smtp_port, "smtp_username": row.smtp_username,
+            "use_tls": row.use_tls, "from_name": row.from_name, "has_password": bool(row.encrypted_password),
+            "is_verified": row.is_verified, "last_verified_at": row.last_verified_at, "last_test_error": row.last_test_error,
+            "invoice_email_mode": row.invoice_email_mode,
+        }
+
+    def get(self, request):
+        row = HospitalEmailSettings.current(request.hospital_db)
+        return success(data=self._data(row))
+
+    def patch(self, request):
+        from apps.hospital_setup.email_crypto import encrypt_password
+
+        row = HospitalEmailSettings.current(request.hospital_db)
+        # Port (587) and TLS are fixed, not exposed here: 587-with-TLS is the standard every major provider
+        # uses, and there's no good reason to ever let anyone turn encryption off.
+        allowed = {"smtp_host", "smtp_username", "smtp_password", "from_name", "invoice_email_mode"}
+        for key in request.data:
+            if key not in allowed:
+                return error(f"Field '{key}' is not configurable here.")
+
+        if "smtp_host" in request.data:
+            row.smtp_host = (request.data["smtp_host"] or "").strip()
+        if "smtp_username" in request.data:
+            row.smtp_username = (request.data["smtp_username"] or "").strip()
+        if "from_name" in request.data:
+            row.from_name = (request.data["from_name"] or "").strip()[:100]
+        if "invoice_email_mode" in request.data:
+            mode = request.data["invoice_email_mode"]
+            if mode not in dict(HospitalEmailSettings.INVOICE_EMAIL_MODE_CHOICES):
+                return error("invoice_email_mode must be one of: off, on_demand, automatic.")
+            row.invoice_email_mode = mode
+        # A blank password leaves the stored one alone — the field is for changing it, not for clearing it by accident.
+        if request.data.get("smtp_password"):
+            row.encrypted_password = encrypt_password(request.data["smtp_password"])
+
+        # Any change to the credentials themselves means they're unverified again until a test send succeeds.
+        if {"smtp_host", "smtp_port", "smtp_username", "smtp_password"} & set(request.data):
+            row.is_verified = False
+            row.last_test_error = ""
+        row.save(using=request.hospital_db)
+        return success(data=self._data(row), message="Email settings saved. Send a test email to start using them.")
+
+
+class HospitalEmailTestView(APIView):
+    """POST /api/v1/org/settings/email/test/ {"to": "someone@example.com"} — sends one real email through the
+    settings just saved, and marks them verified only if it actually goes through."""
+    permission_classes = [IsAuthenticated, IsHospitalAdmin]
+
+    def post(self, request):
+        to_email = (request.data.get("to") or "").strip()
+        if not to_email:
+            return error("Enter an email address to send the test to.")
+        from apps.hospital_setup.email_services import send_test_email
+
+        ok, message = send_test_email(request.hospital_db, to_email)
+        row = HospitalEmailSettings.current(request.hospital_db)
+        if ok:
+            return success(data=HospitalEmailSettingsView._data(row), message=f"Test email sent to {to_email}.")
+        return error(f"Could not send the test email: {message}", errors={"smtp": message})
 
 
 # ── Doctor working-hours schedule ─────────────────────────────────────────────

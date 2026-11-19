@@ -163,6 +163,7 @@ const NAV_BY_ROLE = {
     { type: "section", label: "System" },
     { type: "link",    label: "Document Templates", iconKey: "billing", to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
     { type: "link",    label: "Consent Form", iconKey: "compliance", to: ROUTES.ADMIN.CONSENT_FORM },
+    { type: "link",    label: "Email Setup", iconKey: "settings", to: ROUTES.ADMIN.EMAIL_SETUP },
     { type: "link",    label: "Settings",     iconKey: "settings", to: ROUTES.ADMIN.SETTINGS },
     { type: "link",    label: "My Profile",   iconKey: "settings", to: ROUTES.ADMIN.MY_PROFILE },
   ],

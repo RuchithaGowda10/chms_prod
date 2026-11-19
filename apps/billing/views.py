@@ -30,6 +30,7 @@ from core.api.dropdown_views import DropdownListCreateView, DropdownDetailView
 from apps.billing.services import (BillingError, add_line, add_payment, cancel_invoice, lines_of, money, payments_of,
                                    recompute_invoice_totals, registration_fee_charged, registration_fee_service, sell_package_if_any, new_line)
 from apps.billing.models import ServiceCategory, BillingService, Invoice, InvoiceItem, Payment
+from apps.billing.invoice_email import maybe_email_invoice
 from apps.hospital_setup.models import OptionList
 
 
@@ -356,6 +357,8 @@ class InvoiceDetailView(APIView):
             if status_val == "issued" and not inv.issued_at:
                 inv.issued_at = timezone.now()
                 inv.save(using=db, update_fields=["status", "issued_at"])
+                key = InvoicePDFView.build_and_keep(db, request.hospital_id, inv)
+                maybe_email_invoice(inv, db, request.hospital_id, key, requested=bool(request.data.get("send_email")))
             else:
                 inv.save(using=db, update_fields=["status"])
 
@@ -653,6 +656,8 @@ class PaymentCreateView(APIView):
                 return error("That payment reference is already recorded for this invoice.", errors={"transaction_ref": "Already used on this invoice."})
             first = add_payment(inv, db, amount, d["payment_mode"], ref, request.user.pk, is_third_party=third_party)
         keep_patient_copy(db, request.hospital_id, inv)
+        key = InvoicePDFView.build_and_keep(db, request.hospital_id, inv)
+        maybe_email_invoice(inv, db, request.hospital_id, key, requested=bool(request.data.get("send_email")))
         return created(data={"payment_id": first.pk, "amount": str(first.amount), "payment_mode": first.payment_mode,
                              "transaction_ref": first.transaction_ref, "recorded_by_id": first.recorded_by_id,
                              "paid_at": first.paid_at.isoformat(), "invoice": inv.pk})

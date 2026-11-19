@@ -1,5 +1,7 @@
 """Settings for Atomwalk Healthcare Platform: ENVIRONMENT=development (default) or production; manage.py test adds a test database and in-memory storage."""
 
+import base64
+import hashlib
 import os
 import sys
 from pathlib import Path
@@ -170,7 +172,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-LOCAL_OR_AWS_S3_MEDIA = 'S3'
+LOCAL_OR_AWS_S3_MEDIA = config("LOCAL_OR_AWS_S3_MEDIA", default="S3")
 if LOCAL_OR_AWS_S3_MEDIA == "S3":
     AWS_ACCESS_KEY_ID = config("AWS_ACCESS_KEY_ID", default="") 
     AWS_SECRET_ACCESS_KEY = config("AWS_SECRET_ACCESS_KEY", default="")
@@ -192,6 +194,7 @@ else:
     AWS_S3_URL_EXPIRY = 3600
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media/')
+    BACKEND_PUBLIC_URL = config("BACKEND_PUBLIC_URL", default="http://localhost:8011")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -279,6 +282,12 @@ else:
     OTP_HASH_PEPPER = config("OTP_HASH_PEPPER")
 
 DOC_QR_SECRET = config("DOC_QR_SECRET", default="") or SECRET_KEY
+
+# Fernet needs a 32-byte urlsafe-base64 key, not an arbitrary string — so a dedicated
+# EMAIL_FIELD_ENCRYPTION_KEY (itself such a key, e.g. Fernet.generate_key()) is preferred in production;
+# with none set, one is derived from SECRET_KEY so local/dev setups still work without extra config.
+EMAIL_FIELD_ENCRYPTION_KEY = config("EMAIL_FIELD_ENCRYPTION_KEY", default="") or base64.urlsafe_b64encode(
+    hashlib.sha256(SECRET_KEY.encode()).digest())
 
 CONSULT_PAD_LLM_BASE  = config("CONSULT_PAD_LLM_BASE", default="")
 CONSULT_PAD_LLM_MODEL = config("CONSULT_PAD_LLM_MODEL", default="qwen/qwen3.8-27b")

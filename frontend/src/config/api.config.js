@@ -72,6 +72,8 @@ export const API_ENDPOINTS = {
     STAFF_BRANCHES: (id) => `${API_V1}/org/staff/${id}/branches/`,
     MY_BRANCHES:       `${API_V1}/org/me/branches/`,
     SETTINGS:          `${API_V1}/org/settings/`,
+    EMAIL_SETTINGS:      `${API_V1}/org/settings/email/`,
+    EMAIL_SETTINGS_TEST: `${API_V1}/org/settings/email/test/`,
     DATABASE_ACCESS:   `${API_V1}/org/database-access/`,                       // the hospital's own database login: status, and set the password
     CONSENT_FORM:                            `${API_V1}/org/consent-form/`,
     CONSENT_FORM_PREVIEW:                    `${API_V1}/org/consent-form/preview/`,

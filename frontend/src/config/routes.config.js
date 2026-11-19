@@ -49,6 +49,7 @@ export const ROUTES = {
     VACCINATION_SCHEDULE: "/admin/vaccination-schedule",
     DOCUMENT_TEMPLATES: "/admin/document-templates",
     CONSENT_FORM:       "/admin/consent-form",
+    EMAIL_SETUP:        "/admin/email-setup",
     SETTINGS:           "/admin/settings",
     MY_PROFILE:         "/admin/my-profile",
   },

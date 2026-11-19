@@ -447,6 +447,37 @@ class DocumentTemplate(models.Model):
         return f"{self.document_type}: {self.name}"
 
 
+class HospitalEmailSettings(models.Model):
+    """One row only — this hospital's own SMTP account. pk is always 1 (see `current()`)."""
+    INVOICE_EMAIL_OFF, INVOICE_EMAIL_ON_DEMAND, INVOICE_EMAIL_AUTOMATIC = "off", "on_demand", "automatic"
+    INVOICE_EMAIL_MODE_CHOICES = [
+        (INVOICE_EMAIL_OFF, "Off"), (INVOICE_EMAIL_ON_DEMAND, "On demand"), (INVOICE_EMAIL_AUTOMATIC, "Automatic"),
+    ]
+
+    smtp_host         = models.CharField(max_length=255, blank=True)
+    smtp_port         = models.PositiveIntegerField(default=587)
+    smtp_username     = models.CharField(max_length=255, blank=True)
+    encrypted_password = models.TextField(blank=True)    # Fernet ciphertext; never the real password
+    use_tls           = models.BooleanField(default=True)
+    from_name         = models.CharField(max_length=100, blank=True)    # shown as the sender's display name
+    is_verified       = models.BooleanField(default=False)    # set only by a successful test send; reset to False on any edit
+    last_verified_at  = models.DateTimeField(null=True, blank=True)
+    last_test_error   = models.TextField(blank=True)
+    invoice_email_mode = models.CharField(max_length=10, choices=INVOICE_EMAIL_MODE_CHOICES, default=INVOICE_EMAIL_OFF)
+    updated_at        = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "hospital_email_settings"
+
+    def __str__(self):
+        return f"{self.smtp_username or '(not set up)'} ({'verified' if self.is_verified else 'not verified'})"
+
+    @classmethod
+    def current(cls, db):
+        row, _ = cls.objects.using(db).get_or_create(pk=1)
+        return row
+
+
 # ────────────────────────────────────────────────────────────────────────────
 # COMPLIANCE
 # Records that must be kept as they were: record corrections, the audit trail and notifications.

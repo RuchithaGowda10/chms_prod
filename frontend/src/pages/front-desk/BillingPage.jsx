@@ -243,6 +243,8 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
   const [ref, setRef] = useState("");
   const [saving, setSaving] = useState(false);
   const [thirdParty, setThirdParty] = useState(false);
+  const [invoiceEmailMode, setInvoiceEmailMode] = useState("off");
+  const [sendEmail, setSendEmail] = useState(false);
 
   useEffect(() => {
     apiClient.get(API_ENDPOINTS.BILLING.PAYMENT_MODES)
@@ -251,6 +253,9 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
         setModes(list);
         if (list.length) setMode(list[0].name);
       })
+      .catch(() => {});
+    apiClient.get(API_ENDPOINTS.ORG.EMAIL_SETTINGS)
+      .then(r => { const m = r.data?.data?.invoice_email_mode || "off"; setInvoiceEmailMode(m); setSendEmail(m === "automatic"); })
       .catch(() => {});
   }, []);
 
@@ -263,6 +268,7 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
         amount: Number(amount),
         payment_mode: mode,
         transaction_ref: ref,
+        send_email: sendEmail,
         ...(thirdParty ? { is_third_party: true } : {}),
       });
       toastSuccess("Payment recorded.");
@@ -308,6 +314,12 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
                 <input type="checkbox" checked={thirdParty} onChange={e => setThirdParty(e.target.checked)} /> This is paid by {invoice.payer_name || "the payer"}, not the patient
               </label>
             )}
+            {invoiceEmailMode !== "off" && (
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: invoiceEmailMode === "automatic" ? "default" : "pointer" }}>
+                <input type="checkbox" checked={sendEmail} disabled={invoiceEmailMode === "automatic"} onChange={e => setSendEmail(e.target.checked)} />
+                Send invoice by email{invoiceEmailMode === "automatic" ? " (automatic)" : ""}
+              </label>
+            )}
           </div>
           <div style={{ display: "flex", gap: 10, marginTop: 22 }}>
             <button type="button" onClick={onClose} className="btn-outline" style={{ flex: 1, padding: "9px 0" }}>Cancel</button>
@@ -335,6 +347,14 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
   const [cancelling, setCancelling] = useState(null);   // { reason }
   const [payer, setPayer] = useState({ name: "", amount: "" });
   const [moneyBusy, setMoneyBusy] = useState(false);
+  const [invoiceEmailMode, setInvoiceEmailMode] = useState("off");
+  const [sendEmail, setSendEmail] = useState(false);
+
+  useEffect(() => {
+    apiClient.get(API_ENDPOINTS.ORG.EMAIL_SETTINGS)
+      .then(r => { const mode = r.data?.data?.invoice_email_mode || "off"; setInvoiceEmailMode(mode); setSendEmail(mode === "automatic"); })
+      .catch(() => {});
+  }, []);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -410,7 +430,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
   async function generateInvoice() {
     setMoneyBusy(true);
     try {
-      await apiClient.patch(API_ENDPOINTS.BILLING.INVOICE(invoiceId), { status: "issued" });
+      await apiClient.patch(API_ENDPOINTS.BILLING.INVOICE(invoiceId), { status: "issued", send_email: sendEmail });
       toastSuccess("Invoice generated.");
       load();
       onChanged();
@@ -653,6 +673,12 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
                 This bill is saved but not final. Add or change anything you need, then generate the invoice. Taking a payment also makes it final.
               </div>
             )}
+            {invoice.status === "draft" && invoiceEmailMode !== "off" && (
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, marginBottom: 14, cursor: invoiceEmailMode === "automatic" ? "default" : "pointer" }}>
+                <input type="checkbox" checked={sendEmail} disabled={invoiceEmailMode === "automatic"} onChange={e => setSendEmail(e.target.checked)} />
+                Send invoice by email{invoiceEmailMode === "automatic" ? " (automatic)" : ""}
+              </label>
+            )}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
               <button type="button" onClick={onClose} className="btn-outline" style={{ padding: "9px 18px" }}>Close</button>
               {invoice.status === "draft" && (
@@ -770,7 +796,7 @@ export default function BillingPage() {
 
   const q = search.trim().toLowerCase();
   const rows = useMemo(() => {
-    const wanted = { tobill: ["none"], saved: ["draft"], topay: ["issued", "partially_paid"], paid: ["paid"] }[tab];
+    const wanted = { tobill: ["none"], saved: ["draft"], topay: ["issued", "partially_paid"], paid: ["paid"] }[tab] || [];
     return visits.filter(v => wanted.includes(v.state) && (!q || v.a.patient_name?.toLowerCase().includes(q) || v.a.doctor_name?.toLowerCase().includes(q) || String(v.a.token_number || "").includes(q)));
   }, [visits, tab, q]);
   const invoiceRows = useMemo(() => invoices.filter(i => !q || i.invoice_number?.toLowerCase().includes(q) || i.patient_name?.toLowerCase().includes(q)), [invoices, q]);

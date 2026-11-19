@@ -150,9 +150,14 @@ def signed_url(key: str, *, expires_in: int = None, download_name: str = None) -
             kwargs = {"expire": expires_in or settings.AWS_S3_URL_EXPIRY}
             if download_name:
                 kwargs["parameters"] = {"ResponseContentDisposition": _attachment_disposition(download_name)}
-            return storage.url(key, **kwargs)
+            url = storage.url(key, **kwargs)
         except TypeError:                              # a local storage takes no signing options
-            return storage.url(key)
+            url = storage.url(key)
+        if url.startswith("/") and not settings.AWS_STORAGE_BUCKET_NAME:
+            # Local FileSystemStorage returns a host-less path; the frontend opens this URL in its own
+            # tab/origin, so it needs the backend's own host to actually reach the file.
+            url = getattr(settings, "BACKEND_PUBLIC_URL", "").rstrip("/") + url
+        return url
     except Exception:
         logger.error("Signing a link failed for key=%s", key, exc_info=True)
         return ""

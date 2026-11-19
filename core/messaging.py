@@ -5,7 +5,7 @@ Which SMS gateway is used comes from settings (SMS_BACKEND, SMS_FALLBACK_BACKEND
 import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, EmailMultiAlternatives, send_mail
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,29 @@ def send_email(to: str, subject: str, body: str) -> bool:
         return True
     except Exception as exc:
         logger.error("send_email failed to=%s subject=%r: %s", to, subject, exc)
+        return False
+
+
+def send_email_with_attachments(to: str, subject: str, body: str, attachments, *, connection, from_email: str, html_body: str = None) -> bool:
+    """Like send_email, but with files attached and sent through a caller-supplied connection (a hospital's own
+    SMTP account, built by apps.hospital_setup.email_services.get_hospital_mail_connection) instead of the
+    platform's global one. `attachments` is a list of (filename, bytes, mimetype) tuples. `body` is always sent as
+    the plain-text part; pass `html_body` to also send a formatted HTML version — standard practice is to send
+    both (never HTML-only), so a client that can't render HTML still shows something readable."""
+    if not to:
+        return False
+    try:
+        if html_body:
+            message = EmailMultiAlternatives(subject=subject, body=body, from_email=from_email, to=[to], connection=connection)
+            message.attach_alternative(html_body, "text/html")
+        else:
+            message = EmailMessage(subject=subject, body=body, from_email=from_email, to=[to], connection=connection)
+        for filename, content, mimetype in attachments:
+            message.attach(filename, content, mimetype)
+        message.send(fail_silently=False)
+        return True
+    except Exception as exc:
+        logger.error("send_email_with_attachments failed to=%s subject=%r: %s", to, subject, exc)
         return False
 
 
