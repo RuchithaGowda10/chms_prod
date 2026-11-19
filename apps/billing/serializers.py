@@ -85,7 +85,7 @@ class InvoiceSerializer(PkModelSerializer):
     class Meta:
         model  = Invoice
         fields = ["invoice_id", "patient", "patient_name", "patient_uhid", "appointment_id", "branch", "invoice_number", "status",
-                  "subtotal", "tax_amount", "discount_amount", "discount_reason", "total_amount", "paid_amount", "payer_name", "payer_amount", "patient_due",
+                  "subtotal", "tax_amount", "total_amount", "paid_amount", "payer_name", "payer_amount", "patient_due",
                   "replaces", "replaces_number", "cancel_reason", "notes", "issued_at", "created_at", "items", "payments"]
         read_only_fields = ["invoice_id", "invoice_number", "created_at"]
 

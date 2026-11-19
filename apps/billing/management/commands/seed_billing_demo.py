@@ -7,6 +7,7 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.opd.models import Appointment
 from apps.billing.models import ServiceCategory, BillingService, Invoice
 from apps.billing.services import add_line, add_payment
 from apps.hospital_master.models import Hospital
@@ -75,15 +76,21 @@ class Command(BaseCommand):
             OptionList.objects.using(db).get_or_create(
                 list_type=OptionList.LIST_PAYMENT_MODE, value=mode, defaults={"label": mode, "is_system": True, "sort_order": order})
 
-        made = 0
+        made = skipped = 0
         branch = Branch.objects.using(db).first()
         staff = StaffUser.objects.using(db).order_by("pk").first()
         patients = list(HospitalPatient.objects.using(db).order_by("pk")[:len(INVOICES)])
         if branch and patients and not Invoice.objects.using(db).filter(notes=DEMO_NOTE).exists():
             for number, (patient, (lines, paid, mode)) in enumerate(zip(patients, INVOICES), start=1):
-                invoice_number, _ = NextNumber.next(branch.pk, "invoice", db)
+                # a bill is only ever for a visit: the demo bill goes on a visit the patient already has, and a patient with no visit gets none
+                visit = Appointment.objects.using(db).filter(patient=patient).exclude(status=Appointment.STATUS_CANCELLED).select_related("branch_department").order_by("pk").first()
+                if visit is None:
+                    skipped += 1
+                    continue
+                invoice_number, _ = NextNumber.next(visit.branch_department.branch_id, "invoice", db)
                 invoice = Invoice.objects.using(db).create(
-                    patient=patient, branch=branch, invoice_number=invoice_number, notes=DEMO_NOTE, created_by_id=staff.pk if staff else None)
+                    patient=patient, appointment=visit, branch_id=visit.branch_department.branch_id, invoice_number=invoice_number, notes=DEMO_NOTE,
+                    created_by_id=staff.pk if staff else None)
                 for code, quantity in lines:
                     service = BillingService.objects.using(db).get(code=code)
                     add_line(invoice, db, {"quantity": quantity}, service)
@@ -97,4 +104,5 @@ class Command(BaseCommand):
                 add_payment(invoice, db, amount, mode, f"DEMO-{invoice.pk}", staff.pk if staff else None)
                 made += 1
         self.stdout.write(f"{hospital.name} ({db}): {ServiceCategory.objects.using(db).count()} categories, "
-                          f"{BillingService.objects.using(db).count()} services, {made} demo invoices added.")
+                          f"{BillingService.objects.using(db).count()} services, {made} demo invoices added"
+                          + (f", {skipped} skipped (the patient has no visit to bill)." if skipped else "."))

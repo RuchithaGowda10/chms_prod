@@ -46,7 +46,7 @@ from apps.documents import lib_vitals as growth_reference
 from apps.documents import lib_documents as records
 from apps.documents import lib_roadmap as roadmap
 from apps.hospital_patients.models import Vitals
-from apps.documents.models import CHOOSABLE_TYPES, CLASSIFIER_HOSPITAL, DOCUMENT_TYPES, HUMAN_CLASSIFIED, ISSUED, NOT_CLASSIFIED, REVIEW_REQUIRED, RULE_CLASSIFIED
+from apps.documents.models import CHOOSABLE_TYPES, PICKABLE_TYPES, CLASSIFIER_HOSPITAL, DOCUMENT_TYPES, HUMAN_CLASSIFIED, ISSUED, NOT_CLASSIFIED, REVIEW_REQUIRED, RULE_CLASSIFIED
 
 
 PDF = b"%PDF-1.4\n" + b"x" * 100
@@ -92,7 +92,7 @@ class RulesTests(SimpleTestCase):
             self.assertLessEqual(set(levels), set(classification_rules.WEIGHTS))
 
     def test_every_type_a_rule_can_assign_has_rules_and_the_rest_are_a_persons_choice(self):
-        self.assertEqual(set(DOCUMENT_TYPES) - set(classification_rules.DOCUMENT_RULES), {"other", NOT_CLASSIFIED})
+        self.assertEqual(set(DOCUMENT_TYPES) - set(classification_rules.DOCUMENT_RULES), {"other", NOT_CLASSIFIED, "consent"})
 
     def test_keywords_are_lower_case_and_not_repeated_within_a_type(self):
         for levels in classification_rules.DOCUMENT_RULES.values():
@@ -371,8 +371,9 @@ class TypesTests(TestCase):
 
     def test_the_list_has_every_type_a_person_may_choose_and_not_the_empty_state(self):
         data = call(TypesView, "get").data["data"]["types"]
-        self.assertEqual([t["code"] for t in data], list(CHOOSABLE_TYPES))
+        self.assertEqual([t["code"] for t in data], list(PICKABLE_TYPES))
         self.assertNotIn("not_classified", [t["code"] for t in data])
+        self.assertNotIn("consent", [t["code"] for t in data])         # only a hospital can file a document as a consent
         self.assertEqual({"code": "lab_report", "label": "Lab Report"}, next(t for t in data if t["code"] == "lab_report"))
         self.assertEqual(len(data), 10)
 @RESOLVE_RECORDS
@@ -1523,9 +1524,25 @@ class PortalPediatricTests(TestCase):
 
 V = ImmunizationRecord
 @requires_hospital_db
+def restore_default_schedule():
+    """The platform's default vaccination schedule is put in by a migration, so a test that empties the tables (any TransactionTestCase) removes it for the tests that
+    run after. Put it back when it is missing."""
+    import importlib
+    from apps.hospital_master.models import Schedule, ScheduleRule
+    if Schedule.objects.using("default").filter(kind="vaccination", is_template=True, owner_hospital_id__isnull=True, active=True).exists():
+        return
+    seed = importlib.import_module("apps.hospital_master.migrations.0002_default_schedule")
+    schedule = Schedule.objects.using("default").create(kind="vaccination", name="Default Schedule", is_template=True, active=True)
+    ScheduleRule.objects.using("default").bulk_create(
+        ScheduleRule(schedule=schedule, item=item, dose_number=dose, scheduled_label=label, min_age_days=low, max_age_days=high, mandatory=mandatory, sort_order=order)
+        for item, dose, label, low, high, mandatory, order in seed.RULES)
+
+
+
 class PediatricStaffTests(HospitalDBTestCase):
     def setUp(self):
         super().setUp()
+        restore_default_schedule()
         from apps.opd.models import Appointment
         from apps.hospital_master.models import Hospital
 
@@ -1668,6 +1685,7 @@ class ScheduleEndpointTests(TestCase):
     databases = {"default"}
 
     def setUp(self):
+        restore_default_schedule()
         self.hospital = Hospital.objects.using("default").create(name="T", hospital_code="t", db_name="x")
         HospitalParameters.objects.using("default").create(hospital=self.hospital, fee_ownership="hospital")
 

@@ -249,6 +249,11 @@ class StaffInviteSerializer(serializers.Serializer):
     specialisation       = serializers.CharField(max_length=100, required=False, allow_blank=True)
     qualification        = serializers.CharField(max_length=200, required=False, allow_blank=True)
     experience_years     = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    # About the person: the admin may enter these at invite time as well; the staff member can still change some of them in My Profile
+    date_of_birth        = serializers.DateField(required=False, allow_null=True)
+    gender               = serializers.ChoiceField(choices=["M", "F", "O"], required=False, allow_blank=True)
+    languages            = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    bio                  = serializers.CharField(max_length=1000, required=False, allow_blank=True)
 
     # ── Doctor-only fields — ignored for non-doctor roles ────────────────────
     consultation_fee = serializers.DecimalField(

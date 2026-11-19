@@ -26,11 +26,15 @@ def build_hospital_db_name(slug: str) -> str:
 def _make_db_config(name: str) -> dict:
     """Build a fully-normalised database config dict."""
     t = settings.HOSPITAL_DB_CONFIG_TEMPLATE
+    own = None
+    if name != "postgres":
+        from apps.hospital_master.db_access import credentials_for      # the hospital's own login, if its admin set a password
+        own = credentials_for(name)
     return {
         "ENGINE":           t.get("ENGINE", "django.db.backends.postgresql"),
         "NAME":             name,
-        "USER":             t.get("USER", ""),
-        "PASSWORD":         t.get("PASSWORD", ""),
+        "USER":             own[0] if own else t.get("USER", ""),
+        "PASSWORD":         own[1] if own else t.get("PASSWORD", ""),
         "HOST":             t.get("HOST", "localhost"),
         "PORT":             t.get("PORT", "5432"),
         "CONN_MAX_AGE":     t.get("CONN_MAX_AGE", 0),

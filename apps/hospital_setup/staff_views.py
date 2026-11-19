@@ -10,6 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from django.core.files.base import ContentFile
+from django.db import transaction
 from django.db.models import Q
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
@@ -84,11 +85,6 @@ def _send_new_account_email(staff, temp_password):
         to=staff.email, full_name=staff.get_full_name() or staff.phone,
         temp_password=temp_password, login_hint=staff.phone,
     )
-
-
-def _profile_filled(staff, serializer_class):
-    """True once any of the profile fields the serializer covers has a value (the profile is part of the staff row, so "exists" means "filled in")."""
-    return any(getattr(staff, name) not in (None, "", {}) for name in serializer_class().fields)
 
 
 # ── Staff ─────────────────────────────────────────────────────────────────────
@@ -220,6 +216,8 @@ class StaffInviteView(APIView):
                 experience_years=d.get("experience_years"),
             )
 
+        about = {k: d[k] for k in ("date_of_birth", "gender", "languages", "bio") if d.get(k)}
+        profile_values.update(about)
         staff = create_staff(
             db, request.hospital_id, d["role"], user_group=group,
             phone=d["phone"], email=d.get("email") or None, employee_id=next_employee_id(db),
@@ -273,6 +271,21 @@ class StaffDetailView(APIView):
 
         if "phone" in d and d["phone"] and not re.match(r"^\d{10}$", d["phone"]):
             return error("Enter a valid 10-digit mobile number.", errors={"phone": "Invalid format."})
+
+        # An email address: checked, and kept unique across the shared sign-in catalog
+        new_email = None
+        if "email" in d:
+            new_email = (d.get("email") or "").strip()
+            if new_email:
+                from django.core.exceptions import ValidationError as _DjangoValidationError
+                from django.core.validators import validate_email
+                try:
+                    validate_email(new_email)
+                except _DjangoValidationError:
+                    return error("Enter a valid email address.", errors={"email": "Invalid."})
+                problem = _email_collision(new_email, request.hospital_db, exclude_staff_id=staff.pk)
+                if problem:
+                    return error(problem, errors={"email": "Already in use."})
 
         # Changing the login mobile number needs the atomwalk-wide index kept
         if "phone" in d and d["phone"] != staff.phone:
@@ -345,6 +358,8 @@ class StaffDetailView(APIView):
         for field in ["first_name", "last_name", "phone"]:
             if field in d:
                 setattr(staff, field, d[field])
+        if new_email is not None:
+            staff.email = new_email
         if "date_of_birth" in d:
             dob = d.get("date_of_birth") or None
             if dob:
@@ -356,9 +371,31 @@ class StaffDetailView(APIView):
         if new_group is not None:
             staff.user_group = new_group
 
-        staff.save(using=request.hospital_db)
-        if new_place is not None or clear_place:
-            set_primary_place(staff, new_place, request.hospital_db)
+        # Professional details (qualification, registration, gender, languages, bio, and for a doctor the fees) travel in the same request, so the account and
+        # the professional record are saved together or not at all.
+        profile = d.get("profile")
+        if profile is not None:
+            if not isinstance(profile, dict):
+                return error("The professional details must be an object.", errors={"profile": "Invalid."})
+            role_after = new_group.role if new_group is not None else staff.get_role()
+            is_doctor_after = role_after in (ROLE_DOCTOR, ROLE_ALL)
+            serializer_class = DoctorProfileSerializer if is_doctor_after else StaffProfileSerializer
+            if is_doctor_after:
+                # Fees are the hospital's to set only when the hospital's rule says so; otherwise each doctor sets their own, and an edit here leaves them alone.
+                from apps.hospital_master.models import Hospital as _Hospital
+                _h = _Hospital.objects.using("default").filter(pk=request.hospital_id).first()
+                if _h is None or parameters_of(_h).fee_ownership != "hospital":
+                    profile = {k: v for k, v in profile.items() if k not in ("consultation_fee", "followup_fee", "followup_free_days")}
+            ps = serializer_class(staff, data=profile, partial=True)
+            if not ps.is_valid():
+                return error("Validation error.", errors={"profile": ps.errors})
+            for attr, val in ps.validated_data.items():
+                setattr(staff, attr, val)
+
+        with transaction.atomic(using=request.hospital_db):
+            staff.save(using=request.hospital_db)
+            if new_place is not None or clear_place:
+                set_primary_place(staff, new_place, request.hospital_db)
 
         sync_catalog(staff, request.hospital_id)
 
@@ -576,56 +613,7 @@ class RoleDetailView(APIView):
         return success(message="User group deleted.")
 
 
-# ── Doctor Profile ────────────────────────────────────────────────────────────
-
-class DoctorProfileView(APIView):
-    """GET  /api/v1/org/staff/{id}/doctor-profile/ — get profile"""
-    permission_classes = [IsAuthenticated, IsHospitalAdmin]
-
-    def _get_staff(self, request, pk):
-        try:
-            return StaffUser.objects.using(request.hospital_db).get(pk=pk, is_active=True)
-        except StaffUser.DoesNotExist:
-            return None
-
-    def get(self, request, pk):
-        staff = self._get_staff(request, pk)
-        if not staff:
-            return not_found("Staff member not found.")
-        return success(data=DoctorProfileSerializer(staff).data)
-
-    def post(self, request, pk):
-        staff = self._get_staff(request, pk)
-        if not staff:
-            return not_found("Staff member not found.")
-        if staff.get_role() not in (ROLE_DOCTOR, ROLE_ALL):
-            return error("Doctor profile can only be created for a doctor or a solo practitioner.")
-        if _profile_filled(staff, DoctorProfileSerializer):
-            return error("Doctor profile already exists. Use PATCH to update.")
-
-        s = DoctorProfileSerializer(data=request.data)
-        if not s.is_valid():
-            return error("Validation error.", errors=s.errors)
-
-        for attr, val in s.validated_data.items():
-            setattr(staff, attr, val)
-        staff.save(using=request.hospital_db)
-        sync_catalog(staff, request.hospital_id)
-        return created(data=DoctorProfileSerializer(staff).data, message="Doctor profile created.")
-
-    def patch(self, request, pk):
-        staff = self._get_staff(request, pk)
-        if not staff:
-            return not_found("Staff member not found.")
-        s = DoctorProfileSerializer(staff, data=request.data, partial=True)
-        if not s.is_valid():
-            return error("Validation error.", errors=s.errors)
-        for attr, val in s.validated_data.items():
-            setattr(staff, attr, val)
-        staff.save(using=request.hospital_db)
-        sync_catalog(staff, request.hospital_id)
-        return success(data=DoctorProfileSerializer(staff).data, message="Doctor profile updated.")
-
+# ── Doctor Profile (their own) ──
 
 class MyDoctorProfileView(APIView):
     """GET   /api/v1/org/me/doctor-profile/ — the logged-in doctor's own profile"""
@@ -688,55 +676,7 @@ class MyDoctorProfileView(APIView):
         return success(data=DoctorSelfProfileSerializer(profile, context=ctx).data, message="Profile updated.")
 
 
-# ── Staff Profile (every non-doctor role) ─────────────────────────────────────
-
-class StaffProfileView(APIView):
-    """GET   /api/v1/org/staff/{id}/profile/ — get profile"""
-    permission_classes = [IsAuthenticated, IsHospitalAdmin]
-
-    def _get_staff(self, request, pk):
-        try:
-            return StaffUser.objects.using(request.hospital_db).get(pk=pk, is_active=True)
-        except StaffUser.DoesNotExist:
-            return None
-
-    def get(self, request, pk):
-        staff = self._get_staff(request, pk)
-        if not staff:
-            return not_found("Staff member not found.")
-        return success(data=StaffProfileSerializer(staff).data)
-
-    def post(self, request, pk):
-        staff = self._get_staff(request, pk)
-        if not staff:
-            return not_found("Staff member not found.")
-        from apps.hospital_setup.rbac import resolve_acts_as
-        if "doctor" in resolve_acts_as(staff):
-            return error("Doctors use /doctor-profile/, not /profile/.")
-        if _profile_filled(staff, StaffProfileSerializer):
-            return error("Profile already exists. Use PATCH to update.")
-
-        s = StaffProfileSerializer(data=request.data)
-        if not s.is_valid():
-            return error("Validation error.", errors=s.errors)
-
-        for attr, val in s.validated_data.items():
-            setattr(staff, attr, val)
-        staff.save(using=request.hospital_db)
-        return created(data=StaffProfileSerializer(staff).data, message="Profile created.")
-
-    def patch(self, request, pk):
-        staff = self._get_staff(request, pk)
-        if not staff:
-            return not_found("Staff member not found.")
-        s = StaffProfileSerializer(staff, data=request.data, partial=True)
-        if not s.is_valid():
-            return error("Validation error.", errors=s.errors)
-        for attr, val in s.validated_data.items():
-            setattr(staff, attr, val)
-        staff.save(using=request.hospital_db)
-        return success(data=StaffProfileSerializer(staff).data, message="Profile updated.")
-
+# ── Staff Profile (their own) ──
 
 class MyStaffProfileDetailsView(APIView):
     """GET   /api/v1/org/me/staff-profile/ — the logged-in (non-doctor) staff"""
@@ -892,10 +832,8 @@ class HospitalSettingsView(APIView):
             "hospital_code": hospital.hospital_code,
             # ── Billing config ──────────────────────────────────────────
             "default_tax_rate": str(params.default_tax_rate),
-            "refund_approval_limit": str(params.refund_approval_limit),
-            "discount_approval_percent": str(params.discount_approval_percent),
-            "cancellation_policy": params.cancellation_policy,
-            "cashier_shift_required": params.cashier_shift_required,
+            # ── What patients see about the hospital ────────────────────
+            "about": params.about, "accreditations": params.accreditations, "latitude": params.latitude, "longitude": params.longitude,
             # ── Branding ───────────────────────────────────────────────
             "logo": params.logo.url if params.logo else "",
         })
@@ -905,8 +843,7 @@ class HospitalSettingsView(APIView):
         if not hospital:
             return not_found("Hospital not found.")
         params = parameters_of(hospital)
-        allowed = {"fee_ownership", "default_tax_rate", "logo",
-                   "refund_approval_limit", "discount_approval_percent", "cancellation_policy", "cashier_shift_required"}
+        allowed = {"fee_ownership", "default_tax_rate", "logo", "about", "accreditations", "latitude", "longitude"}
         for key, val in request.data.items():
             if key not in allowed:
                 return error(f"Field '{key}' is not configurable here.")
@@ -925,21 +862,28 @@ class HospitalSettingsView(APIView):
             if rate < 0 or rate > 100:
                 return error("default_tax_rate must be between 0 and 100.")
             params.default_tax_rate = rate
-        for key, high in (("refund_approval_limit", Decimal("100000000")), ("discount_approval_percent", Decimal("100"))):
+        # What patients see about the hospital: the admin writes it, the platform no longer has to.
+        for key, limit in (("about", 2000), ("accreditations", 300)):
             if key in request.data:
-                try:
-                    value = Decimal(str(request.data[key]))
-                except Exception:
-                    return error(f"{key} must be a number.")
-                if not value.is_finite() or value < 0 or value > high:
-                    return error(f"{key} must be between 0 and {high}.")
-                setattr(params, key, value)
-        if "cancellation_policy" in request.data:
-            if request.data["cancellation_policy"] not in ("RF", "AD", "RT"):
-                return error("cancellation_policy must be RF (refund), AD (move to advance) or RT (keep).")
-            params.cancellation_policy = request.data["cancellation_policy"]
-        if "cashier_shift_required" in request.data:
-            params.cashier_shift_required = bool(request.data["cashier_shift_required"])
+                text = str(request.data[key] or "").strip()
+                if len(text) > limit:
+                    return error(f"{key.capitalize()} can be at most {limit} characters.", errors={key: "Too long."})
+                setattr(params, key, text)
+        for key, low, high in (("latitude", -90, 90), ("longitude", -180, 180)):
+            if key in request.data:
+                raw = request.data[key]
+                if raw in (None, ""):
+                    setattr(params, key, None)
+                else:
+                    try:
+                        value = float(raw)
+                    except (TypeError, ValueError):
+                        return error(f"{key.capitalize()} must be a number.", errors={key: "Not a number."})
+                    if not (low <= value <= high):
+                        return error(f"{key.capitalize()} must be between {low} and {high}.", errors={key: "Out of range."})
+                    setattr(params, key, value)
+        if (params.latitude is None) != (params.longitude is None):
+            return error("Give both latitude and longitude, or neither.", errors={"latitude": "Needs both.", "longitude": "Needs both."})
         old_logo_key = params.logo.name
         if "logo" in request.data:
             logo = request.data["logo"] or ""
@@ -965,10 +909,7 @@ class HospitalSettingsView(APIView):
         return success(data={
             "fee_ownership": params.fee_ownership,
             "default_tax_rate": str(params.default_tax_rate),
-            "refund_approval_limit": str(params.refund_approval_limit),
-            "discount_approval_percent": str(params.discount_approval_percent),
-            "cancellation_policy": params.cancellation_policy,
-            "cashier_shift_required": params.cashier_shift_required,
+            "about": params.about, "accreditations": params.accreditations, "latitude": params.latitude, "longitude": params.longitude,
             "logo": params.logo.url if params.logo else "",
         }, message="Settings updated.")
 

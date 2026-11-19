@@ -1,6 +1,7 @@
 import csv
 import io
 import logging
+import threading
 
 from django.conf import settings
 from decimal import Decimal, InvalidOperation
@@ -26,7 +27,7 @@ from apps.billing.serializers import (
     PaymentModeOptionSerializer,
 )
 from core.api.dropdown_views import DropdownListCreateView, DropdownDetailView
-from apps.billing.services import (BillingError, add_line, add_payment, advance_balance, apply_advance, cancel_invoice, lines_of, money, payments_of, record_advance,
+from apps.billing.services import (BillingError, add_line, add_payment, cancel_invoice, lines_of, money, payments_of,
                                    recompute_invoice_totals, registration_fee_charged, registration_fee_service, sell_package_if_any, new_line)
 from apps.billing.models import ServiceCategory, BillingService, Invoice, InvoiceItem, Payment
 from apps.hospital_setup.models import OptionList
@@ -60,10 +61,6 @@ def _params(request):
     from apps.hospital_master.services import parameters_of
 
     return parameters_of(Hospital.objects.using("default").get(pk=request.hospital_id))
-
-
-def _is_admin(request):
-    return getattr(request.user, "role", "") == "hospital_admin"
 
 
 class BillingServiceListView(APIView):
@@ -239,31 +236,32 @@ class InvoiceListCreateView(APIView):
 
     def _create(self, request):
         db = request.hospital_db
-        patient_pk = request.data.get("patient")
         branch_id = request.data.get("branch")
 
-        # Resolve patient/branch from an appointment when one is given —
+        # A bill is made for a visit, and only for a visit: the patient, the doctor, the department and the branch all come from it. A corrected bill
+        # (one that replaces a cancelled bill) stays on the visit the cancelled bill was for.
         appointment_id = request.data.get("appointment_id")
-        if appointment_id:
-            from apps.opd.models import Appointment
-            try:
-                appt = Appointment.objects.using(db).select_related("branch_department").get(pk=appointment_id)
-            except Appointment.DoesNotExist:
-                return error("Appointment not found.")
-            patient_pk = appt.patient_id
-            branch_id = branch_id or appt.branch_department.branch_id
+        old = None
+        if request.data.get("replaces"):
+            old = Invoice.objects.using(db).filter(pk=request.data["replaces"], status=Invoice.STATUS_CANCELLED).first()
+            if old is None:
+                return error("The bill to replace must be a cancelled bill.", errors={"replaces": "Not a cancelled bill."})
+            appointment_id = appointment_id or old.appointment_id
+        if not appointment_id:
+            return error("A bill can only be made for a visit. Create the visit first, then bill it.", errors={"appointment_id": "A bill needs a visit."})
 
-        if not patient_pk:
-            return error("patient (or appointment_id) is required.", errors={"patient": "Required."})
-
-        # No appointment_id (billing without a visit — e.g. a registration
-        if not branch_id:
-            branch_id = getattr(request.user, "branch_id", None)
-        if not branch_id:
-            return error(
-                "Could not determine which branch to bill this invoice to — pass branch explicitly.",
-                errors={"branch": "Required."},
-            )
+        from apps.opd.models import Appointment
+        try:
+            appt = Appointment.objects.using(db).select_related("branch_department").get(pk=appointment_id)
+        except (Appointment.DoesNotExist, ValueError, TypeError):
+            return error("Visit not found.", errors={"appointment_id": "Not a visit."})
+        patient_pk = appt.patient_id
+        branch_id = branch_id or appt.branch_department.branch_id
+        existing = Invoice.objects.using(db).filter(appointment=appt).exclude(status=Invoice.STATUS_CANCELLED).first()
+        if existing is not None:
+            return error(f"This visit already has a bill ({existing.invoice_number}). Open that bill to add anything to it, or cancel it first to make a new one.", errors={"appointment_id": "Already billed."})
+        if old is not None and old.patient_id != patient_pk:
+            return error("The bill to replace must be a cancelled bill of this patient.", errors={"replaces": "Not a cancelled bill of this patient."})
 
         from apps.hospital_patients.models import HospitalPatient
         try:
@@ -284,7 +282,8 @@ class InvoiceListCreateView(APIView):
         inv_number, _ = NextNumber.next(branch_id, "invoice", db)
         inv = Invoice.objects.using(db).create(
             patient_id=patient_pk,
-            appointment_id=appointment_id or None,
+            appointment_id=appointment_id,
+            replaces=old,
             branch_id=branch_id,
             invoice_number=inv_number,
             notes=request.data.get("notes", ""),
@@ -296,15 +295,6 @@ class InvoiceListCreateView(APIView):
             for item in request.data["items"]:
                 service = BillingService.objects.using(db).filter(pk=item["service"]).first() if item.get("service") else None
                 add_line(inv, db, item, service)
-            inv.refresh_from_db(using=db)
-        if request.data.get("replaces"):
-            old = Invoice.objects.using(db).filter(pk=request.data["replaces"], patient_id=patient_pk, status=Invoice.STATUS_CANCELLED).first()
-            if old is None:
-                return error("The bill to replace must be a cancelled bill of this patient.", errors={"replaces": "Not a cancelled bill of this patient."})
-            inv.replaces = old
-            inv.save(using=db, update_fields=["replaces"])
-        if request.data.get("use_advance"):
-            apply_advance(inv, db, recorded_by_id=request.user.pk)
             inv.refresh_from_db(using=db)
 
         return created(data=InvoiceSerializer(inv).data)
@@ -332,29 +322,6 @@ class InvoiceDetailView(APIView):
             return not_found("Invoice not found.")
         db = request.hospital_db
 
-        if "discount_amount" in request.data:
-            if inv.status not in ("draft", "issued"):
-                return error(f"The discount of a {inv.status} invoice cannot be changed.")
-            try:
-                discount = Decimal(str(request.data["discount_amount"]))
-            except InvalidOperation:
-                return error("Enter the discount as a number.", errors={"discount_amount": "Not a number."})
-            if not discount.is_finite() or discount < 0 or discount != discount.quantize(Decimal("0.01")):
-                return error("The discount must be zero or more, with at most 2 decimals.", errors={"discount_amount": "Invalid amount."})
-            if discount > inv.subtotal + inv.tax_amount:
-                return error("The discount cannot be more than the invoice total.", errors={"discount_amount": "More than the invoice total."})
-            reason = (request.data.get("discount_reason") or "").strip()[:200]
-            if discount > 0 and discount != inv.discount_amount and not reason:
-                return error("Give a reason for the discount.", errors={"discount_reason": "Required."})
-            from apps.hospital_setup.compliance_services import log_action
-            log_action(request, db, action="invoice.discount", resource_type="Invoice", resource_id=inv.pk, patient_id=inv.patient_id,
-                       metadata={"invoice": inv.invoice_number, "from": str(inv.discount_amount), "to": str(discount), "reason": reason})
-            inv.discount_amount = discount
-            inv.discount_reason = reason if discount > 0 else ""
-            inv.save(using=db, update_fields=["discount_amount", "discount_reason"])
-            recompute_invoice_totals(inv, db)
-            inv.refresh_from_db(using=db)
-
         if "notes" in request.data:
             inv.notes = request.data["notes"]
             inv.save(using=db, update_fields=["notes"])
@@ -369,8 +336,12 @@ class InvoiceDetailView(APIView):
 
         status_val = request.data.get("status")
         if status_val:
-            if status_val not in Invoice.STATUSES:
-                return error("Invalid status.", errors={"status": "Invalid choice."})
+            if status_val not in ("issued", "cancelled"):
+                return error("A bill's status follows its payments. You can only generate the invoice (issued) or cancel it.", errors={"status": "Invalid choice."})
+            if status_val == "issued" and inv.status != Invoice.STATUS_DRAFT:
+                return error("This bill is already an invoice.", errors={"status": "Already generated."})
+            if status_val == "issued" and inv.total_amount <= 0:
+                return error("Add at least one charge before generating the invoice.", errors={"status": "Nothing to bill."})
             if status_val == "cancelled":
                 try:
                     cancel_invoice(inv, db, request.data.get("cancel_reason"))
@@ -379,6 +350,7 @@ class InvoiceDetailView(APIView):
                 from apps.hospital_setup.compliance_services import log_action
                 log_action(request, db, action="invoice.cancel", resource_type="Invoice", resource_id=inv.pk, patient_id=inv.patient_id,
                            metadata={"invoice": inv.invoice_number, "reason": inv.cancel_reason})
+                keep_patient_copy(db, request.hospital_id, inv)
                 return success(data=InvoiceSerializer(inv).data, message="Invoice cancelled.")
             inv.status = status_val
             if status_val == "issued" and not inv.issued_at:
@@ -387,7 +359,40 @@ class InvoiceDetailView(APIView):
             else:
                 inv.save(using=db, update_fields=["status"])
 
+        keep_patient_copy(db, request.hospital_id, inv)
         return success(data=InvoiceSerializer(inv).data, message="Invoice updated.")
+
+
+_copy_locks = {}
+_copy_locks_guard = threading.Lock()
+
+
+def _make_patient_copy(db, hospital_id, invoice_id):
+    """Runs on its own thread: makes the invoice's PDF and files it with the patient's bills. One run at a time per invoice, and each run reads the invoice afresh,
+    so quick changes in a row always end with a copy of the latest."""
+    from core.db_router import set_hospital_db
+    from django.db import connections
+
+    with _copy_locks_guard:
+        lock = _copy_locks.setdefault((db, invoice_id), threading.Lock())
+    try:
+        with lock:
+            set_hospital_db(db)
+            inv = Invoice.objects.using(db).filter(pk=invoice_id).first()
+            if inv is not None and inv.status != Invoice.STATUS_DRAFT:
+                InvoicePDFView.build_and_keep(db, hospital_id, inv)
+    except Exception:
+        logger.exception("invoice %s: the patient's copy was not made", invoice_id)
+    finally:
+        connections.close_all()
+
+
+def keep_patient_copy(db, hospital_id, inv):
+    """Once an invoice is final (generated, or money taken on it), put its PDF among the patient's medical bills, so nobody has to print it first. The PDF is made
+    and uploaded in the background so the desk is not kept waiting; a failure never undoes the bill, and the next change or print makes the copy again."""
+    if inv.status == Invoice.STATUS_DRAFT:
+        return
+    threading.Thread(target=_make_patient_copy, args=(db, hospital_id, inv.pk), daemon=True, name=f"invoice-copy-{inv.pk}").start()
 
 
 class InvoicePDFView(APIView):
@@ -437,12 +442,23 @@ class InvoicePDFView(APIView):
             logger.exception("invoice %s: the PDF was not kept as a document", inv.pk)
         return hospital_key
 
-    def get(self, request, pk):
-        from core import storage as blob_storage
+    @classmethod
+    def build_and_keep(cls, db, hospital_id, inv):
+        """Make the invoice's PDF and keep it as the hospital's document and, once the invoice is final, the patient's (their medical bills). Returns the storage key."""
         from apps.hospital_patients.models import HospitalPatient
         from apps.hospital_setup.models import Branch
         from apps.hospital_master.models import Hospital
         from apps.billing.pdf import generate_invoice_pdf
+
+        patient = HospitalPatient.objects.using(db).filter(pk=inv.patient_id).first()
+        branch = Branch.objects.using(db).filter(pk=inv.branch_id).first()
+        hospital = Hospital.objects.using("default").filter(pk=hospital_id).first()
+        pdf_bytes = generate_invoice_pdf(invoice=inv, items=lines_of(inv), payments=payments_of(inv), patient=patient, branch=branch,
+                                         hospital_name=hospital.name if hospital else "Hospital", db=db)
+        return cls._keep(db, hospital_id, inv, patient, pdf_bytes)
+
+    def get(self, request, pk):
+        from core import storage as blob_storage
 
         db = request.hospital_db
         try:
@@ -450,21 +466,7 @@ class InvoicePDFView(APIView):
         except Invoice.DoesNotExist:
             return not_found("Invoice not found.")
 
-        patient = HospitalPatient.objects.using(db).filter(pk=inv.patient_id).first()
-        branch = Branch.objects.using(db).filter(pk=inv.branch_id).first()
-        hospital = Hospital.objects.using("default").filter(pk=request.hospital_id).first()
-        hospital_name = hospital.name if hospital else "Hospital"
-
-        pdf_bytes = generate_invoice_pdf(
-            invoice=inv,
-            items=lines_of(inv),
-            payments=payments_of(inv),
-            patient=patient,
-            branch=branch,
-            hospital_name=hospital_name,
-            db=db,
-        )
-        key = self._keep(db, request.hospital_id, inv, patient, pdf_bytes)
+        key = self.build_and_keep(db, request.hospital_id, inv)
         url = blob_storage.signed_url(key)
         if not url:
             return error("The invoice could not be saved as a document. Please try again.")
@@ -502,12 +504,13 @@ class InvoiceItemCreateView(APIView):
                 add_line(inv, db, d, d.get("service"))
         else:
             add_line(inv, db, d, d.get("service"))
+        keep_patient_copy(db, request.hospital_id, inv)
         return created(data=InvoiceSerializer(inv).data, message="Item added.")
 
 
 class InvoiceItemDetailView(APIView):
     """PATCH/DELETE /api/v1/billing/invoices/{id}/items/{item_id}/ — change or remove one line of a bill that has no payment on it yet.
-    A reason is required and the change is logged. A bill with payments is corrected by refunding first."""
+    A reason is required and the change is logged. A bill with a payment on it cannot be changed."""
     permission_classes = [IsAuthenticated, IsHospitalStaff]
 
     def _load(self, request, pk, item_id):
@@ -518,7 +521,7 @@ class InvoiceItemDetailView(APIView):
         if inv.status not in (Invoice.STATUS_DRAFT, Invoice.STATUS_ISSUED):
             return None, None, error(f"A {inv.status.replace('_', ' ')} invoice cannot be changed.")
         if inv.paid_amount > 0 or Payment.objects.using(db).filter(invoice=inv).exists():
-            return None, None, error("This bill has a payment on it, so its lines cannot be changed. Refund the payment first.")
+            return None, None, error("This bill has a payment on it, so its lines cannot be changed.")
         line = InvoiceItem.objects.using(db).filter(pk=item_id, invoice=inv).first()
         if line is None:
             return None, None, not_found("Line not found.")
@@ -549,13 +552,11 @@ class InvoiceItemDetailView(APIView):
             line.total = line.unit_price * line.quantity
             line.save(using=db)
             recompute_invoice_totals(inv, db)
-            if inv.total_amount < 0:
-                transaction.set_rollback(True, using=db)
-                return error("That change makes the discount more than the bill.", errors={"unit_price": "Lower the discount first."})
             from apps.hospital_setup.compliance_services import log_action
             log_action(request, db, action="invoice.line_edit", resource_type="Invoice", resource_id=inv.pk, patient_id=inv.patient_id,
                        metadata={"invoice": inv.invoice_number, "before": before, "after": {"description": line.description, "quantity": line.quantity, "unit_price": str(line.unit_price),
                                                                                           "tax_rate": str(line.tax_rate)}, "reason": reason})
+        keep_patient_copy(db, request.hospital_id, inv)
         return success(data=InvoiceSerializer(inv).data, message="Line updated.")
 
     def delete(self, request, pk, item_id):
@@ -570,12 +571,10 @@ class InvoiceItemDetailView(APIView):
             removed = {"description": line.description, "quantity": line.quantity, "unit_price": str(line.unit_price), "tax_rate": str(line.tax_rate)}
             line.delete(using=db)
             recompute_invoice_totals(inv, db)
-            if inv.total_amount < 0:
-                transaction.set_rollback(True, using=db)
-                return error("Removing that line makes the discount more than the bill. Lower the discount first.")
             from apps.hospital_setup.compliance_services import log_action
             log_action(request, db, action="invoice.line_remove", resource_type="Invoice", resource_id=inv.pk, patient_id=inv.patient_id,
                        metadata={"invoice": inv.invoice_number, "removed": removed, "reason": reason})
+        keep_patient_copy(db, request.hospital_id, inv)
         return success(data=InvoiceSerializer(inv).data, message="Line removed.")
 
 
@@ -615,7 +614,7 @@ class PaymentCreateView(APIView):
         if mode := request.query_params.get("payment_mode"):
             payments = payments.filter(payment_mode=mode)
 
-        total_amount = (payments.filter(kind=Payment.KIND_PAYMENT).aggregate(t=Sum("amount"))["t"] or Decimal("0")) - (payments.filter(kind=Payment.KIND_REFUND).aggregate(t=Sum("amount"))["t"] or Decimal("0"))
+        total_amount = payments.aggregate(t=Sum("amount"))["t"] or Decimal("0")
         page_items, meta = paginate_queryset(request, payments)
 
         patients = [p.patient for p in page_items]
@@ -626,8 +625,8 @@ class PaymentCreateView(APIView):
         for p in page_items:
             recorder, inv = p.recorded_by, p.invoice
             results.append({
-                "payment_id": p.pk, "kind": p.kind, "amount": p.amount, "payment_mode": p.payment_mode, "transaction_ref": p.transaction_ref, "reason": p.reason,
-                "paid_at": p.paid_at, "invoice_id": inv.pk if inv else None, "invoice_number": inv.invoice_number if inv else "Advance", "invoice_status": inv.status if inv else "",
+                "payment_id": p.pk, "amount": p.amount, "payment_mode": p.payment_mode, "transaction_ref": p.transaction_ref,
+                "paid_at": p.paid_at, "invoice_id": inv.pk, "invoice_number": inv.invoice_number, "invoice_status": inv.status,
                 "patient_name": p.patient.get_patient_details()["full_name"], "patient_uhid": p.patient.uhid,
                 "recorded_by_name": (f"{recorder.first_name} {recorder.last_name}".strip() or recorder.email) if recorder else "",
             })
@@ -639,7 +638,6 @@ class PaymentCreateView(APIView):
         if not s.is_valid():
             return error("Validation error.", errors=s.errors)
         d = s.validated_data
-        excess_to_advance = str(request.data.get("excess_to_advance", "")).lower() in ("1", "true", "yes")
         third_party = str(request.data.get("is_third_party", "")).lower() in ("1", "true", "yes")
         # The payment and the invoice's running total in one transaction, with the invoice row locked
         with transaction.atomic(using=db):
@@ -647,21 +645,17 @@ class PaymentCreateView(APIView):
             if inv.status == "cancelled":
                 return error("A cancelled invoice cannot take a payment.")
             outstanding = inv.total_amount - inv.paid_amount
-            amount, extra = d["amount"], Decimal("0")
+            amount = d["amount"]
             if amount > outstanding:
-                if not excess_to_advance:
-                    return error("That is more than the invoice still owes.", errors={"amount": f"At most {outstanding} is outstanding."})
-                amount, extra = outstanding, d["amount"] - outstanding
+                return error("That is more than the invoice still owes.", errors={"amount": f"At most {outstanding} is outstanding."})
             ref = d.get("transaction_ref") or ""
             if ref and Payment.objects.using(db).filter(invoice=inv, transaction_ref=ref).exists():
                 return error("That payment reference is already recorded for this invoice.", errors={"transaction_ref": "Already used on this invoice."})
-            payment = add_payment(inv, db, amount, d["payment_mode"], ref, request.user.pk, is_third_party=third_party) if amount > 0 else None
-            if extra > 0:
-                record_advance(inv.patient_id, db, extra, d["payment_mode"], "", request.user.pk, inv.appointment_id)
-        first = payment or Payment.objects.using(db).filter(patient_id=inv.patient_id, invoice__isnull=True).order_by("-pk").first()
+            first = add_payment(inv, db, amount, d["payment_mode"], ref, request.user.pk, is_third_party=third_party)
+        keep_patient_copy(db, request.hospital_id, inv)
         return created(data={"payment_id": first.pk, "amount": str(first.amount), "payment_mode": first.payment_mode,
                              "transaction_ref": first.transaction_ref, "recorded_by_id": first.recorded_by_id,
-                             "paid_at": first.paid_at.isoformat(), "invoice": inv.pk, "kept_as_advance": str(extra)})
+                             "paid_at": first.paid_at.isoformat(), "invoice": inv.pk})
 
 
 class RevenueReportView(APIView):
@@ -687,22 +681,21 @@ class RevenueReportView(APIView):
         payments = [(p.paid_at.date(), p) for p in Payment.objects.using(db).filter(paid_at__date__gte=date_from, paid_at__date__lte=date_to)]
 
         total_billed = invoices.aggregate(t=Sum("total_amount"))["t"] or Decimal("0")
-        sign = lambda p: -p.amount if p.kind == Payment.KIND_REFUND else p.amount
-        total_collected = sum((sign(p) for _, p in payments), Decimal("0"))
+        total_collected = sum((p.amount for _, p in payments), Decimal("0"))
         # Outstanding is a point-in-time balance (not date-scoped) across every unpaid invoice
         open_invoices = Invoice.objects.using(db).exclude(status__in=[Invoice.STATUS_CANCELLED, Invoice.STATUS_PAID])
         total_outstanding = (open_invoices.aggregate(t=Sum("total_amount"))["t"] or Decimal("0")) - (open_invoices.aggregate(t=Sum("paid_amount"))["t"] or Decimal("0"))
 
         by_mode = {}
         for _, p in payments:
-            by_mode[p.payment_mode] = by_mode.get(p.payment_mode, Decimal("0")) + sign(p)
+            by_mode[p.payment_mode] = by_mode.get(p.payment_mode, Decimal("0")) + p.amount
         daily_billed = {
             row["day"]: row["amount"] for row in
             invoices.annotate(day=TruncDate("created_at")).values("day").annotate(amount=Sum("total_amount")).order_by("day")
         }
         daily_collected = {}
         for day, p in payments:
-            daily_collected[day] = daily_collected.get(day, Decimal("0")) + sign(p)
+            daily_collected[day] = daily_collected.get(day, Decimal("0")) + p.amount
         daily = [
             {"date": str(d), "billed": daily_billed.get(d, Decimal("0")), "collected": daily_collected.get(d, Decimal("0"))}
             for d in sorted(set(daily_billed) | set(daily_collected))
@@ -745,7 +738,6 @@ class BillingSummaryView(APIView):
         paid = sum((i.paid_amount for i in invoices), Decimal("0"))
         return success(data={
             "patient_id": patient_id,
-            "advance_balance": str(advance_balance(patient_id, db)),
             "billing": {"invoice_count": invoices.count(), "total": str(total), "paid": str(paid)},
             "grand_total": str(total),
             "grand_paid": str(paid),

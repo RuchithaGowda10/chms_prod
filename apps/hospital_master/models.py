@@ -42,10 +42,9 @@ class HospitalParameters(models.Model):
     logo                     = models.ImageField(upload_to=get_hospital_logo_path, blank=True, null=True)
     fee_ownership            = models.CharField(max_length=10, choices=FEE_OWNERSHIP_CHOICES, default=FEE_OWNERSHIP_DOCTOR)
     default_tax_rate         = models.DecimalField(max_digits=5, decimal_places=2, default=0)
-    refund_approval_limit    = models.DecimalField(max_digits=10, decimal_places=2, default=1000)    # a refund above this needs a hospital admin
-    discount_approval_percent = models.DecimalField(max_digits=5, decimal_places=2, default=20)    # a discount above this percent of a bill needs a hospital admin
-    cancellation_policy      = models.CharField(max_length=2, default="RF")    # money paid for a cancelled visit: RF refund, AD move to advance, RT keep
-    cashier_shift_required   = models.BooleanField(default=False)    # cash can only be taken while the cashier has an open shift
+    db_login                 = models.CharField(max_length=63, blank=True)    # the hospital's own database login, once its admin has set a password (empty: the shared system login is used)
+    db_password_enc          = models.TextField(blank=True)    # that login's password, encrypted (apps/hospital_master/db_access.py); never sent to any screen
+    db_password_set_at       = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table  = "hospital_parameters"

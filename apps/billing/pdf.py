@@ -31,7 +31,7 @@ def invoice_context(invoice, items, payments, patient, branch, hospital_name):
         "items": [{"description": i["description"], "quantity": i["quantity"], "unit_price": _money(i["unit_price"]), "tax_rate": i["tax_rate"],
                    "total": _money(i["total"])} for i in items],
         "subtotal": _money(invoice.subtotal), "tax": _money(invoice.tax_amount) if invoice.tax_amount else "",
-        "discount": _money(invoice.discount_amount) if invoice.discount_amount else "", "total": _money(invoice.total_amount),
+        "total": _money(invoice.total_amount),
         "paid": _money(invoice.paid_amount), "balance": _money(balance),
         "payments": [{"when": parse_datetime(p["paid_at"]).strftime("%d %b %Y, %I:%M %p") if p.get("paid_at") else "—", "amount": _money(p["amount"]),
                       "mode": p["payment_mode"], "reference": p["transaction_ref"]} for p in payments],

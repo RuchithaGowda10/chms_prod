@@ -24,6 +24,7 @@ EXEMPT_PREFIXES = (
     "/api/v1/emergency/",
                                       # doctor's phone with no Atomwalk login at all; auth is the signed token
     "/api/v1/consult-pad/",
+    "/api/v1/consent-pad/",        # the consent form a patient opens on their own phone or the desk tablet; auth is the signed link
                                       # same story as /emergency/ above: scanned on a phone with no session;
     "/api/v1/records-share/",
                                       # create/status/records/download endpoints gated by the 32-char

@@ -6,6 +6,8 @@ from django.http import JsonResponse
 from django.db import connections
 from django.db.utils import OperationalError
 
+from apps.hospital_setup.consent_views import ConsentPadCodeView, ConsentPadSubmitView, ConsentPadView
+
 
 def health(request):
     """Liveness/readiness probe. Checks the atomwalk DB connection so a load"""
@@ -34,6 +36,10 @@ urlpatterns = [
     # apps.clinical's Encounter/Vital/Diagnosis/FollowUp/ClinicalDocument were
     path("api/v1/billing/",      include("apps.billing.urls")),
     path("api/v1/org/",          include("apps.hospital_setup.urls")),
+    # the consent form a patient opens from a link (public: the signed link is the credential, see apps/hospital_setup/consent_services.py)
+    path("api/v1/consent-pad/<str:token>/",        ConsentPadView.as_view(),       name="consent-pad"),
+    path("api/v1/consent-pad/<str:token>/code/",   ConsentPadCodeView.as_view(),   name="consent-pad-code"),
+    path("api/v1/consent-pad/<str:token>/submit/", ConsentPadSubmitView.as_view(), name="consent-pad-submit"),
     # apps.tasks (Task/TaskAssignment) was retired (v7 table-count
     path("api/v1/compliance/",   include("apps.hospital_setup.compliance_urls")),
 ]

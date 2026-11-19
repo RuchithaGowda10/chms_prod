@@ -1,0 +1,60 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{{ report_title }} - {{ hospital_name }}</title>
+<style>
+  @page { size: A4 landscape; margin: 14mm 12mm 16mm; @bottom-left { content: "{{ hospital_name }}  |  {{ report_title }}"; font: 7.5pt Helvetica, Arial, sans-serif; color: #666; } @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt Helvetica, Arial, sans-serif; color: #666; } }
+  * { box-sizing: border-box; }
+  body { font: 8.5pt/1.35 Helvetica, Arial, sans-serif; color: #1b1b1b; margin: 0; }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 0.6mm solid #0f766e; padding-bottom: 2.5mm; }
+  .head h1 { font-size: 15pt; margin: 0 0 0.5mm; color: #0f766e; }
+  .head .hospital { font-size: 9pt; font-weight: bold; }
+  .head .meta { font-size: 8pt; color: #555; text-align: right; }
+  .filters { margin: 3mm 0 2mm; font-size: 8pt; color: #333; }
+  .filters div { display: inline-block; margin-right: 5mm; }
+  .cards { display: flex; gap: 3mm; margin: 2mm 0 4mm; }
+  .card { flex: 1; border: 0.25mm solid #cfd8d6; border-radius: 1.5mm; padding: 2mm 3mm; }
+  .card .l { font-size: 7.5pt; color: #666; text-transform: uppercase; letter-spacing: 0.04em; }
+  .card .v { font-size: 12pt; font-weight: bold; margin-top: 0.5mm; }
+  .card .h { font-size: 7pt; color: #777; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  th { background: #1f6f5c; color: #fff; font-size: 8pt; padding: 1.8mm 2mm; }
+  td { padding: 1.5mm 2mm; border-bottom: 0.2mm solid #e3e9e7; font-size: 8.3pt; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  tr.total td { font-weight: bold; border-top: 0.4mm solid #444; border-bottom: none; background: #f3f6f5; }
+  .l { text-align: left; }
+  .r { text-align: right; white-space: nowrap; }
+  .notes { margin-top: 4mm; font-size: 7.5pt; color: #555; }
+  .notes p { margin: 0 0 1mm; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>{{ report_title }}</h1>
+      <div class="hospital">{{ hospital_name }}{% if branch_address %} &middot; {{ branch_address }}{% endif %}</div>
+    </div>
+    <div class="meta">Made {{ generated_at }}{% if generated_by %}<br>by {{ generated_by }}{% endif %}</div>
+  </div>
+
+  <div class="filters">{% for line in filter_lines %}<div>{{ line }}</div>{% endfor %}</div>
+
+  {% if cards %}
+  <div class="cards">
+    {% for card in cards %}<div class="card"><div class="l">{{ card.label }}</div><div class="v">{{ card.value }}</div>{% if card.hint %}<div class="h">{{ card.hint }}</div>{% endif %}</div>{% endfor %}
+  </div>
+  {% endif %}
+
+  <table>
+    <thead><tr>{% for column in columns %}<th class="{% if column.align == 'right' %}r{% else %}l{% endif %}">{{ column.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in rows %}<tr>{% for cell in row %}<td class="{% if cell.align == 'right' %}r{% else %}l{% endif %}">{{ cell.text }}</td>{% endfor %}</tr>{% endfor %}
+      {% if totals %}<tr class="total">{% for cell in totals %}<td class="{% if cell.align == 'right' %}r{% else %}l{% endif %}">{{ cell.text }}</td>{% endfor %}</tr>{% endif %}
+    </tbody>
+  </table>
+
+  {% if notes %}<div class="notes">{% for note in notes %}<p>{{ note }}</p>{% endfor %}</div>{% endif %}
+</body>
+</html>

@@ -637,9 +637,9 @@ class AppointmentStatusView(APIView):
         appt.save(using=db)
         payload = _serialize_appointments([appt], db)[0]
         if new_status in (Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW):
-            # A visit that does not happen: its unpaid bills are cancelled; money already paid is for the desk to settle (refund, advance or keep)
+            # A visit that does not happen: its unpaid bills are cancelled; a bill that is already paid stays on the visit with its payment, so the visit can be rescheduled
             from apps.billing.services import on_visit_closed
-            payload = {**payload, "billing_needs_decision": on_visit_closed(appt, db)}
+            payload = {**payload, "bills_kept": on_visit_closed(appt, db)}
         return Response(payload)
 
 
@@ -720,7 +720,8 @@ class AppointmentRescheduleView(APIView):
         except Appointment.DoesNotExist:
             return api_not_found("Not found.")
 
-        if appt.status not in (Appointment.STATUS_SCHEDULED, Appointment.STATUS_WAITING):
+        # A visit the patient missed or that was cancelled can be moved to a new date too: it stays the same visit, so a payment already made on it counts for the new date
+        if appt.status not in (Appointment.STATUS_SCHEDULED, Appointment.STATUS_WAITING, Appointment.STATUS_NO_SHOW, Appointment.STATUS_CANCELLED):
             return api_error(f"Cannot reschedule an appointment that's already '{appt.status}'.")
 
         new_date_raw = request.data.get("scheduled_date")

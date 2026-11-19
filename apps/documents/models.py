@@ -14,6 +14,7 @@ DOCUMENT_TYPES = {
     "vaccination_record": "Vaccination Record",
     "referral_letter": "Referral Letter",
     "medical_certificate": "Medical Certificate",
+    "consent": "Consent",
     "other": "Other",
     NOT_CLASSIFIED: "Not Classified",
 }
@@ -21,6 +22,9 @@ DOCUMENT_TYPE_CHOICES = list(DOCUMENT_TYPES.items())
 
 
 CHOOSABLE_TYPES = [code for code in DOCUMENT_TYPES if code != NOT_CLASSIFIED]
+# Types only a hospital can give (the signed consent form it keeps for the patient): a person filing their own upload may not pick them.
+ISSUED_ONLY_TYPES = ("consent",)
+PICKABLE_TYPES = [code for code in CHOOSABLE_TYPES if code not in ISSUED_ONLY_TYPES]
 
 
 RULE_CLASSIFIED = "rule_classified"
@@ -100,7 +104,8 @@ class MedicalDocument(models.Model):
             LAB_REQUEST = "lab_request"
             LAB_REPORT = "lab_report"
             INVOICE = "invoice"
-    
+            CONSENT = "consent"
+
     IN_PROGRESS = (Status.QUEUED, Status.EXTRACTING, Status.CLASSIFYING)
     CREATED_BY_PATIENT, CREATED_BY_HOSPITAL = "P", "H"
     CREATED_BY_CHOICES = [(CREATED_BY_PATIENT, "Patient"), (CREATED_BY_HOSPITAL, "Hospital")]

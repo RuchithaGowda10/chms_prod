@@ -1,5 +1,6 @@
 """e2e_demo — drives the whole application through its HTTP API, one role at a time, and writes an Excel list of everything it tried."""
 import json
+from decimal import Decimal
 import secrets
 import string
 import traceback
@@ -151,9 +152,9 @@ class Command(BaseCommand):
 
         # ---- doctor profile, schedule, billing catalogue --------------------------------------
         doc = staff["doctor"][0]
-        r.call("Hospital setup", "hospital admin", "Doctor profile (specialisation, fee)", "post", f"/api/v1/org/staff/{doc['id']}/doctor-profile/",
-               token=adm, body={"registration_no": f"KMC{tag}", "specialisation": "Pediatrics", "qualification": "MD", "experience_years": 8,
-                                "consultation_fee": "500", "followup_fee": "300"}, expect=(200, 201))
+        r.call("Hospital setup", "hospital admin", "Doctor profile (specialisation, fee)", "patch", f"/api/v1/org/staff/{doc['id']}/",
+               token=adm, body={"profile": {"registration_no": f"KMC{tag}", "specialisation": "Pediatrics", "qualification": "MD", "experience_years": 8,
+                                "consultation_fee": "500", "followup_fee": "300"}}, expect=(200,))
         days = [{"day_of_week": dw, "is_available": True, "start_time": "09:00", "end_time": "17:00"} for dw in range(7)]
         r.call("Hospital setup", "hospital admin", "Doctor weekly schedule", "put", f"/api/v1/org/staff/{doc['id']}/schedule/", token=adm,
                body={"slot_duration_minutes": 15, "days": days}, expect=(200, 201))
@@ -212,9 +213,7 @@ class Command(BaseCommand):
         pt["child"] = (fam or {}).get("awpid")
         r.call("Family", who, "List family members", "get", "/api/v1/portal/family/", token=tk)
         r.call("Patient portal", who, "Health summary", "get", "/api/v1/portal/health-summary/", token=tk)
-        r.call("Patient portal", who, "Vaccination roadmap", "get", "/api/v1/portal/vaccinations/", token=tk)
         r.call("Patient portal", who, "Growth", "get", "/api/v1/portal/growth/", token=tk)
-        r.call("Patient portal", who, "Invoices", "get", "/api/v1/portal/invoices/", token=tk)
         r.call("Patient portal", who, "Notifications", "get", "/api/v1/portal/notifications/", token=tk)
         r.call("Patient portal", who, "Emergency token", "post", "/api/v1/portal/emergency/token/", token=tk)
 
@@ -306,20 +305,38 @@ class Command(BaseCommand):
             r.call("Child booking", who, "Parent sees the child's booking", "get", "/api/v1/portal/my-bookings/", token=pt["token"], query={"patient_awpid": child})
 
         # billing: invoice, partial payment, refused payments, final payment
+        visit_id = (ctx.get("appt") or {}).get("appointment_id")
         if pk:
-            inv = r.call("Billing", "front_desk", "Create an invoice with one line", "post", "/api/v1/billing/invoices/", token=fd,
-                         body={"patient": pk, "items": [{"description": "Consultation", "quantity": 1, "unit_price": "500"}]}, expect=(200, 201))
+            r.call("Billing", "front_desk", "A bill for a patient with no visit is refused", "post", "/api/v1/billing/invoices/", token=fd,
+                   body={"patient": pk, "items": [{"description": "Consultation", "quantity": 1, "unit_price": "500"}]}, expect=(400,))
+        if pk and visit_id:
+            existing = r.call("Billing", "front_desk", "The visit's bill, if the doctor's charges already made one", "get", "/api/v1/billing/invoices/", token=fd)
+            existing = next((x for x in ((existing or {}).get("results") or []) if str(x.get("appointment_id")) == str(visit_id) and x.get("status") != "cancelled"), None)
+            if existing:
+                r.call("Billing", "front_desk", "A second bill for the same visit is refused", "post", "/api/v1/billing/invoices/", token=fd,
+                       body={"appointment_id": visit_id, "items": [{"description": "Consultation", "quantity": 1, "unit_price": "500"}]}, expect=(400,))
+                r.call("Billing", "front_desk", "An extra charge is added to the visit's bill", "post", f"/api/v1/billing/invoices/{existing['invoice_id']}/items/", token=fd,
+                       body={"description": "Dressing", "quantity": 1, "unit_price": "100"}, expect=(200, 201))
+                existing = r.call("Billing", "front_desk", "The visit's bill after the charge", "get", f"/api/v1/billing/invoices/{existing['invoice_id']}/", token=fd)
+                inv = existing
+            else:
+                inv = r.call("Billing", "front_desk", "Create an invoice with one line", "post", "/api/v1/billing/invoices/", token=fd,
+                             body={"appointment_id": visit_id, "items": [{"description": "Consultation", "quantity": 1, "unit_price": "500"}]}, expect=(200, 201))
             iid = (inv or {}).get("invoice_id")
+            total = (inv or {}).get("total_amount") or "500"
             if iid:
                 pay = lambda what, amt, ref="", exp=(201,): r.call("Billing", "front_desk", what, "post", "/api/v1/billing/payments/", token=fd,
                                                                   body={"invoice": iid, "amount": amt, "payment_mode": "cash", "transaction_ref": ref}, expect=exp)
-                pay("Part payment of 200", "200", "R1")
-                pay("Paying more than is owed is refused", "1000", "R2", (400,))
-                pay("The same reference twice on one invoice is refused", "50", "R1", (400,))
+                whole = Decimal(str(total))
+                part = (whole / 2).quantize(Decimal("0.01"))
+                rest = str(whole - part)
+                pay(f"Part payment of {part}", str(part), "R1")
+                pay("Paying more than is owed is refused", str(whole * 2), "R2", (400,))
+                pay("The same reference twice on one invoice is refused", "1", "R1", (400,))
                 pay("A zero payment is refused", "0", "", (400,))
-                pay("Final payment of 300", "300", "R3")
+                pay(f"Final payment of {rest}", rest, "R3")
                 r.call("Billing", "front_desk", "Invoice is now paid in full", "get", f"/api/v1/billing/invoices/{iid}/", token=fd,
-                       check=lambda d: True if d.get("status") == "paid" and str(d.get("paid_amount")) in ("500", "500.00") else f"status={d.get('status')} paid={d.get('paid_amount')}")
+                       check=lambda d: True if d.get("status") == "paid" and Decimal(str(d.get("paid_amount"))) == Decimal(str(total)) else f"status={d.get('status')} paid={d.get('paid_amount')}")
 
         # vaccination actions by staff
         if pk:

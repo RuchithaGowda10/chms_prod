@@ -1,18 +1,10 @@
 from django.urls import path
 from core.api.permissions import in_module
 from apps.billing.money_views import (
-    AdvanceApplyView,
-    AdvanceRefundView,
-    AdvanceView,
     ConsultationChargeView,
-    DayEndReportView,
     PackageListView,
-    RefundCreateView,
-    ShiftCloseView,
-    ShiftCurrentView,
-    ShiftOpenView,
-    VisitSettleView,
 )
+from apps.billing.reports.views import ReportCatalogView, ReportDataView, ReportExportView
 from apps.billing.views import (
     BillingServiceListView,
     BillingServiceDetailView,
@@ -48,18 +40,13 @@ urlpatterns = [
     path("invoices/<int:pk>/items/", in_module(InvoiceItemCreateView, "billing").as_view(), name="invoice-item-create"),
     path("invoices/<int:pk>/items/<int:item_id>/", in_module(InvoiceItemDetailView, "billing").as_view(), name="invoice-item-detail"),
     path("registration-fee/",      in_module(RegistrationFeeView, "billing").as_view(),   name="registration-fee"),
-    path("refunds/",               in_module(RefundCreateView, "billing").as_view(),       name="refund-create"),
-    path("advances/",              in_module(AdvanceView, "billing").as_view(),            name="advance"),
-    path("advances/apply/",        in_module(AdvanceApplyView, "billing").as_view(),       name="advance-apply"),
-    path("advances/refund/",       in_module(AdvanceRefundView, "billing").as_view(),      name="advance-refund"),
-    path("visits/<uuid:pk>/settle/", in_module(VisitSettleView, "billing").as_view(),      name="visit-settle"),
     path("consultation-charge/",   in_module(ConsultationChargeView, "billing").as_view(), name="consultation-charge"),
-    path("shifts/current/",        in_module(ShiftCurrentView, "billing").as_view(),       name="shift-current"),
-    path("shifts/open/",           in_module(ShiftOpenView, "billing").as_view(),          name="shift-open"),
-    path("shifts/close/",          in_module(ShiftCloseView, "billing").as_view(),         name="shift-close"),
-    path("reports/day-end/",       in_module(DayEndReportView, "billing", "reports").as_view(), name="day-end-report"),
     path("packages/",              in_module(PackageListView, "billing").as_view(),        name="package-list"),
     path("payments/",              in_module(PaymentCreateView, "billing").as_view(),      name="payment-create"),
     path("summary/",               in_module(BillingSummaryView, "billing", "reports").as_view(),     name="billing-summary"),
     path("reports/revenue/",       in_module(RevenueReportView, "billing", "reports").as_view(),      name="billing-revenue-report"),
+    # the report pages: hospital admins, and staff whose group was given the "reports" module
+    path("reports/",                      in_module(ReportCatalogView, "reports").as_view(), name="billing-reports"),
+    path("reports/<slug:name>/",          in_module(ReportDataView, "reports").as_view(),    name="billing-report"),
+    path("reports/<slug:name>/export/",   in_module(ReportExportView, "reports").as_view(),  name="billing-report-export"),
 ]

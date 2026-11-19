@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Consent form - {{ patient.name }}</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 20mm; @bottom-left { content: "{{ hospital_name }}  |  Consent form, version {{ form_version }}"; font: 8pt Helvetica, Arial, sans-serif; color: #666; } @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Helvetica, Arial, sans-serif; color: #666; } }
+  * { box-sizing: border-box; }
+  body { font: 9.5pt/1.45 Helvetica, Arial, sans-serif; color: #1b1b1b; margin: 0; }
+  .head { border-bottom: 0.6mm solid #0f766e; padding-bottom: 3mm; }
+  .head h1 { font-size: 15pt; margin: 0 0 1mm; color: #0f766e; }
+  .head .meta { font-size: 8.5pt; color: #444; }
+  h2 { font-size: 10.5pt; margin: 6mm 0 1.5mm; color: #0f766e; text-transform: uppercase; letter-spacing: 0.05em; }
+  .who { width: 100%; border-collapse: collapse; margin-top: 4mm; }
+  .who td { padding: 1.2mm 0; vertical-align: top; font-size: 9.5pt; }
+  .who td.l { width: 36mm; color: #555; }
+  p { margin: 0 0 2mm; }
+  .q { border: 0.25mm solid #cfd8d6; border-radius: 1.5mm; padding: 3mm 4mm; margin-bottom: 3mm; page-break-inside: avoid; }
+  .q .top { display: flex; justify-content: space-between; gap: 6mm; align-items: flex-start; }
+  .q .text { font-weight: bold; flex: 1; }
+  .ans { white-space: nowrap; font-weight: bold; padding: 0.8mm 3mm; border-radius: 3mm; font-size: 9pt; }
+  .ans.yes { background: #dcfce7; color: #166534; }
+  .ans.no { background: #fee2e2; color: #991b1b; }
+  .ans.info { background: #e0e7ff; color: #3730a3; }
+  .q dl { margin: 2mm 0 0; font-size: 8.5pt; color: #333; }
+  .q dt { float: left; clear: left; width: 34mm; color: #666; }
+  .q dd { margin: 0 0 0.8mm 36mm; }
+  .q dl::after { content: ""; display: block; clear: both; }
+  .tag { font-size: 7.5pt; color: #666; margin-top: 1mm; }
+  .sign { margin-top: 7mm; display: flex; gap: 10mm; align-items: flex-end; page-break-inside: avoid; }
+  .sign .box { flex: 1; border-top: 0.3mm solid #444; padding-top: 1.5mm; font-size: 8.5pt; color: #444; min-height: 22mm; }
+  .sign img { max-height: 18mm; max-width: 60mm; display: block; margin-bottom: 1mm; }
+  .confirm { margin-top: 4mm; padding: 2.5mm 4mm; background: #f1f5f4; border-radius: 1.5mm; font-size: 8.5pt; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>{{ form_title }}</h1>
+    <div class="meta"><strong>{{ hospital_name }}</strong>{% if branch_address %} &middot; {{ branch_address }}{% endif %}{% if branch_phone %} &middot; Phone {{ branch_phone }}{% endif %}</div>
+  </div>
+
+  <table class="who">
+    <tr><td class="l">{{ labels.patient_label }}</td><td><strong>{{ patient.name }}</strong>{% if patient.uhid %} &middot; {{ patient.uhid }}{% endif %}</td></tr>
+    {% if patient.date_of_birth %}<tr><td class="l">{{ labels.dob_label }}</td><td>{{ patient.date_of_birth }}</td></tr>{% endif %}
+    {% if given_by_name %}<tr><td class="l">{{ labels.answered_by_label }}</td><td>{{ given_by_name }}{% if given_by_relation %} ({{ given_by_relation }}){% endif %}</td></tr>{% endif %}
+    <tr><td class="l">{{ labels.date_label }}</td><td>{{ date }}</td></tr>
+  </table>
+
+  <h2>{{ labels.notice_heading }}</h2>
+  {% for paragraph in notice_paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+
+  <h2>{{ labels.answers_heading }}</h2>
+  {% for item in items %}
+  <div class="q">
+    <div class="top">
+      <div class="text">{{ item.text }}</div>
+      <div class="ans {{ item.answer_class }}">{{ item.answer_label }}</div>
+    </div>
+    <dl>
+      <dt>{{ labels.data_label }}</dt><dd>{{ item.data }}</dd>
+      <dt>{{ labels.purpose_label }}</dt><dd>{{ item.purpose }}</dd>
+      <dt>{{ labels.service_label }}</dt><dd>{{ item.service }}</dd>
+    </dl>
+    <div class="tag">{{ item.kind_label }}</div>
+  </div>
+  {% endfor %}
+
+  <h2>{{ labels.rights_heading }}</h2>
+  {% for paragraph in rights_paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+  {% if grievance_name or grievance_email or grievance_phone %}
+  <p><strong>{{ labels.grievance_label }}:</strong> {{ grievance_name }}{% if grievance_email %} &middot; {{ grievance_email }}{% endif %}{% if grievance_phone %} &middot; {{ grievance_phone }}{% endif %}</p>
+  {% endif %}
+
+  <div class="confirm">{{ confirmation }}</div>
+
+  <div class="sign">
+    <div class="box">
+      {% if signature_image %}<img src="{{ signature_image }}" alt="Signature">{% endif %}
+      {% if given_by_name %}{{ given_by_name }} (for {{ patient.name }}){% else %}{{ patient.name }}{% endif %}
+    </div>
+  </div>
+</body>
+</html>

@@ -5,6 +5,7 @@
 #   4. Option lists        OptionList (payment modes), RoomType
 #   5. Document templates  DocumentTemplate
 #   6. Compliance          RecordAmendment, AuditLog, NotificationLog
+#   7. Consent             ConsentForm, ConsentRecord
 # The hospital's patients, their events and their documents are in apps/hospital_patients.
 
 import uuid
@@ -555,3 +556,54 @@ class NotificationLog(models.Model):
 
     def __str__(self):
         return f"{self.channel} to {self.recipient} ({self.status})"
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# CONSENT
+# The hospital's consent form (the questions a patient answers when they are registered) and each answered form. The form is versioned: saving a change
+# adds a new version and the old ones stay, because every answered form points at the exact wording it was given under.
+# ────────────────────────────────────────────────────────────────────────────
+def consent_record_path(instance, filename):
+    return f"{hospital_folder(instance)}/consent/{instance.patient.awpid}/{filename}"
+
+
+class ConsentForm(models.Model):
+    """One version of the hospital's consent form. `config` holds the notice, the questions, the rights text, the grievance contact and the rules
+    (see apps/hospital_setup/consent_defaults.py for its shape)."""
+    version     = models.PositiveIntegerField(unique=True)
+    config      = models.JSONField()
+    created_by  = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_consent_forms")
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "consent_form"
+        ordering = ["-version"]
+
+    def __str__(self):
+        return f"consent form v{self.version}"
+
+
+class ConsentRecord(models.Model):
+    """One answered consent form: never edited. A patient's current consent is their newest record; changing or withdrawing an answer is a new record.
+    `answers` copies the wording of every question as the patient saw it, so changing the form later never changes what an old record says."""
+    CHANNEL_PHONE, CHANNEL_TABLET, CHANNEL_ASSISTED = "phone", "tablet", "assisted"
+    CHANNEL_CHOICES = [(CHANNEL_PHONE, "Patient's own phone"), (CHANNEL_TABLET, "Tablet at the desk"), (CHANNEL_ASSISTED, "Entered by front desk staff")]
+
+    patient     = models.ForeignKey("hospital_patients.HospitalPatient", on_delete=models.PROTECT, related_name="p_consents")
+    form        = models.ForeignKey(ConsentForm, on_delete=models.PROTECT, related_name="f_records")
+    answers     = models.JSONField()        # [{code, question, data, purpose, service, ground, required, answer}]
+    given_by_name      = models.CharField(max_length=100, blank=True)       # the guardian, when the patient is a child
+    given_by_relation  = models.CharField(max_length=30, blank=True)
+    channel     = models.CharField(max_length=10, choices=CHANNEL_CHOICES)
+    session     = models.CharField(max_length=40, unique=True)             # the link this record was made from: one link makes one record
+    file        = models.FileField(upload_to=consent_record_path, max_length=255)    # the signed form as a PDF in the bucket
+    recorded_by = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_consents_recorded")
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "consent_record"
+        ordering = ["-id"]
+        indexes = [models.Index(fields=["patient", "-id"], name="consent_record_patient_idx")]
+
+    def __str__(self):
+        return f"consent of {self.patient_id} (form v{self.form_id}, {self.channel})"

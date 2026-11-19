@@ -32,6 +32,7 @@ class Purpose:
     LOGIN_PATIENT = "login_patient"
     CONTACT_CHANGE_PATIENT = "contact_change_patient"
     EMAIL_CHANGE_PATIENT = "email_change_patient"        # the code goes to the NEW address, so it proves the patient owns it
+    CONSENT = "consent"                                  # the patient (or the guardian) confirming a consent form on their own phone
 
 
 class OTPError(Exception):

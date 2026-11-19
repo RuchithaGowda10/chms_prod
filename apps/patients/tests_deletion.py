@@ -40,7 +40,7 @@ class AccountDeletionTests(HospitalDBTestCase):
         made = request_deletion(self.patient)
         self.assertEqual(sorted(r.patient.awpid for r in made), ["AW-DEL-1", "AW-DEL-C"])
         gone = Patient.objects.using("default").get(awpid="AW-DEL-1")
-        self.assertEqual((gone.account_status, gone.is_active), ("DR", False))
+        self.assertEqual(gone.account_status, "DR")
         self.assertEqual(Patient.objects.using("default").get(awpid="AW-DEL-S").account_status, "A")
 
     def test_one_night_copies_verifies_and_closes_an_accepted_request(self):
@@ -83,6 +83,8 @@ class AccountDeletionTests(HospitalDBTestCase):
         from apps.hospital_patients.models import HospitalPatient
         db = self.hospital_alias
         HospitalPatient.objects.using(db).filter(pk=self.row.pk).update(registered_at=timezone.now() - timedelta(days=500))
+        from apps.hospital_patients.models import HospitalEvent
+        HospitalEvent.objects.using(db).filter(patient_id=self.row.pk).update(created_at=timezone.now() - timedelta(days=500))      # registering a patient is itself an event, dated now
         patient_lifecycle.run()
         self.assertEqual(HospitalPatient.objects.using(db).get(pk=self.row.pk).activity_status, "NA")
         HospitalPatient.objects.using(db).filter(pk=self.row.pk).update(last_activity_on=timezone.localdate())      # what a reactivation does

@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 
 from apps.documents import ocr
-from apps.documents.models import CHOOSABLE_TYPES, CLASSIFIER_HOSPITAL, CLASSIFIER_RULES, DOCUMENT_TYPES, DocumentBatch, DocumentClassification, DocumentExtraction, HUMAN_CLASSIFIED, ISSUED, MedicalDocument, NOT_CLASSIFIED, REVIEW_REQUIRED, RULE_CLASSIFIED
+from apps.documents.models import CHOOSABLE_TYPES, PICKABLE_TYPES, CLASSIFIER_HOSPITAL, CLASSIFIER_RULES, DOCUMENT_TYPES, DocumentBatch, DocumentClassification, DocumentExtraction, HUMAN_CLASSIFIED, ISSUED, MedicalDocument, NOT_CLASSIFIED, REVIEW_REQUIRED, RULE_CLASSIFIED
 from apps.documents.serializers import MAX_FILE_BYTES, size_text
 from apps.documents.services import text_clean
 from apps.hospital_patients.models import HospitalPatient
@@ -259,7 +259,7 @@ def store_rule_result(document, result):
     return classification
 def store_human_choice(document, document_type):
     """A person files the document under `document_type`. It replaces whatever the rules said."""
-    if document_type not in CHOOSABLE_TYPES:
+    if document_type not in PICKABLE_TYPES:
         raise ValueError("Choose one of the available document types.")
     classification, _ = DocumentClassification.objects.using("default").get_or_create(document=document)
     classification.human_classification = document_type
@@ -282,7 +282,7 @@ class DocumentLocked(ValueError):
     """The document is confirmed (a person or the hospital decided its type): nothing may change it any more."""
 def document_type_choices():
     """[{"code", "label"}] - what a person may file a document under (the one list every app reads)."""
-    return [{"code": code, "label": DOCUMENT_TYPES[code]} for code in CHOOSABLE_TYPES]
+    return [{"code": code, "label": DOCUMENT_TYPES[code]} for code in PICKABLE_TYPES]
 # ── reading a document's classification (the model carries no shortcuts for these) ──
 def _classification(document):
     try:
@@ -691,7 +691,7 @@ def submit_decisions(awpid, decisions):
         seen.add(doc_id)
         if doc is None or doc.source_hospital_id or doc.created_by_type == "H":
             reject(doc_id, "not_found")
-        elif doc_type not in CHOOSABLE_TYPES:
+        elif doc_type not in PICKABLE_TYPES:
             reject(doc_id, "invalid_type")
         elif decision.get("doctor_name") is not None and clean_doctor_name(decision["doctor_name"]) is None:
             reject(doc_id, "invalid_doctor_name")

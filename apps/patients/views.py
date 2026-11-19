@@ -992,51 +992,6 @@ class PortalMyRecordsView(APIView):
         return Response({"results": page_items, "pagination": meta})
 # ── My bills ─────────────────────────────────────────────────────────────────
 
-class PortalInvoiceListView(APIView):
-    """GET /api/v1/portal/invoices/?patient_awpid="""
-    permission_classes = [IsPatient]
-
-    def get(self, request):
-        from apps.hospital_patients.models import HospitalPatient
-        from apps.billing.models import Invoice
-
-        target_awpid, _dob, err = resolve_target_awpid_and_dob(request)
-        if err:
-            return err
-
-        results = []
-        for hospital in Hospital.objects.using("default").filter(is_active=True):
-            db = hospital.db_name
-            try:
-                ensure_hospital_db(db)
-                patient = HospitalPatient.objects.using(db).filter(awpid=target_awpid).first()
-                if not patient:
-                    continue
-                invoices = (
-                    Invoice.objects.using(db)
-                    .filter(patient=patient)
-                    .exclude(status=Invoice.STATUS_DRAFT)
-                    .order_by("-created_at")[:50]
-                )
-                for inv in invoices:
-                    results.append({
-                        "invoice_id": inv.pk,
-                        "hospital_db": db,
-                        "hospital": hospital.name,
-                        "invoice_number": inv.invoice_number,
-                        "status": inv.status,
-                        "total_amount": str(inv.total_amount),
-                        "paid_amount": str(inv.paid_amount),
-                        "issued_at": inv.issued_at,
-                        "created_at": inv.created_at,
-                    })
-            except Exception:
-                logger.debug("PortalInvoiceListView: skipped %s.", db, exc_info=True)
-                continue
-
-        results.sort(key=lambda r: r["created_at"], reverse=True)
-        page_items, meta = paginate_list(request, results)
-        return Response({"results": page_items, "pagination": meta})
 class PortalInvoiceReceiptPDFView(APIView):
     """GET /api/v1/portal/invoices/<hospital_db>/<id>/receipt/"""
     permission_classes = [IsPatient]
@@ -1332,10 +1287,10 @@ class PortalCancelBookingView(APIView):
         appt.save(using=booking.hospital.db_name, update_fields=["status"])
         booking.status = Appointment.STATUS_CANCELLED
         booking.save(using="default", update_fields=["status"])
-        # The same as when the front desk cancels: bills with no money on them are cancelled; the bills that have money on them are returned for the desk to settle.
+        # The same as when the front desk cancels: bills with no money on them are cancelled; a bill that is already paid stays on the visit with its payment.
         from apps.billing.services import on_visit_closed
-        needs_decision = on_visit_closed(appt, booking.hospital.db_name)
-        return Response({"status": "cancelled", "billing_needs_decision": needs_decision})
+        kept = on_visit_closed(appt, booking.hospital.db_name)
+        return Response({"status": "cancelled", "bills_kept": kept})
 class PortalRescheduleBookingView(APIView):
     """POST /api/v1/portal/my-bookings/<id>/reschedule/  {scheduled_date, scheduled_time?}"""
     permission_classes = [IsPatient]
@@ -1479,8 +1434,8 @@ def _events(doc):
     return events
 def _choosable_types():
     """What a patient may file a report under: the fixed document types (apps/records/classification.py)."""
-    from apps.documents.models import CHOOSABLE_TYPES
-    return list(CHOOSABLE_TYPES)
+    from apps.documents.models import PICKABLE_TYPES
+    return list(PICKABLE_TYPES)
 def _own_document(request, doc_id):
     """(doc, None) if the caller (or a linked family member) owns it, else (None, error)."""
     from apps.documents.models import MedicalDocument

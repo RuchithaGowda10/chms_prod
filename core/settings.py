@@ -129,6 +129,10 @@ HOSPITAL_DB_CONFIG_TEMPLATE = {
     "ATOMIC_REQUESTS": False,
 }
 
+# The key that keeps a hospital's own database password encrypted (apps/hospital_master/db_access.py). In production it must be set and never changed
+# once hospitals have set passwords, or those passwords can no longer be read.
+HOSPITAL_DB_SECRET_KEY = config("HOSPITAL_DB_SECRET_KEY") if PRODUCTION else config("HOSPITAL_DB_SECRET_KEY", default="")
+
 DATABASE_ROUTERS = ["core.db_router.HospitalDatabaseRouter"]
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -153,6 +157,9 @@ NO_SHOW_GRACE_HOURS = config("NO_SHOW_GRACE_HOURS", default=2, cast=int)        
 DEFAULT_SLOT_MINUTES = config("DEFAULT_SLOT_MINUTES", default=15, cast=int)          # slot length for a doctor who has no schedule yet
 DEFAULT_CLINIC_HOURS = [tuple(int(h) for h in part.split("-")) for part in config("DEFAULT_CLINIC_HOURS", default="9-13,14-18").split(",")]
 BILLING_REPORT_DAYS = config("BILLING_REPORT_DAYS", default=30, cast=int)            # the billing reports show this many days, today included
+BILLING_REPORT_MAX_DAYS = config("BILLING_REPORT_MAX_DAYS", default=366, cast=int)    # the longest range a billing report may cover
+BILLING_REPORT_VIEW_ROWS = config("BILLING_REPORT_VIEW_ROWS", default=1000, cast=int)    # a long list (the payment ledger) shows this many rows on screen
+BILLING_REPORT_EXPORT_ROWS = config("BILLING_REPORT_EXPORT_ROWS", default=50000, cast=int)    # and this many in a downloaded file
 USE_I18N = True
 USE_TZ = True
 
@@ -199,7 +206,7 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 25,
+    "PAGE_SIZE": 10,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "core.api.exceptions.custom_exception_handler",
     "DEFAULT_THROTTLE_CLASSES": [
@@ -214,6 +221,7 @@ REST_FRAMEWORK = {
         "otp": "6/min",
         "emergency": "20/min",
         "consult_pad": "20/min",
+        "consent_pad": "30/min",
         "records_share": "90/min",
         "view_report": "20/min",
         "preview": "600/min",

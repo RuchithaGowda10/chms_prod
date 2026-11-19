@@ -333,8 +333,8 @@ class FrontDeskPatientTests(_Helpers, HospitalDBTestCase):
         inv.refresh_from_db(using=self.hospital_alias)
         self.assertEqual(inv.status, "cancelled", "a patient who cancels leaves an unpaid bill open at the desk")
 
-    def test_52_patient_cancel_of_a_paid_visit_is_flagged_for_the_desk(self):
-        """Money already taken: the desk must be told it has to refund / keep, not silently lose track."""
+    def test_52_patient_cancel_of_a_paid_visit_keeps_the_payment_on_the_visit(self):
+        """Money already taken: the bill and its payment stay on the visit, and the response lists the bill so the desk can see it."""
         from apps.billing.models import Invoice
         appt_id = self.desk_book(self.hp, date=TOMORROW).data["appointment_id"]
         inv = self._invoice_for(appt_id)
@@ -343,7 +343,8 @@ class FrontDeskPatientTests(_Helpers, HospitalDBTestCase):
         self.assertIn(resp.status_code, (200, 400))
         inv.refresh_from_db(using=self.hospital_alias)
         if resp.status_code == 200:
-            self.assertIn(resp.data.get("billing_needs_decision") is not None, (True,), "the paid bill is not reported back for settlement")
+            self.assertEqual(len(resp.data.get("bills_kept", [])), 1, "the paid bill is not reported back")
+            self.assertEqual(inv.status, "paid", "a paid bill is not cancelled")
 
 
 @requires_hospital_db

@@ -14,7 +14,7 @@ from apps.opd.models import ConsultSession
 from core.utils import new_pad_token
 from core.api.authentication import MockUser
 from django.urls import NoReverseMatch, reverse
-from apps.documents.models import CHOOSABLE_TYPES
+from apps.documents.models import CHOOSABLE_TYPES, PICKABLE_TYPES
 from apps.documents.models import DocumentBatch, MedicalDocument, DocumentClassification
 from apps.documents.tests.tests import identity, make_doc, reload
 from datetime import timedelta
@@ -86,11 +86,11 @@ class MobileIsStoredAsTheNumberTests(TestCase):
         Patient.objects.using("default").create(awpid="AW-WALK", full_name="Walk In", mobile="9111111111")
         self.assertEqual(self.post(PatientLoginView, {"mobile": "9111111111", "password": ""}).status_code, 400)
 
-    def test_the_profile_says_a_number_is_on_file_without_showing_it(self):
+    def test_the_profile_shows_the_patient_their_own_number_and_says_it_is_on_file(self):
         request = APIRequestFactory().get("/x/")
         force_authenticate(request, user=MockUser({"user_id": self.acct.pk, "role": "patient", "awpid": "AWPID-LOGIN1"}))
         data = PortalProfileView.as_view()(request).data["data"]
-        self.assertEqual((data["mobile"], data["mobile_on_file"]), ("", True))
+        self.assertEqual((data["mobile"], data["mobile_on_file"]), ("9876543210", True))
 
     def test_a_code_for_someone_who_typed_their_awpid_goes_to_their_email(self):
         with mock.patch("core.auth.otp_views._send_code", return_value=True) as send:
@@ -274,7 +274,7 @@ class PortalDocumentTests(TestCase):
     def test_the_detail_offers_the_fixed_types(self):
         doc = self.make_doc()
         data = self.call(PortalDocumentDetailView, "get", doc_id=doc.pk).data["data"]
-        self.assertEqual(sorted(data["doc_types"]), sorted(CHOOSABLE_TYPES))
+        self.assertEqual(sorted(data["doc_types"]), sorted(PICKABLE_TYPES))
 
     # ── retry ──
     def test_a_failed_file_can_be_tried_again(self):

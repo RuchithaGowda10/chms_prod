@@ -1,14 +1,13 @@
-"""apps/billing/services.py — the arithmetic of billing: an invoice's lines (InvoiceItem), the money moved against it (Payment: payments, refunds, advances),
-packages, cashier shifts, and what happens to a visit's bills when the visit is cancelled."""
+"""apps/billing/services.py — the arithmetic of billing: an invoice's lines (InvoiceItem), the money paid against it (Payment), packages, and
+what happens to a visit's bills when the visit is cancelled."""
 
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from apps.billing.models import BillingService, CashierShift, Invoice, InvoiceItem, PatientPackage, Payment
+from apps.billing.models import BillingService, Invoice, InvoiceItem, PatientPackage, Payment
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -93,17 +92,16 @@ def recompute_invoice_totals(invoice, db):
     lines = list(InvoiceItem.objects.using(db).filter(invoice=invoice))
     invoice.subtotal = sum((line.total for line in lines), ZERO)
     invoice.tax_amount = sum((line_tax(line) for line in lines), ZERO)
-    invoice.total_amount = invoice.subtotal + invoice.tax_amount - invoice.discount_amount
+    invoice.total_amount = invoice.subtotal + invoice.tax_amount
     invoice.save(using=db, update_fields=["subtotal", "tax_amount", "total_amount", "updated_at"])
     recompute_paid(invoice, db)
 
 
-# ── money moved: payments, refunds, advances ──────────────────────────────────
+# ── money paid ──────────────────────────────────
 
 def recompute_paid(invoice, db):
-    """What has been collected on the invoice (payments less refunds) and the status that follows from it."""
-    rows = Payment.objects.using(db).filter(invoice=invoice)
-    paid = (rows.filter(kind=Payment.KIND_PAYMENT).aggregate(t=Sum("amount"))["t"] or ZERO) - (rows.filter(kind=Payment.KIND_REFUND).aggregate(t=Sum("amount"))["t"] or ZERO)
+    """What has been paid on the invoice and the status that follows from it."""
+    paid = Payment.objects.using(db).filter(invoice=invoice).aggregate(t=Sum("amount"))["t"] or ZERO
     invoice.paid_amount = paid
     if invoice.status != Invoice.STATUS_CANCELLED:
         if invoice.total_amount > 0 and paid >= invoice.total_amount:
@@ -112,121 +110,36 @@ def recompute_paid(invoice, db):
             invoice.status = Invoice.STATUS_PARTIALLY_PAID
         elif invoice.status in (Invoice.STATUS_PAID, Invoice.STATUS_PARTIALLY_PAID):
             invoice.status = Invoice.STATUS_ISSUED
-    invoice.save(using=db, update_fields=["paid_amount", "status", "updated_at"])
+    if invoice.status != Invoice.STATUS_DRAFT and not invoice.issued_at:      # money on a saved bill makes it the final invoice
+        invoice.issued_at = timezone.now()
+    invoice.save(using=db, update_fields=["paid_amount", "status", "issued_at", "updated_at"])
 
 
 def patient_due(invoice, db):
     """What the patient still owes on the invoice: the total less the payer's share, less what the patient has paid."""
-    rows = Payment.objects.using(db).filter(invoice=invoice, is_third_party=False)
-    by_patient = (rows.filter(kind=Payment.KIND_PAYMENT).aggregate(t=Sum("amount"))["t"] or ZERO) - (rows.filter(kind=Payment.KIND_REFUND).aggregate(t=Sum("amount"))["t"] or ZERO)
+    by_patient = Payment.objects.using(db).filter(invoice=invoice, is_third_party=False).aggregate(t=Sum("amount"))["t"] or ZERO
     return max(invoice.total_amount - invoice.payer_amount - by_patient, ZERO)
 
 
-def open_shift(staff_id, db):
-    return CashierShift.objects.using(db).filter(cashier_id=staff_id, status=CashierShift.STATUS_OPEN).first()
-
-
 def add_payment(invoice, db, amount, payment_mode, transaction_ref="", recorded_by_id=None, is_third_party=False):
-    """Record a payment against the invoice and move its paid amount and status. The caller holds the invoice row locked. The payment belongs to the cashier's open
-    shift, if they have one."""
-    shift = open_shift(recorded_by_id, db) if recorded_by_id else None
+    """Record a payment against the invoice and move its paid amount and status. The caller holds the invoice row locked."""
     payment = Payment.objects.using(db).create(
-        invoice=invoice, patient_id=invoice.patient_id, appointment_id=invoice.appointment_id, kind=Payment.KIND_PAYMENT, amount=amount, payment_mode=payment_mode,
-        transaction_ref=transaction_ref or "", recorded_by_id=recorded_by_id, shift=shift, is_third_party=is_third_party)
+        invoice=invoice, patient_id=invoice.patient_id, amount=amount, payment_mode=payment_mode,
+        transaction_ref=transaction_ref or "", recorded_by_id=recorded_by_id, is_third_party=is_third_party)
     recompute_paid(invoice, db)
     return payment
-
-
-def advance_balance(patient_id, db):
-    """What the patient has paid in advance and not used or had back."""
-    rows = Payment.objects.using(db).filter(patient_id=patient_id, invoice__isnull=True)
-    return (rows.filter(kind=Payment.KIND_PAYMENT).aggregate(t=Sum("amount"))["t"] or ZERO) - (rows.filter(kind=Payment.KIND_REFUND).aggregate(t=Sum("amount"))["t"] or ZERO)
-
-
-def record_advance(patient_id, db, amount, payment_mode, transaction_ref="", recorded_by_id=None, appointment_id=None):
-    """Money the patient pays before there is a bill: kept as an advance until it is used on a bill or given back."""
-    shift = open_shift(recorded_by_id, db) if recorded_by_id else None
-    return Payment.objects.using(db).create(
-        invoice=None, patient_id=patient_id, appointment_id=appointment_id, kind=Payment.KIND_PAYMENT, amount=amount, payment_mode=payment_mode,
-        transaction_ref=transaction_ref or "", recorded_by_id=recorded_by_id, shift=shift)
-
-
-def apply_advance(invoice, db, amount=None, recorded_by_id=None):
-    """Use the patient's advance on the invoice, oldest first, up to `amount` (default: all that is due). The part used moves onto the invoice; any unused part of a
-    payment stays as advance. Returns the amount applied."""
-    due = invoice.total_amount - invoice.paid_amount
-    want = min(money(amount) if amount is not None else due, due, advance_balance(invoice.patient_id, db))
-    applied = ZERO
-    if want <= 0:
-        return applied
-    pool = Payment.objects.using(db).filter(patient_id=invoice.patient_id, invoice__isnull=True, kind=Payment.KIND_PAYMENT).order_by("paid_at", "pk")
-    for row in pool:
-        if applied >= want:
-            break
-        take = min(row.amount, want - applied)
-        if take == row.amount:
-            row.invoice = invoice
-            row.save(using=db, update_fields=["invoice"])
-        else:
-            row.amount -= take
-            row.save(using=db, update_fields=["amount"])
-            Payment.objects.using(db).create(
-                invoice=invoice, patient_id=row.patient_id, appointment_id=row.appointment_id, kind=Payment.KIND_PAYMENT, amount=take, payment_mode=row.payment_mode,
-                transaction_ref="", recorded_by_id=recorded_by_id or row.recorded_by_id, shift=row.shift, paid_at=row.paid_at)
-        applied += take
-    recompute_paid(invoice, db)
-    return applied
-
-
-def refunded_of(payment, db):
-    return Payment.objects.using(db).filter(refund_of=payment, kind=Payment.KIND_REFUND).aggregate(t=Sum("amount"))["t"] or ZERO
-
-
-def refund_payment(payment, db, amount, payment_mode, reason, recorded_by_id=None):
-    """Give back part or all of a payment. A refund is its own row pointing at the payment; it can never be more than what is left of that payment."""
-    if payment.kind != Payment.KIND_PAYMENT:
-        raise BillingError("Only a payment can be refunded.")
-    amount = money(amount)
-    left = payment.amount - refunded_of(payment, db)
-    if amount <= 0:
-        raise BillingError("Enter an amount to refund.")
-    if amount > left:
-        raise BillingError(f"That is more than is left of this payment (₹{left}).")
-    if not (reason or "").strip():
-        raise BillingError("Give a reason for the refund.")
-    shift = open_shift(recorded_by_id, db) if recorded_by_id else None
-    refund = Payment.objects.using(db).create(
-        invoice=payment.invoice, patient_id=payment.patient_id, appointment_id=payment.appointment_id, kind=Payment.KIND_REFUND, refund_of=payment, amount=amount,
-        payment_mode=payment_mode or payment.payment_mode, reason=reason.strip()[:200], recorded_by_id=recorded_by_id, shift=shift, is_third_party=payment.is_third_party)
-    if payment.invoice_id:
-        recompute_paid(payment.invoice, db)
-    return refund
-
-
-def refund_advance(patient_id, db, amount, payment_mode, reason, recorded_by_id=None):
-    """Give the patient back part of their unused advance."""
-    amount = money(amount)
-    if amount <= 0:
-        raise BillingError("Enter an amount to refund.")
-    if amount > advance_balance(patient_id, db):
-        raise BillingError(f"The patient's advance is only ₹{advance_balance(patient_id, db)}.")
-    if not (reason or "").strip():
-        raise BillingError("Give a reason for the refund.")
-    shift = open_shift(recorded_by_id, db) if recorded_by_id else None
-    return Payment.objects.using(db).create(
-        invoice=None, patient_id=patient_id, kind=Payment.KIND_REFUND, amount=amount, payment_mode=payment_mode, reason=reason.strip()[:200], recorded_by_id=recorded_by_id, shift=shift)
 
 
 # ── cancelling a bill, and a visit that does not happen ───────────────────────
 
 def cancel_invoice(invoice, db, reason):
-    """Cancel a bill. It must have nothing collected on it (refund first); a package sold on it is switched off."""
+    """Cancel a bill. A bill with a payment on it cannot be cancelled; a package sold on it is switched off."""
     if invoice.status == Invoice.STATUS_CANCELLED:
         return invoice
     if not (reason or "").strip():
         raise BillingError("Give a reason for cancelling the bill.")
     if invoice.paid_amount > 0:
-        raise BillingError("This bill still has money collected on it. Refund it first.")
+        raise BillingError("This bill has a payment on it, so it cannot be cancelled.")
     invoice.status = Invoice.STATUS_CANCELLED
     invoice.cancel_reason = reason.strip()[:200]
     invoice.save(using=db, update_fields=["status", "cancel_reason", "updated_at"])
@@ -235,44 +148,15 @@ def cancel_invoice(invoice, db, reason):
 
 
 def on_visit_closed(appointment, db):
-    """A visit was cancelled or the patient did not come: its bills with no money on them are cancelled. Returns the bills that have money collected, which the
-    desk has to settle (refund, move to advance, or keep)."""
-    needs_decision = []
+    """A visit was cancelled or the patient did not come: its bills with nothing paid on them are cancelled. A bill with a payment on it is left as it is, with its
+    money, so the visit can be rescheduled and the same payment counts for it. Returns those bills."""
+    kept = []
     for invoice in Invoice.objects.using(db).filter(appointment_id=appointment.pk).exclude(status=Invoice.STATUS_CANCELLED):
         if invoice.paid_amount > 0:
-            needs_decision.append({"invoice_id": invoice.pk, "invoice_number": invoice.invoice_number, "paid": str(invoice.paid_amount)})
+            kept.append({"invoice_id": invoice.pk, "invoice_number": invoice.invoice_number, "paid": str(invoice.paid_amount)})
         else:
             cancel_invoice(invoice, db, "The visit was cancelled.")
-    return needs_decision
-
-
-def settle_visit(appointment, db, action, recorded_by_id=None, reason="The visit was cancelled."):
-    """What to do with the money paid for a visit that did not happen: RF refund it, AD move it to the patient's advance, RT keep it. A bill is cancelled once its
-    money has been refunded or moved."""
-    if action not in ("RF", "AD", "RT"):
-        raise BillingError("Choose refund, move to advance, or keep.")
-    done = []
-    with transaction.atomic(using=db):
-        for invoice in Invoice.objects.using(db).select_for_update().filter(appointment_id=appointment.pk).exclude(status=Invoice.STATUS_CANCELLED):
-            if invoice.paid_amount > 0 and action == "RT":
-                done.append({"invoice": invoice.invoice_number, "kept": str(invoice.paid_amount)})
-                continue
-            if invoice.paid_amount > 0:
-                for payment in Payment.objects.using(db).filter(invoice=invoice, kind=Payment.KIND_PAYMENT):
-                    left = payment.amount - refunded_of(payment, db)
-                    if left <= 0:
-                        continue
-                    if action == "RF":
-                        refund_payment(payment, db, left, payment.payment_mode, reason, recorded_by_id)
-                    else:
-                        if left < payment.amount:                      # part already refunded: only what is left moves
-                            payment.amount = left
-                        payment.invoice = None
-                        payment.save(using=db, update_fields=["invoice", "amount"])
-                recompute_paid(invoice, db)
-            cancel_invoice(invoice, db, reason)
-            done.append({"invoice": invoice.invoice_number, "settled": action})
-    return done
+    return kept
 
 
 # ── a visit's consultation charge ─────────────────────────────────────────────
@@ -299,7 +183,7 @@ def consultation_charge(appointment, db, hospital_id=None):
 
 def reprice_consultation(appointment, db, hospital_id=None):
     """The visit's doctor changed: the booked fee becomes the new doctor's, and the consultation line on each bill that has no money on it follows. Returns the bills
-    that have money collected (the desk settles the difference by hand)."""
+    that have money paid (the desk settles the difference by hand)."""
     appointment.consultation_fee = None
     doctor = appointment.doctor
     appointment.consultation_fee = (doctor.followup_fee if appointment.appointment_type == "followup" and doctor.followup_fee is not None else doctor.consultation_fee)
@@ -340,65 +224,6 @@ def add_visit_charges(appointment, db, items, added_by_id, created_by_id):
     return target
 
 
-# ── cashier shifts and the day-end report ─────────────────────────────────────
-
-def cash_in_shift(shift, db):
-    """Cash taken less cash refunded in the shift (cash is the payment mode named Cash, in any case)."""
-    rows = Payment.objects.using(db).filter(shift=shift, payment_mode__iexact="cash")
-    return (rows.filter(kind=Payment.KIND_PAYMENT).aggregate(t=Sum("amount"))["t"] or ZERO) - (rows.filter(kind=Payment.KIND_REFUND).aggregate(t=Sum("amount"))["t"] or ZERO)
-
-
-def close_shift(shift, db, counted_cash, note=""):
-    """Close the shift: the cash it should hold is the opening cash plus the cash it took less the cash it gave back; the difference to what was counted is kept."""
-    if shift.status == CashierShift.STATUS_CLOSED:
-        raise BillingError("This shift is already closed.")
-    counted = money(counted_cash)
-    if counted < 0:
-        raise BillingError("The counted cash cannot be negative.")
-    shift.expected_cash = shift.opening_cash + cash_in_shift(shift, db)
-    shift.counted_cash = counted
-    shift.closed_at = timezone.now()
-    shift.status = CashierShift.STATUS_CLOSED
-    shift.note = (note or "")[:200]
-    shift.save(using=db)
-    return shift
-
-
-def day_end_report(db, day, cashier_id=None):
-    """What was collected on `day` (a date): per cashier and payment mode, the payments, refunds and advances; the bills still unpaid; and the day's shifts with what each
-    should hold against what was counted."""
-    rows = Payment.objects.using(db).filter(paid_at__date=day)
-    if cashier_id:
-        rows = rows.filter(recorded_by_id=cashier_id)
-    table = {}
-    for p in rows.select_related("recorded_by"):
-        key = (p.recorded_by_id, p.payment_mode)
-        cell = table.setdefault(key, {"cashier_id": p.recorded_by_id, "cashier": p.recorded_by.get_full_name() if p.recorded_by else "", "payment_mode": p.payment_mode,
-                                      "collected": ZERO, "refunded": ZERO, "advances": ZERO, "count": 0})
-        cell["count"] += 1
-        if p.kind == Payment.KIND_REFUND:
-            cell["refunded"] += p.amount
-        else:
-            cell["collected"] += p.amount
-            if p.invoice_id is None:
-                cell["advances"] += p.amount
-    for cell in table.values():
-        cell["net"] = cell["collected"] - cell["refunded"]
-    unpaid = Invoice.objects.using(db).exclude(status__in=[Invoice.STATUS_CANCELLED, Invoice.STATUS_PAID]).filter(created_at__date=day)
-    shifts = CashierShift.objects.using(db).filter(opened_at__date=day).select_related("cashier")
-    if cashier_id:
-        shifts = shifts.filter(cashier_id=cashier_id)
-    return {
-        "date": str(day), "lines": sorted(table.values(), key=lambda c: (c["cashier"], c["payment_mode"])),
-        "totals": {"collected": sum((c["collected"] for c in table.values()), ZERO), "refunded": sum((c["refunded"] for c in table.values()), ZERO),
-                   "advances": sum((c["advances"] for c in table.values()), ZERO), "net": sum((c["net"] for c in table.values()), ZERO)},
-        "unpaid_bills": {"count": unpaid.count(), "amount": sum((i.total_amount - i.paid_amount for i in unpaid), ZERO)},
-        "shifts": [{"shift_id": s.pk, "cashier": s.cashier.get_full_name(), "status": s.status, "opened_at": s.opened_at, "closed_at": s.closed_at, "opening_cash": s.opening_cash,
-                    "expected_cash": s.expected_cash if s.status == CashierShift.STATUS_CLOSED else s.opening_cash + cash_in_shift(s, db), "counted_cash": s.counted_cash,
-                    "difference": (s.counted_cash - s.expected_cash) if s.status == CashierShift.STATUS_CLOSED and s.counted_cash is not None else None, "note": s.note} for s in shifts],
-    }
-
-
 # ── what the API and the PDF show ─────────────────────────────────────────────
 
 def registration_fee_service(db):
@@ -424,10 +249,9 @@ def lines_of(invoice):
 
 
 def payments_of(invoice):
-    """The invoice's payments and refunds as the dicts the API and the PDF show, oldest first."""
-    return [{"payment_id": p.pk, "kind": p.kind, "amount": str(p.amount), "payment_mode": p.payment_mode, "transaction_ref": p.transaction_ref, "reason": p.reason,
-             "recorded_by_id": p.recorded_by_id, "paid_at": p.paid_at.isoformat(), "refund_of": p.refund_of_id, "is_third_party": p.is_third_party,
-             "refundable": str(p.amount - refunded_of(p, invoice._state.db)) if p.kind == Payment.KIND_PAYMENT else "0.00"}
+    """The invoice's payments as the dicts the API and the PDF show, oldest first."""
+    return [{"payment_id": p.pk, "amount": str(p.amount), "payment_mode": p.payment_mode, "transaction_ref": p.transaction_ref,
+             "recorded_by_id": p.recorded_by_id, "paid_at": p.paid_at.isoformat(), "is_third_party": p.is_third_party}
             for p in invoice.i_payments.using(invoice._state.db).order_by("paid_at", "pk")]
 
 

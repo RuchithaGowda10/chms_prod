@@ -1,8 +1,8 @@
 from django.urls import path
 from core.api.permissions import in_module
+from apps.hospital_setup.database_access_views import DatabaseAccessView
 from apps.hospital_setup.staff_views import (
     DoctorListView,
-    DoctorProfileView,
     DoctorScheduleView,
     DoctorSpecialisationListView,
     HospitalSettingsView,
@@ -19,10 +19,19 @@ from apps.hospital_setup.staff_views import (
     StaffDetailView,
     StaffInviteView,
     StaffListView,
-    StaffProfileView,
     StaffResendInviteView,
 )
 
+from apps.hospital_setup.consent_views import (
+    ConsentAssistedCodeView,
+    ConsentAssistedView,
+    ConsentFormPreviewView,
+    ConsentFormView,
+    ConsentPatientView,
+    ConsentRecordPDFView,
+    ConsentSessionCreateView,
+    ConsentSessionStatusView,
+)
 from apps.hospital_setup.document_template_views import (
     DocumentTemplateDefaultView,
     DocumentTemplateDetailView,
@@ -50,8 +59,6 @@ urlpatterns = [
     path("staff/<int:pk>/",        in_module(StaffDetailView, "staff").as_view(), name="staff-detail"),
     path("staff/<int:pk>/resend-invite/", in_module(StaffResendInviteView, "staff").as_view(), name="staff-resend-invite"),
     path("staff/<int:pk>/branches/", in_module(StaffBranchesView, "staff").as_view(), name="staff-branches"),
-    path("staff/<int:pk>/doctor-profile/", in_module(DoctorProfileView, "staff").as_view(), name="doctor-profile"),
-    path("staff/<int:pk>/profile/", in_module(StaffProfileView, "staff").as_view(), name="staff-profile"),
     path("me/doctor-profile/",     MyDoctorProfileView.as_view(), name="my-doctor-profile"),
     path("me/staff-profile/",      MyStaffProfileDetailsView.as_view(), name="my-staff-profile-details"),
     path("me/profile/",            MyStaffProfileView.as_view(), name="my-staff-profile"),
@@ -62,6 +69,7 @@ urlpatterns = [
     path("roles/",                 in_module(RoleListCreateView, "staff").as_view(),  name="role-list-create"),
     path("roles/<int:pk>/",        in_module(RoleDetailView, "staff").as_view(),      name="role-detail"),
     path("settings/",                          in_module(HospitalSettingsView, "staff").as_view(),   name="hospital-settings"),
+    path("database-access/",                   DatabaseAccessView.as_view(),                         name="hospital-database-access"),
     path("staff/<int:pk>/schedule/",           in_module(DoctorScheduleView, "staff").as_view(),   name="doctor-schedule"),
     path("room-assignments/",                  in_module(RoomAssignmentListCreateView, "staff").as_view(), name="room-assignment-list-create"),
     path("room-assignments/<str:pk>/",         in_module(RoomAssignmentDetailView, "staff").as_view(),     name="room-assignment-detail"),
@@ -81,4 +89,13 @@ urlpatterns = [
     path("document-templates/<str:document_type>/default/", DocumentTemplateDefaultView.as_view(),        name="document-template-default"),
     path("document-templates/<str:document_type>/preview/", DocumentTemplatePreviewView.as_view(),        name="document-template-preview"),
     path("departments/availability/",          in_module(DepartmentAvailabilityView, "facility").as_view(), name="dept-availability"),
+    # consent: the admin edits the form; the front desk takes it (the patient's own page is /api/v1/consent-pad/, set up in core/urls.py)
+    path("consent-form/",                      ConsentFormView.as_view(),                                 name="consent-form"),
+    path("consent-form/preview/",              ConsentFormPreviewView.as_view(),                          name="consent-form-preview"),
+    path("consent/patients/<int:pk>/",         ConsentPatientView.as_view(),                              name="consent-patient"),
+    path("consent/patients/<int:pk>/sessions/", ConsentSessionCreateView.as_view(),                       name="consent-session-create"),
+    path("consent/patients/<int:pk>/assisted/code/", ConsentAssistedCodeView.as_view(),                   name="consent-assisted-code"),
+    path("consent/patients/<int:pk>/assisted/", ConsentAssistedView.as_view(),                            name="consent-assisted"),
+    path("consent/sessions/<str:session>/",    ConsentSessionStatusView.as_view(),                        name="consent-session-status"),
+    path("consent/records/<int:pk>/pdf/",      ConsentRecordPDFView.as_view(),                            name="consent-record-pdf"),
 ]
