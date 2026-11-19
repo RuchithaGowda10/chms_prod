@@ -497,12 +497,21 @@ input, select, textarea {
 .pt-viewing { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
 
 /* ── Form sections: fields side by side, separated by thin vertical dividers ─────────────────────────────── */
-.fs-grid { display: flex; flex-wrap: wrap; row-gap: 16px; }
-.fs-grid > * { flex: 1 1 var(--fs-min, 220px); min-width: 0; padding: 0 20px; border-left: 1px solid var(--color-border-strong, #A3B8AE); }
-.fs-grid > *:first-child { padding-left: 0; border-left: none; }
-.fs-grid > [data-span] { flex-basis: 100%; padding: 0; border-left: none; }
-@media (max-width: 700px) {
-  .fs-grid > * { padding: 0; border-left: none; flex-basis: 100%; }
+/* The fields of a form section: equal columns (as many as fit at --fs-min wide), the same gap everywhere, and a field marked data-span takes the whole row. */
+.fs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--fs-min, 220px), 100%), 1fr)); gap: 20px 28px; align-items: start; }
+.fs-grid > * { min-width: 0; }
+.fs-grid > [data-span] { grid-column: 1 / -1; }
+
+/* Tab bars scroll sideways when they must and are clipped above and below (see overflow-y), so the keyboard focus ring is drawn inside the tab. */
+[role="tablist"] > [role="tab"]:focus-visible { outline-offset: -2px; }
+
+/* The identity block at the top of Personal Details: photo and AWPID side by side, the sign-in email on a row of its own. */
+.idb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 0; }
+.idb-grid > .idb-awpid { padding-left: 28px; border-left: 1px solid var(--color-border-strong, #A3B8AE); }
+.idb-grid > .idb-email { grid-column: 1 / -1; padding-top: 16px; border-top: 1px solid var(--color-border-strong, #A3B8AE); }
+@media (max-width: 560px) {
+  .idb-grid { grid-template-columns: 1fr; }
+  .idb-grid > .idb-awpid { padding-left: 0; border-left: none; }
 }
 
 /* A clearer outline for the patient portal's cards and form boxes: the theme border is too faint against the page. */
@@ -511,3 +520,34 @@ html.portal-patient .profile-edit-input:not(:focus) { border-color: var(--color-
 
 @keyframes spin-around { to { transform: rotate(360deg); } }
 .spin { animation: spin-around 0.9s linear infinite; }
+
+
+/* ── tab bars: an icon and the label. The active tab is one green rounded shape with curved shoulders that flows into a green rail along the bottom of the bar, and it slides to the next tab ───
+   (utils/slidingTabs.js places it). --tabs-fill is the colour of the shape and the rail: they must match so they read as one piece. */
+.app-tabs { --tabs-fill: var(--color-primary); --tabs-r: 12px; position: relative; display: flex; gap: 2px; padding: 8px 12px 0; background: transparent; box-shadow: inset 0 -3px 0 var(--tabs-fill); overflow-x: auto; overflow-y: hidden; margin: 0 0 20px; scrollbar-width: none; max-width: 100%; }
+.app-tabs::-webkit-scrollbar { display: none; }
+.app-tabs::after {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 0; z-index: 0; pointer-events: none; opacity: var(--tab-on, 0);
+  width: calc(var(--tab-w, 0px) + 2 * var(--tabs-r)); transform: translateX(calc(var(--tab-x, 0px) - var(--tabs-r)));
+  background: var(--tabs-fill); clip-path: var(--tab-clip, inset(0));        /* one solid shape cut to the outline set by utils/slidingTabs.js: no seams */
+}
+.app-tabs[data-slide]::after { transition: transform .34s cubic-bezier(.4, 0, .2, 1), width .34s cubic-bezier(.4, 0, .2, 1), clip-path .34s cubic-bezier(.4, 0, .2, 1); }
+.app-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px; min-height: 40px; flex-shrink: 0; background: none; border: none; border-radius: 10px 10px 0 0; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-text-secondary); white-space: nowrap; text-decoration: none; transition: color .2s ease, background-color .2s ease; }
+.app-tab:hover:not([aria-selected="true"]):not(.active) { background: color-mix(in srgb, var(--color-primary) 10%, transparent); color: var(--color-text); }
+.app-tab[aria-selected="true"], .app-tab.active { color: #fff; }
+.app-tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.app-tab svg { flex-shrink: 0; }
+.app-tab--warn:not([aria-selected="true"]) { color: var(--color-warning); }
+.app-tab-count { font-weight: 500; opacity: .8; }
+.app-tabs--fill { gap: 0; }
+.app-tabs--fill .app-tab { flex: 1 1 0; justify-content: center; padding: 0 8px; }
+@media (max-width: 600px) { .app-tab { padding: 0 12px; } .app-tabs { padding-left: 8px; padding-right: 8px; } }
+@media (prefers-reduced-motion: reduce) { .app-tabs[data-slide]::after, .app-tab { transition: none; } }
+
+/* Phones: the front desk's top bar wraps instead of squeezing, and long names do not push the page wider than the screen */
+@media (max-width: 768px) {
+  .fdc-topbar { height: auto !important; min-height: 60px; flex-wrap: wrap; padding: 10px 14px !important; gap: 10px !important; }
+  .fdc-topbar .fdc-search { order: 3; flex: 1 1 100% !important; }
+  .fdc-stat-grid { grid-template-columns: 1fr 1fr !important; }
+}
+@media (max-width: 480px) { .fdc-stat-grid { grid-template-columns: 1fr !important; } }

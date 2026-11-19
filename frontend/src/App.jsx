@@ -19,6 +19,7 @@ const PatientForgotPasswordPage = lazy(() => import("./pages/auth/PatientForgotP
 const EmergencyViewPage         = lazy(() => import("./pages/public/EmergencyViewPage"));
 const ViewReportPage            = lazy(() => import("./pages/public/ViewReportPage"));
 const ConsultPadPage            = lazy(() => import("./pages/public/ConsultPadPage"));
+const ConsentPadPage            = lazy(() => import("./pages/public/ConsentPadPage"));
 const ShareRecordsPage          = lazy(() => import("./pages/public/ShareRecordsPage"));
 
 // Platform Admin
@@ -38,7 +39,8 @@ const AdminBranches  = lazy(() => import("./pages/hospital-admin/BranchesPage"))
 const AdminRooms     = lazy(() => import("./pages/hospital-admin/RoomsPage"));
 const AdminBillingSetup = lazy(() => import("./pages/hospital-admin/BillingSetupPage"));
 const AdminDocumentTemplates = lazy(() => import("./pages/hospital-admin/DocumentTemplatesPage"));
-const AdminBillingReports = lazy(() => import("./pages/hospital-admin/BillingReportsPage"));
+const AdminConsentForm = lazy(() => import("./pages/hospital-admin/ConsentFormPage"));
+const AdminPaymentLedger = lazy(() => import("./pages/hospital-admin/PaymentLedgerPage"));
 const AdminCompliance = lazy(() => import("./pages/hospital-admin/CompliancePage"));
 const AdminRoles     = lazy(() => import("./pages/hospital-admin/RolesPage"));
 const AdminVaccinationSchedule = lazy(() => import("./pages/hospital-admin/VaccinationSchedulePage"));
@@ -50,7 +52,6 @@ const DoctorQueue     = lazy(() => import("./pages/doctor/QueuePage"));
 const DoctorEncounter = lazy(() => import("./pages/doctor/EncounterPage"));
 const DoctorPatients  = lazy(() => import("./pages/doctor/PatientsPage"));
 const DoctorHistory   = lazy(() => import("./pages/doctor/HistoryPage"));
-const DoctorMyProfile = lazy(() => import("./pages/doctor/MyProfilePage"));
 
 // Nurse
 const NurseDashboard = lazy(() => import("./pages/nurse/DashboardPage"));
@@ -183,6 +184,7 @@ export default function App() {
           <Route path={ROUTES.EMERGENCY_VIEW(":token")} element={<EmergencyViewPage />} />
           <Route path={ROUTES.VIEW_REPORT(":token")} element={<ViewReportPage />} />
           <Route path={ROUTES.CONSULT_PAD(":token")} element={<ConsultPadPage />} />
+          <Route path={ROUTES.CONSENT_PAD(":token")} element={<ConsentPadPage />} />
           <Route path={ROUTES.SHARE_RECORDS_ENTRY} element={<ShareRecordsPage />} />
           <Route path={ROUTES.SHARE_RECORDS_ENTRY_ALT} element={<ShareRecordsPage />} />
           <Route path={ROUTES.SHARE_RECORDS} element={<ShareRecordsPage />} />
@@ -220,8 +222,10 @@ export default function App() {
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminBillingSetup /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.DOCUMENT_TEMPLATES}
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminDocumentTemplates /></ProtectedRoute>} />
-          <Route path={ROUTES.ADMIN.BILLING_REPORTS}
-            element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminBillingReports /></ProtectedRoute>} />
+          <Route path={ROUTES.ADMIN.CONSENT_FORM}
+            element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminConsentForm /></ProtectedRoute>} />
+          <Route path={ROUTES.ADMIN.PAYMENT_LEDGER}
+            element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminPaymentLedger /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.COMPLIANCE}
             element={<ProtectedRoute roles={[ROLES.HOSPITAL_ADMIN]}><AdminCompliance /></ProtectedRoute>} />
           <Route path={ROUTES.ADMIN.ROLES}
@@ -245,7 +249,7 @@ export default function App() {
           <Route path={ROUTES.DOCTOR.HISTORY}
             element={<ProtectedRoute roles={[ROLES.DOCTOR]}><DoctorHistory /></ProtectedRoute>} />
           <Route path={ROUTES.DOCTOR.MY_PROFILE}
-            element={<ProtectedRoute roles={[ROLES.DOCTOR]}><DoctorMyProfile /></ProtectedRoute>} />
+            element={<ProtectedRoute roles={[ROLES.DOCTOR]}><SharedMyProfile /></ProtectedRoute>} />
 
           {/* Nurse */}
           <Route path={ROUTES.NURSE.DASHBOARD}

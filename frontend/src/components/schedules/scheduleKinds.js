@@ -39,7 +39,7 @@ export const VACCINATION = {
     templatesTitle: "Vaccination Templates",
     rules: "Rules", addRule: "+ Add Rule", rule: "rule",
     noRules: "No rules yet. Add the first vaccine milestone.",
-    useDefault: "You're currently using the system Default Schedule for every patient. Clone it — or a different template below — to start customizing vaccine milestones for your hospital.",
+    useDefault: "Every patient currently gets the system's default vaccination schedule. Make your own copy of it, or of another template below, to change timings or add vaccines for your hospital.",
     newTemplate: "New Vaccination Template", templateExample: "e.g. National Immunization Schedule",
     createTemplate: "Create & Add Rules",
     noTemplates: "No system vaccination templates yet. Create one to give hospitals a starting roadmap.",

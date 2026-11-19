@@ -39,26 +39,22 @@ export function RulesEditor({ kind, list }) {
   const sorted = [...list.rules].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const t = kind.text;
   return (
-    <>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: 0.4 }}>
-          {t.rules} ({sorted.length})
-        </div>
-        <button type="button" onClick={list.add}
-          style={{ fontSize: 12.5, padding: "5px 12px", borderRadius: 7, border: "1.5px solid var(--color-primary)", background: "none", color: "var(--color-primary)", cursor: "pointer", fontWeight: 600 }}>
-          {t.addRule}
-        </button>
+    <section className="vr-list" aria-label={t.rules}>
+      <div className="vr-list-head">
+        <h3>{t.rules} <span className="vr-count">{sorted.length}</span></h3>
+        <button type="button" className="btn-primary ad-btn" onClick={list.add}>{t.addRule}</button>
       </div>
 
       {sorted.length === 0 ? (
-        <div style={{ textAlign: "center", padding: 30, color: "var(--color-text-muted)", fontSize: 13.5 }}>{t.noRules}</div>
+        <div className="vr-empty">{t.noRules}</div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20 }}>
+        <div className="vr-rows">
           {sorted.map((rule, idx) => (
             <RuleRow
               key={rule._key}
               kind={kind}
               rule={rule}
+              index={idx}
               onChange={(next) => list.update(rule._key, next)}
               onRemove={() => list.remove(rule._key)}
               onMove={(dir) => list.move(idx, dir)}
@@ -68,6 +64,6 @@ export function RulesEditor({ kind, list }) {
           ))}
         </div>
       )}
-    </>
+    </section>
   );
 }

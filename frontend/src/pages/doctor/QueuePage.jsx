@@ -83,7 +83,7 @@ export default function DoctorQueuePage() {
     API_ENDPOINTS.OPD.APPOINTMENTS,
     {
       params: {
-        date: TODAY, page, page_size: 20,
+        date: TODAY, page, page_size: 10,
         ...(hasMultiple && activeBranchId ? { branch_id: activeBranchId } : {}),
         ...(todayStatusFilter ? { status: todayStatusFilter } : {}),
         ...(todayRoomFilter ? { room_id: todayRoomFilter } : {}),

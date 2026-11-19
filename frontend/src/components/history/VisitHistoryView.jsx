@@ -134,7 +134,7 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
   const fetchHistory = useCallback(async (targetPage) => {
     setLoading(true);
     try {
-      const params = { page: targetPage, page_size: 20 };
+      const params = { page: targetPage, page_size: 10 };
       if (patient)  params.patient   = patient;
       if (dateFrom) params.date_from = dateFrom;
       if (dateTo)   params.date_to   = dateTo;

@@ -1,10 +1,11 @@
 /** pages/patient/MyReportsPage.jsx */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckSquare, Clock, Download, Lock, Plus, Search } from "lucide-react";
+import { AlertTriangle, CheckSquare, Clock, Download, FileText, LayoutGrid, Lock, Plus, Search, TriangleAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import ReportsTabs from "../../components/patient/ReportsTabs";
+import ReportDayPicker from "../../components/patient/ReportDayPicker";
 import { usePaginatedList } from "../../hooks/usePaginatedList";
 import { useClientPaging } from "../../hooks/usePagedApi";
 import PaginationControls from "../../components/common/PaginationControls";
@@ -40,9 +41,10 @@ export default function MyReportsPage() {
   const patientAwpid = selectedPatient?.awpid || "";
   const { toastApiError, toastError, toastSuccess, toastWarning, toastInfo } = useToast();
 
+  const [day, setDay] = useState("");                  // YYYY-MM-DD: only the reports of that day (empty = all days)
   const { items: docs, isLoading, hasMore, loadMore, refetch } = usePaginatedList(
     API_ENDPOINTS.PORTAL.DOCUMENTS,
-    { pageSize: 50, params: { review: "all", ...scopeToPatient(patientAwpid) } },
+    { pageSize: 50, params: { review: "all", ...scopeToPatient(patientAwpid), ...(day ? { date: day } : {}) } },
   );
   const awpidParam = scopeToPatient(patientAwpid);
 
@@ -179,6 +181,11 @@ export default function MyReportsPage() {
     }
   }
 
+  // the names the server gives each report type (the tab labels); until they arrive a name is made from the type's code
+  const [typeNames, setTypeNames] = useState({});
+  useEffect(() => { patientApi.documentTypes().then(setTypeNames).catch(() => {}); }, []);
+  const nameOfType = (code) => typeNames[code] || typeLabel(code);
+
   const [tab, setTab] = useState("all");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("newest");
@@ -198,8 +205,9 @@ export default function MyReportsPage() {
   const tabs = useMemo(() => [
     ["all", "All"],
     ...(attentionCount ? [[ATTENTION, "Needs attention"]] : []),
-    ...Object.keys(counts).filter(k => k !== "all" && k !== ATTENTION).sort((a, b) => counts[b] - counts[a]).map(k => [k, typeLabel(k)]),
-  ], [counts, attentionCount]);
+    ...Object.keys(counts).filter(k => k !== "all" && k !== ATTENTION).sort((a, b) => counts[b] - counts[a]).map(k => [k, nameOfType(k)]),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [counts, attentionCount, typeNames]);
   const activeTab = tabs.some(([id]) => id === tab) ? tab : "all";      // a tab that emptied out falls back to All
   // years of the report dates (as read from the reports), newest first; a report with no date shows only under All years
   const years = useMemo(() => [...new Set(docs.map(d => d.document_date && String(d.document_date).slice(0, 4)).filter(Boolean))].sort().reverse(), [docs]);
@@ -279,16 +287,15 @@ export default function MyReportsPage() {
         )}
 
         {/* tabs */}
-        <div role="tablist" style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, marginBottom: 12 }}>
-          {tabs.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={activeTab === id} onClick={() => setTab(id)} style={{
-              padding: "8px 16px", fontSize: "var(--font-size-base)", borderRadius: 10, whiteSpace: "nowrap", cursor: "pointer",
-              border: `1px solid ${activeTab === id ? "var(--color-primary)" : "var(--color-border)"}`,
-              background: activeTab === id ? "var(--color-primary)" : "var(--color-surface, #fff)",
-              color: activeTab === id ? "#fff" : id === ATTENTION ? TONE.warn : "var(--color-text-secondary)",
-              fontWeight: activeTab === id || id === ATTENTION ? 600 : 400,
-            }}>{label} {counts[id] ? `(${counts[id]})` : ""}</button>
-          ))}
+        <div className="app-tabs" role="tablist" aria-label="Report types" style={{ marginBottom: 12 }}>
+          {tabs.map(([id, label]) => {
+            const Icon = id === "all" ? LayoutGrid : id === ATTENTION ? TriangleAlert : FileText;
+            return (
+              <button key={id} type="button" role="tab" className={`app-tab${id === ATTENTION ? " app-tab--warn" : ""}`} aria-selected={activeTab === id} onClick={() => setTab(id)}>
+                <Icon size={15} aria-hidden="true" />{label}{counts[id] ? <span className="app-tab-count">({counts[id]})</span> : null}
+              </button>
+            );
+          })}
         </div>
 
         {/* search, sort, select */}
@@ -307,6 +314,7 @@ export default function MyReportsPage() {
           <select aria-label="Sort reports" value={sort} onChange={e => setSort(e.target.value)} style={{ ...inputStyle, padding: "10px 12px", borderRadius: 10 }}>
             {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
+          <ReportDayPicker value={day} onChange={setDay} params={awpidParam} refreshKey={docs.length} />
           {!selectMode && <button className="btn-outline" onClick={() => setSelectMode(true)}><CheckSquare size={14} /> Select</button>}
         </div>
 
@@ -329,7 +337,8 @@ export default function MyReportsPage() {
               <div className="card" style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
             ) : !shown.length ? (
               <div className="card" style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)", fontSize: "var(--font-size-base)" }}>
-                {docs.length ? (activeTab === ATTENTION ? "Nothing needs your attention." : "Nothing matches your search.")
+                {day && !docs.length ? "No reports on that day."
+                  : docs.length ? (activeTab === ATTENTION ? "Nothing needs your attention." : "Nothing matches your search.")
                   : "No reports yet — tap “Add Report” to upload a prescription, lab report or scan. You can pick files, a whole folder, or drop them in."}
               </div>
             ) : (

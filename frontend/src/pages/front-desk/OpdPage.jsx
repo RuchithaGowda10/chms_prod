@@ -1,4 +1,5 @@
 /** pages/front-desk/OpdPage.jsx — the live OPD queue and appointment booking, one page with two tabs. */
+import { CalendarPlus, ListOrdered } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
@@ -11,8 +12,8 @@ import { arrowKeys } from "../../utils/keyboard";
 import "../../styles/arrival.css";
 
 const TABS = [
-  { key: "book",  label: "Appointments & booking" },
-  { key: "queue", label: "Today's queue" },
+  { key: "book",  label: "Appointments & booking", icon: CalendarPlus },
+  { key: "queue", label: "Today's queue", icon: ListOrdered },
 ];
 
 export default function OpdPage() {
@@ -31,10 +32,10 @@ export default function OpdPage() {
             <Plus size={14} aria-hidden="true" /> Patient arrival
           </button>} />
 
-        <div className="fdc-tabs" role="tablist" aria-label="OPD sections" style={{ marginBottom: 18, width: "fit-content", maxWidth: "100%" }} onKeyDown={arrowKeys(".fdc-tab", true)}>
+        <div className="app-tabs" role="tablist" aria-label="OPD sections" onKeyDown={arrowKeys(".app-tab", true)}>
           {TABS.map(t => (
             <button key={t.key} type="button" role="tab" id={`opd-tab-${t.key}`} aria-selected={tab === t.key} aria-controls={`opd-panel-${t.key}`} tabIndex={tab === t.key ? 0 : -1}
-              className={`fdc-tab${tab === t.key ? " active" : ""}`} onClick={() => setTab(t.key)}>{t.label}</button>
+              className="app-tab" onClick={() => setTab(t.key)}><t.icon size={15} aria-hidden="true" />{t.label}</button>
           ))}
         </div>
 

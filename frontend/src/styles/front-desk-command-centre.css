@@ -82,14 +82,6 @@
 .fdc-header-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
 
 /* ── Tab bar (Patient Intake steps + table status filters) ───────────── */
-.fdc-tabs { display: flex; gap: 2px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; padding: 5px; flex-wrap: wrap; box-shadow: var(--shadow-card); }
-.fdc-tab {
-  border: none; background: transparent; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700;
-  color: var(--color-text-muted); cursor: pointer; font-family: var(--font-family); white-space: nowrap;
-}
-.fdc-tab:hover:not(.active) { background: var(--color-bg); color: var(--color-text); }
-.fdc-tab.active { background: var(--color-primary-light); color: var(--color-primary); }
-.fdc-tab.cross-link { color: var(--color-text-muted); }
 
 .fdc-subtabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .fdc-subtab {

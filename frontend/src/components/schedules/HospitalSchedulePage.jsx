@@ -6,7 +6,10 @@ import apiClient      from "../../services/api.client";
 import { useToast }   from "../../hooks/useToast";
 import { TemplateBadge as Badge } from "./TemplateBadge";
 import { RulesEditor, useRules } from "./RulesEditor";
-import { labelStyle, adminInputStyle as inputStyle } from "../../styles/formStyles";
+import { Copy, ShieldCheck } from "lucide-react";
+import "../../styles/admin-ui.css";
+import "../../styles/branches.css";
+import "../../styles/schedules.css";
 
 function ScheduleEditor({ kind, schedule, isActive, onSaved, canActivate, onActivate, activating }) {
   const { toastSuccess, toastError, toastApiError } = useToast();
@@ -37,52 +40,45 @@ function ScheduleEditor({ kind, schedule, isActive, onSaved, canActivate, onActi
   }
 
   return (
-    <div className="card" style={{ padding: 20 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
-        {isActive ? <Badge tone="primary">ACTIVE FOR THIS HOSPITAL</Badge> : <Badge tone="muted">NOT ACTIVE</Badge>}
+    <section className="vs-editor">
+      <header className="vs-editor-head">
+        <div>
+          {isActive ? <Badge tone="primary">ACTIVE FOR THIS HOSPITAL</Badge> : <Badge tone="muted">NOT ACTIVE</Badge>}
+        </div>
         {!isActive && canActivate && (
-          <button type="button" onClick={() => onActivate(schedule.immunization_schedule_id)} disabled={activating}
-            style={{ padding: "5px 12px", borderRadius: 8, border: "1.5px solid var(--color-primary)", background: "none", color: "var(--color-primary)", cursor: "pointer", fontSize: 12.5, fontWeight: 600 }}>
-            {activating ? "Activating…" : "Activate this schedule"}
+          <button type="button" className="btn-outline ad-btn" onClick={() => onActivate(schedule.immunization_schedule_id)} disabled={activating}>
+            {activating ? "Activating…" : "Make this the active schedule"}
           </button>
         )}
-      </div>
+      </header>
 
-      <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
-        <div>
-          <label style={labelStyle}>Schedule Name *</label>
-          <input style={inputStyle} value={name} onChange={e => setName(e.target.value)} required />
-        </div>
-        <div>
-          <label style={labelStyle}>Description</label>
-          <textarea style={{ ...inputStyle, minHeight: 60, resize: "vertical" }} value={description}
-            onChange={e => setDescription(e.target.value)} placeholder="Optional description for staff" />
-        </div>
+      <div className="ad-grid vs-editor-fields">
+        <div className="ad-field"><label>Schedule name *</label><input value={name} onChange={e => setName(e.target.value)} required /></div>
+        <div className="ad-field"><label>Description</label><input value={description} onChange={e => setDescription(e.target.value)} placeholder="Optional note for staff" /></div>
       </div>
 
       <RulesEditor kind={kind} list={list} />
 
-      <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
-        {saving ? "Saving…" : "Save Schedule"}
-      </button>
-    </div>
+      <div className="vs-editor-foot">
+        <button type="button" className="btn-primary ad-btn" onClick={handleSave} disabled={saving}>{saving ? "Saving…" : "Save schedule"}</button>
+      </div>
+    </section>
   );
 }
 
 function TemplateCard({ kind, template, onClone, cloning }) {
+  const count = `${template.rule_count} ${kind.text.rule}${template.rule_count === 1 ? "" : "s"}`;
   return (
-    <div className="card" style={{ padding: "16px 20px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 6 }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}>{template.name}</div>
-        <Badge tone="muted">{template.rule_count} {kind.text.rule}{template.rule_count === 1 ? "" : "s"}</Badge>
-      </div>
-      {template.description && (
-        <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 12 }}>{template.description}</div>
-      )}
-      <button type="button" className="btn-primary" onClick={() => onClone(template)} disabled={cloning}>
-        {cloning ? "Cloning…" : "Clone & Customize"}
+    <article className="vs-template">
+      <header>
+        <span className="ad-stat-icon vs-template-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
+        <div><h3>{template.name}</h3><span className="vs-count">{count}</span></div>
+      </header>
+      <p>{template.description || "A ready-made schedule maintained by the system."}</p>
+      <button type="button" className="btn-primary ad-btn" onClick={() => onClone(template)} disabled={cloning}>
+        <Copy size={15} aria-hidden="true" /> {cloning ? "Making your copy…" : "Make my own copy"}
       </button>
-    </div>
+    </article>
   );
 }
 
@@ -175,28 +171,25 @@ export default function HospitalSchedulePage({ kind }) {
     <AppShell>
       <PageShell title={kind.text.scheduleTitle}>
         {loading ? loadingBox : ownSchedules.length === 0 ? (
-          <>
-            <div style={{
-              display: "flex", alignItems: "center", gap: 10, padding: "14px 18px", borderRadius: 12,
-              background: "var(--color-warning-light)", color: "var(--color-warning)", marginBottom: 24, fontSize: 13.5, fontWeight: 600,
-            }}>
-              {kind.text.useDefault}
-            </div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-muted)", textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 10 }}>
-              Available Templates
-            </div>
-            {templates.length === 0 ? (
-              <div className="card" style={{ textAlign: "center", padding: 40, color: "var(--color-text-muted)" }}>
-                No system templates available yet.
+          <div className="ad-page">
+            <section className="vs-hero">
+              <span className="vs-hero-icon"><ShieldCheck size={26} aria-hidden="true" /></span>
+              <div>
+                <h2>Your hospital is using the standard schedule</h2>
+                <p>{kind.text.useDefault}</p>
               </div>
+            </section>
+            <h3 className="vs-heading">Start from one of these</h3>
+            {templates.length === 0 ? (
+              <div className="ad-empty"><ShieldCheck size={36} aria-hidden="true" /><h3>No templates yet</h3><p>No system templates are available. Please contact support.</p></div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>
+              <div className="vs-grid">
                 {templates.map(t => (
                   <TemplateCard key={t.immunization_schedule_id} kind={kind} template={t} onClone={handleClone} cloning={cloningId === t.immunization_schedule_id} />
                 ))}
               </div>
             )}
-          </>
+          </div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: ownSchedules.length > 1 ? "220px 1fr" : "1fr", gap: 20 }}>
             {ownSchedules.length > 1 && (

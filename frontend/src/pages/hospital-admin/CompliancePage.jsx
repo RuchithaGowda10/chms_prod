@@ -6,12 +6,9 @@ import PaginationControls from "../../components/common/PaginationControls";
 import { useApi }    from "../../hooks/useApi";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
-import { ShieldCheck, FileClock, FileSearch, Check, X } from "lucide-react";
-
-function fmtDate(iso) {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+import { ArrowRight, Check, Download, Eye, FilePen, FileClock, FileSearch, Search, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
+import { AUDIT_GROUPS, describeAction, describeResource, initialsOf, roleName, whenText } from "../../utils/auditLabels";
+import "../../styles/compliance.css";
 
 function StatusPill({ status }) {
   const map = {
@@ -28,62 +25,85 @@ function StatusPill({ status }) {
 }
 
 /* ── Audit Log tab ─────────────────────────────────────────────────────── */
+const TONE_ICON = { view: Eye, create: UserPlus, change: FilePen, danger: Trash2, download: Download };
+
 function AuditLogTab() {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [action, setAction] = useState("");
+  const [pageSize, setPageSize] = useState(10);
+  const [group, setGroup] = useState("");
+  const [text, setText] = useState("");
 
+  const match = AUDIT_GROUPS.find((g) => g.key === group)?.match || "";
   const { data, isLoading } = useApi(API_ENDPOINTS.COMPLIANCE.AUDIT_LOG, {
-    params: { page, page_size: pageSize, action: action || undefined },
+    params: { page, page_size: pageSize, action: (text.trim() || match) || undefined },
   });
   const rows = data?.results || [];
   const pagination = data?.pagination || null;
 
   return (
-    <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 20px", borderBottom: "1px solid var(--color-border)", flexWrap: "wrap", gap: 10 }}>
-        <span className="dot-label dot-label--blue">
-          Every recorded PHI access at this hospital
-        </span>
-        <input
-          className="form-input" style={{ width: 220 }} placeholder="Filter by action (e.g. patient.view)"
-          value={action} onChange={e => { setAction(e.target.value); setPage(1); }}
-        />
+    <section className="cp-card">
+      <header className="cp-head">
+        <div>
+          <h3>Who looked at or changed what</h3>
+          <p>Every time someone opens, changes or downloads patient information at this hospital, it is recorded here.</p>
+        </div>
+        <label className="cp-search"><Search size={15} aria-hidden="true" />
+          <input value={text} onChange={(e) => { setText(e.target.value); setPage(1); }} placeholder="Search an action, e.g. discount" aria-label="Search the audit log" />
+          {text && <button type="button" aria-label="Clear the search" onClick={() => { setText(""); setPage(1); }}><X size={14} aria-hidden="true" /></button>}
+        </label>
+      </header>
+
+      <div className="cp-chips" role="group" aria-label="Kind of activity">
+        {AUDIT_GROUPS.map((g) => (
+          <button key={g.key} type="button" className="cp-chip" aria-pressed={group === g.key && !text} onClick={() => { setGroup(g.key); setText(""); setPage(1); }}>{g.label}</button>
+        ))}
       </div>
+
       {isLoading ? (
-        <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
+        <div className="cp-rows" aria-busy="true">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="cp-skel" />)}</div>
       ) : rows.length === 0 ? (
-        <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)", fontSize: 13 }}>No access-log entries match this filter.</div>
+        <div className="cp-empty"><ShieldCheck size={32} aria-hidden="true" /><h4>Nothing recorded for this view</h4><p>Try Everything, or search for something else.</p></div>
       ) : (
-        <table className="data-table">
-          <thead>
-            <tr><th>When</th><th>Actor</th><th>Action</th><th>Resource</th><th>IP</th></tr>
-          </thead>
-          <tbody>
-            {rows.map(r => (
-              <tr key={r.record_amendment_id}>
-                <td style={{ fontSize: 12 }}>{fmtDate(r.created_at)}</td>
-                <td style={{ fontSize: 12 }}>
-                  {r.actor_email || "—"}
-                  {r.actor_role && <span style={{ color: "var(--color-text-muted)" }}> · {r.actor_role}</span>}
-                </td>
-                <td style={{ fontSize: 12, fontWeight: 700 }}>{r.action}</td>
-                <td style={{ fontSize: 12 }}>{r.resource_type}{r.resource_id ? ` #${r.resource_id}` : ""}</td>
-                <td style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{r.ip_address || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="cp-table-wrap">
+          <table className="cp-table">
+            <thead><tr><th>When</th><th>Who</th><th>What they did</th><th>On</th><th>From</th></tr></thead>
+            <tbody>
+              {rows.map((r) => {
+                const act = describeAction(r.action);
+                const Icon = TONE_ICON[act.tone] || Eye;
+                return (
+                  <tr key={r.record_amendment_id}>
+                    <td className="cp-when">{whenText(r.created_at)}</td>
+                    <td>
+                      <div className="cp-who">
+                        <span className="cp-avatar" aria-hidden="true">{initialsOf(r.actor_email)}</span>
+                        <span><b>{r.actor_email || "System"}</b>{r.actor_role && <small>{roleName(r.actor_role)}</small>}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="cp-what">
+                        <span className={`cp-ico cp-ico--${act.tone}`}><Icon size={14} aria-hidden="true" /></span>
+                        <span><b>{act.label}</b><small>{r.action}</small></span>
+                      </div>
+                    </td>
+                    <td className="cp-res">{describeResource(r.resource_type, r.resource_id)}</td>
+                    <td className="cp-ip">{r.ip_address || "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       <PaginationControls pagination={pagination} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
-    </div>
+    </section>
   );
 }
 
 /* ── Correction Requests tab ──────────────────────────────────────────── */
 function AmendmentsTab() {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [status, setStatus] = useState("pending");
   const [busyId, setBusyId] = useState(null);
   const [noteDraft, setNoteDraft] = useState({});
@@ -110,83 +130,62 @@ function AmendmentsTab() {
   }
 
   return (
-    <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 20px", borderBottom: "1px solid var(--color-border)", flexWrap: "wrap", gap: 10 }}>
-        <span className="dot-label dot-label--gold">
-          Patient-submitted correction requests (DPDP Art. 13)
-        </span>
-        <select className="form-input" style={{ width: 170, appearance: "auto" }} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
-          <option value="pending">Pending review</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-          <option value="">All</option>
-        </select>
+    <section className="cp-card">
+      <header className="cp-head">
+        <div>
+          <h3>Corrections patients asked for</h3>
+          <p>A patient can ask to correct a detail in their record (DPDP Act). Approve it to apply the change, or reject it with a note.</p>
+        </div>
+      </header>
+
+      <div className="cp-chips" role="group" aria-label="Request status">
+        {[["pending", "Waiting for you"], ["approved", "Approved"], ["rejected", "Rejected"], ["", "All"]].map(([v, label]) => (
+          <button key={v || "all"} type="button" className="cp-chip" aria-pressed={status === v} onClick={() => { setStatus(v); setPage(1); }}>{label}</button>
+        ))}
       </div>
+
       {isLoading ? (
-        <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
+        <div className="cp-rows" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="cp-skel cp-skel--tall" />)}</div>
       ) : rows.length === 0 ? (
-        <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)", fontSize: 13 }}>No requests in this view.</div>
+        <div className="cp-empty"><Check size={32} aria-hidden="true" /><h4>{status === "pending" ? "You are all caught up" : "No requests here"}</h4><p>{status === "pending" ? "No patient is waiting for a correction." : "Nothing matches this view."}</p></div>
       ) : (
-        <div style={{ display: "grid", gap: 0 }}>
-          {rows.map(r => (
-            <div key={r.record_amendment_id} style={{ padding: "16px 20px", borderBottom: "1px solid var(--color-border)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>
-                    {r.patient_name} <span style={{ color: "var(--color-text-muted)", fontWeight: 400 }}>· {r.patient_uhid}</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 2 }}>
-                    {r.resource_type} #{r.resource_id} — field <strong>{r.field_name}</strong> — requested {fmtDate(r.requested_at)}
-                  </div>
+        <div className="cp-requests">
+          {rows.map((r) => (
+            <article key={r.record_amendment_id} className="cp-request">
+              <div className="cp-request-top">
+                <div className="cp-who">
+                  <span className="cp-avatar" aria-hidden="true">{initialsOf(r.patient_name)}</span>
+                  <span><b>{r.patient_name}</b><small>{r.patient_uhid} · asked {whenText(r.requested_at)}</small></span>
                 </div>
                 <StatusPill status={r.status} />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
-                <div style={{ fontSize: 12 }}>
-                  <div style={{ color: "var(--color-text-muted)", marginBottom: 2 }}>Current value</div>
-                  <div>{r.current_value || <em style={{ color: "var(--color-text-muted)" }}>not provided</em>}</div>
+              <div className="cp-change" aria-label={`Change to ${r.field_name}`}>
+                <div className="cp-change-field">{describeResource(r.resource_type, r.resource_id)} · <strong>{String(r.field_name || "").replace(/_/g, " ")}</strong></div>
+                <div className="cp-change-row">
+                  <div className="cp-before"><small>Now</small><span>{r.current_value || <em>not provided</em>}</span></div>
+                  <ArrowRight size={18} aria-hidden="true" />
+                  <div className="cp-after"><small>Should be</small><span>{r.requested_value}</span></div>
                 </div>
-                <div style={{ fontSize: 12 }}>
-                  <div style={{ color: "var(--color-text-muted)", marginBottom: 2 }}>Requested value</div>
-                  <div style={{ fontWeight: 700 }}>{r.requested_value}</div>
-                </div>
+                {r.reason && <div className="cp-reason"><small>Their reason</small>{r.reason}</div>}
               </div>
-              {r.reason && (
-                <div style={{ fontSize: 12, marginTop: 8 }}>
-                  <span style={{ color: "var(--color-text-muted)" }}>Reason: </span>{r.reason}
-                </div>
-              )}
 
               {r.status === "pending" ? (
-                <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }}>
-                  <input
-                    className="form-input" style={{ flex: 1, minWidth: 200, fontSize: 12 }}
-                    placeholder="Review notes (optional)"
-                    value={noteDraft[r.record_amendment_id] || ""}
-                    onChange={e => setNoteDraft(d => ({ ...d, [r.record_amendment_id]: e.target.value }))}
-                  />
-                  <button className="btn-primary" style={{ fontSize: 12, padding: "6px 14px", display: "flex", alignItems: "center", gap: 6 }}
-                    disabled={busyId === r.record_amendment_id} onClick={() => resolve(r.record_amendment_id, "approved")}>
-                    <Check size={13} /> Approve
-                  </button>
-                  <button className="btn-outline" style={{ fontSize: 12, padding: "6px 14px", display: "flex", alignItems: "center", gap: 6 }}
-                    disabled={busyId === r.record_amendment_id} onClick={() => resolve(r.record_amendment_id, "rejected")}>
-                    <X size={13} /> Reject
-                  </button>
+                <div className="cp-decide">
+                  <input className="form-input" placeholder="Note for the patient (optional)" value={noteDraft[r.record_amendment_id] || ""}
+                    onChange={(e) => setNoteDraft((d) => ({ ...d, [r.record_amendment_id]: e.target.value }))} aria-label="Note for the patient" />
+                  <button type="button" className="btn-outline cp-btn" disabled={busyId === r.record_amendment_id} onClick={() => resolve(r.record_amendment_id, "rejected")}><X size={14} aria-hidden="true" /> Reject</button>
+                  <button type="button" className="btn-primary cp-btn" disabled={busyId === r.record_amendment_id} onClick={() => resolve(r.record_amendment_id, "approved")}><Check size={14} aria-hidden="true" /> Approve</button>
                 </div>
               ) : (
-                <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", marginTop: 8 }}>
-                  Resolved {fmtDate(r.resolved_at)} by {r.reviewed_by_name || "—"}
-                  {r.review_notes && ` — "${r.review_notes}"`}
-                </div>
+                <div className="cp-resolved">Resolved {whenText(r.resolved_at)} by {r.reviewed_by_name || "—"}{r.review_notes && <> · “{r.review_notes}”</>}</div>
               )}
-            </div>
+            </article>
           ))}
         </div>
       )}
       <PaginationControls pagination={pagination} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
-    </div>
+    </section>
   );
 }
 
@@ -202,16 +201,10 @@ export default function CompliancePage() {
   return (
     <AppShell>
       <PageShell title="Compliance">
-        <div style={{ fontSize: 12.5, color: "var(--color-text-muted)", marginBottom: 16, marginTop: -8 }}>
-          DPDP Act 2023 — access audit trail and correction requests.
-        </div>
-        <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
+        <p className="cp-sub">Patient privacy under the DPDP Act 2023: who accessed records, and the corrections patients asked for.</p>
+        <div className="app-tabs" role="tablist" aria-label="Compliance sections">
           {tabs.map(([val, label, Icon]) => (
-            <button key={val} className={tab === val ? "btn-primary" : "btn-outline"}
-              style={{ fontSize: 12, padding: "6px 16px", display: "flex", alignItems: "center", gap: 6 }}
-              onClick={() => setTab(val)}>
-              <Icon size={13} /> {label}
-            </button>
+            <button key={val} type="button" role="tab" className="app-tab" aria-selected={tab === val} onClick={() => setTab(val)}><Icon size={15} aria-hidden="true" />{label}</button>
           ))}
         </div>
 

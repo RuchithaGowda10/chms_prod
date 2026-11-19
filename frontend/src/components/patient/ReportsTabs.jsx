@@ -4,28 +4,21 @@
  *  route, so deep links and the browser back button keep working.
  */
 import { NavLink } from "react-router-dom";
+import { FileText, HeartPulse, QrCode } from "lucide-react";
 import ROUTES from "../../config/routes.config";
 
 const TABS = [
-  { label: "Reports",       to: ROUTES.PATIENT.MY_REPORTS },
-  { label: "Health Journey", to: ROUTES.PATIENT.RECORDS },
-  { label: "Emergency QR",  to: ROUTES.PATIENT.EMERGENCY_QR },
+  { label: "Reports",       to: ROUTES.PATIENT.MY_REPORTS, icon: FileText },
+  { label: "Health Journey", to: ROUTES.PATIENT.RECORDS, icon: HeartPulse },
+  { label: "Emergency QR",  to: ROUTES.PATIENT.EMERGENCY_QR, icon: QrCode },
 ];
 
 export default function ReportsTabs() {
   return (
-    <nav aria-label="My Reports sections" role="tablist"
-      style={{ display: "flex", gap: 4, overflowX: "auto", borderBottom: "1px solid var(--color-border)", marginBottom: 16 }}>
+    <nav className="app-tabs" aria-label="My Reports sections" role="tablist">
       {TABS.map(t => (
-        <NavLink key={t.to} to={t.to} end role="tab"
-          style={({ isActive }) => ({
-            padding: "10px 14px", fontSize: "var(--font-size-base)", whiteSpace: "nowrap", textDecoration: "none",
-            fontWeight: isActive ? 600 : 500,
-            color: isActive ? "var(--color-primary)" : "var(--color-text-muted)",
-            borderBottom: `2px solid ${isActive ? "var(--color-primary)" : "transparent"}`,
-            marginBottom: -1,
-          })}>
-          {t.label}
+        <NavLink key={t.to} to={t.to} end role="tab" className="app-tab">
+          <t.icon size={15} aria-hidden="true" />{t.label}
         </NavLink>
       ))}
     </nav>

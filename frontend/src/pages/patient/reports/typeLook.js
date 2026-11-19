@@ -1,5 +1,5 @@
 /** The icon and colour of each kind of report, so a prescription, a lab report, a vaccination card and a discharge summary are told apart at a glance. */
-import { BadgeCheck, BedDouble, FileQuestion, FileText, FlaskConical, Pill, Receipt, ScanLine, Send, Stethoscope, Syringe } from "lucide-react";
+import { BadgeCheck, BedDouble, FileQuestion, FileText, FlaskConical, Pill, Receipt, ScanLine, Send, ShieldCheck, Stethoscope, Syringe } from "lucide-react";
 
 export const TYPE_LOOK = {
   prescription:       { Icon: Pill,         background: "#e3f4f0", color: "#0f766e" },
@@ -11,7 +11,8 @@ export const TYPE_LOOK = {
   medical_bill:       { Icon: Receipt,      background: "#fff4d6", color: "#b45309" },
   referral_letter:    { Icon: Send,         background: "#fce7f3", color: "#be185d" },
   medical_certificate: { Icon: BadgeCheck,  background: "#e5f5ea", color: "#15803d" },
-  other:              { Icon: FileText,     background: "#eef2f6", color: "#475569" },
+  consent:            { Icon: ShieldCheck,  background: "#e6f0fa", color: "#1e5a96" },
+  other:              { Icon: FileText,    background: "#eef2f6", color: "#475569" },
   not_classified:     { Icon: FileQuestion, background: "#fbf0dc", color: "#92400e" },
 };
 

@@ -1,6 +1,7 @@
 // Health Journey screen for the guardian portal (also usable in the clinician view with view="doctor").
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, FileUp, HeartPulse, Repeat, Stethoscope, Syringe, TrendingUp } from 'lucide-react';
+import { Activity, Building2, ClipboardList, FileText, FileUp, HeartPulse, History, Pill, Repeat, Ruler, Stethoscope, Syringe, Thermometer, TrendingUp } from "lucide-react";
+const TAB_ICONS = { clinical: ClipboardList, timeline: History, conditions: Activity, medicines: Pill, vitals: Thermometer, growth: Ruler, vaccines: Syringe };
 import { makePedsApi } from './api';
 import { useClientPaging } from '../../hooks/usePagedApi';
 import PaginationControls from '../../components/common/PaginationControls';
@@ -197,10 +198,10 @@ export default function HealthJourney({
           {adult && <AllergyBanner allergies={payload.allergies} doctor={doctor} onOpenDocument={onOpenDocument} />}
           {payload.notes.map((n) => <p key={n} className="phj-callout">{n}</p>)}
 
-          {!section && <div className="phj-tabs" role="tablist">
-            {tabs.map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
-            ))}
+          {!section && <div className="app-tabs" role="tablist" aria-label="Health journey sections">
+            {tabs.map(([k, l]) => { const Icon = TAB_ICONS[k] || FileText; return (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className="app-tab" onClick={() => setTab(k)}><Icon size={15} aria-hidden="true" />{l}</button>
+            ); })}
           </div>}
 
           {tab === 'timeline' && (!hasReportData

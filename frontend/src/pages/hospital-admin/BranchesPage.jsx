@@ -1,63 +1,24 @@
-/** pages/hospital-admin/BranchesPage.jsx */
+/** pages/hospital-admin/BranchesPage.jsx — the hospital's branches as cards: where each is, how to reach it, and its departments. */
 
 import { useState, useEffect, useCallback } from "react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
+import { Dialog, Section, Field } from "../../components/common/Dialog";
 import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import { usePermissions } from "../../hooks/usePermissions";
 import API_ENDPOINTS from "../../config/api.config";
 import { sanitizeMobileInput, mobileError } from "../../utils/validation";
-import { Building2 } from "lucide-react";
+import { Building2, Layers, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import "../../styles/branches.css";
 
 const EMPTY_BRANCH = { name: "", address: "", city: "", state: "", pincode: "", phone: "" };
 
-function Modal({ title, children, onClose }) {
-  return (
-    <div style={{
-      position: "fixed", inset: 0, zIndex: 1000,
-      background: "rgba(0,0,0,0.45)",
-      display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-    }}>
-      <div style={{
-        background: "var(--color-surface)", borderRadius: 16,
-        width: "100%", maxWidth: 520, padding: 32,
-        boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24 }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
-          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "var(--color-text-muted)" }}>✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, value, onChange, placeholder, required, error, ...inputProps }) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <label style={{ display: "block", fontSize: 13, fontWeight: 600, marginBottom: 5 }}>{label}</label>
-      <input
-        value={value} onChange={e => onChange(e.target.value)}
-        placeholder={placeholder} required={required}
-        style={{
-          width: "100%", boxSizing: "border-box",
-          border: `1.5px solid ${error ? "var(--color-error)" : "var(--color-border)"}`, borderRadius: 8,
-          padding: "9px 12px", fontSize: 14,
-          background: "var(--color-surface)", color: "var(--color-text)", outline: "none",
-        }}
-        {...inputProps}
-      />
-      {error && <div style={{ color: "var(--color-error)", fontSize: 12, marginTop: 4 }}>{error}</div>}
-    </div>
-  );
-}
-
-function BranchForm({ initial, onSave, onCancel, saving }) {
-  const [form, setForm] = useState(initial || EMPTY_BRANCH);
-  const set = (k) => (v) => setForm(f => ({ ...f, [k]: v }));
+function BranchDialog({ initial, onSave, onClose, saving }) {
+  const [form, setForm] = useState(initial ? { ...EMPTY_BRANCH, ...initial } : EMPTY_BRANCH);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const phoneErr = mobileError(form.phone);
+  const formId = "branch-form";
 
   function submit(e) {
     e.preventDefault();
@@ -66,240 +27,203 @@ function BranchForm({ initial, onSave, onCancel, saving }) {
   }
 
   return (
-    <form onSubmit={submit}>
-      <Field label="Branch Name *" value={form.name} onChange={set("name")} placeholder="Main Hospital" required />
-      <Field label="Address" value={form.address} onChange={set("address")} placeholder="123 Main Street" />
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <Field label="City" value={form.city} onChange={set("city")} placeholder="Mumbai" />
-        <Field label="State" value={form.state} onChange={set("state")} placeholder="Maharashtra" />
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <Field label="Pincode" value={form.pincode} onChange={set("pincode")} placeholder="400001" />
-        <Field label="Phone" value={form.phone} onChange={v => set("phone")(sanitizeMobileInput(v))}
-          placeholder="98xxxxxxxx" error={phoneErr} maxLength={10} inputMode="numeric" />
-      </div>
-      <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
-        <button type="button" onClick={onCancel}
-          style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: "1.5px solid var(--color-border)", background: "none", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
-          Cancel
-        </button>
-        <button type="submit" disabled={saving || !!phoneErr} className="btn-primary" style={{ flex: 2 }}>
-          {saving ? "Saving…" : (initial ? "Update Branch" : "Create Branch")}
-        </button>
-      </div>
-    </form>
+    <Dialog
+      title={initial ? "Edit branch" : "Add a branch"} icon={Building2} size="md" busy={saving} onClose={onClose}
+      subtitle={initial ? "Change where this branch is or how to reach it." : "A branch is a place where patients are seen. You can add its departments after."}
+      footer={<>
+        <button type="button" className="btn-outline ad-btn" onClick={onClose} disabled={saving}>Cancel</button>
+        <button type="submit" form={formId} className="btn-primary ad-btn" disabled={saving || !!phoneErr}>{saving ? "Saving…" : initial ? "Save changes" : "Create branch"}</button>
+      </>}
+    >
+      <form id={formId} onSubmit={submit}>
+        <Section title="Branch">
+          <Field label="Branch name" required wide>{(id) => <input id={id} value={form.name} onChange={set("name")} placeholder="e.g. Main Hospital" required maxLength={150} />}</Field>
+        </Section>
+        <Section title="Location" hint="Printed on documents such as prescriptions and bills.">
+          <Field label="Address" wide>{(id) => <input id={id} value={form.address} onChange={set("address")} placeholder="Street and area" />}</Field>
+          <Field label="City">{(id) => <input id={id} value={form.city} onChange={set("city")} placeholder="e.g. Bengaluru" />}</Field>
+          <Field label="State">{(id) => <input id={id} value={form.state} onChange={set("state")} placeholder="e.g. Karnataka" />}</Field>
+          <Field label="Pincode">{(id) => <input id={id} value={form.pincode} onChange={set("pincode")} placeholder="6 digits" inputMode="numeric" maxLength={6} />}</Field>
+          <Field label="Phone" error={phoneErr} hint="10-digit mobile number">{(id) => (
+            <input id={id} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: sanitizeMobileInput(e.target.value) }))} placeholder="98xxxxxxxx" maxLength={10} inputMode="numeric" />
+          )}</Field>
+        </Section>
+      </form>
+    </Dialog>
   );
 }
 
-function DeptList({ branchId }) {
-  const api = apiClient;
+function Departments({ branchId, branchName }) {
   const { toastSuccess, toastApiError } = useToast();
-  const [depts,   setDepts]   = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [adding,  setAdding]  = useState(false);
-  const [newName, setNewName] = useState("");
-  const [saving,  setSaving]  = useState(false);
+  const [depts, setDepts] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const fetchDepts = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const { data: res } = await api.get(`${API_ENDPOINTS.ORG.DEPARTMENTS}?branch_id=${branchId}`);
+      const { data: res } = await apiClient.get(`${API_ENDPOINTS.ORG.DEPARTMENTS}?branch_id=${branchId}`);
       setDepts(res.data || []);
     } catch { setDepts([]); }
-    finally { setLoading(false); }
-  }, [api, branchId]);
+  }, [branchId]);
+  useEffect(() => { load(); }, [load]);
 
-  useEffect(() => { fetchDepts(); }, [fetchDepts]);
-
-  async function addDept(e) {
+  async function add(e) {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!name.trim()) return;
     setSaving(true);
     try {
-      await api.post(API_ENDPOINTS.ORG.DEPARTMENTS, { branch: branchId, name: newName.trim() });
-      toastSuccess(`Department "${newName}" added.`);
-      setNewName(""); setAdding(false);
-      fetchDepts();
-    } catch (err) { toastApiError(err, "Failed to add department."); }
+      await apiClient.post(API_ENDPOINTS.ORG.DEPARTMENTS, { branch: branchId, name: name.trim() });
+      toastSuccess(`Department "${name.trim()}" added.`);
+      setName(""); setAdding(false); load();
+    } catch (err) { toastApiError(err, "Could not add the department."); }
     finally { setSaving(false); }
   }
 
+  const close = () => { if (!saving) { setAdding(false); setName(""); } };
+  const taken = depts?.some((d) => d.name.trim().toLowerCase() === name.trim().toLowerCase());
+
   return (
-    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--color-border)" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-muted)", letterSpacing: "0.05em" }}>DEPARTMENTS</span>
-        <button onClick={() => setAdding(!adding)}
-          style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, border: "1.5px solid var(--color-primary)", background: "none", color: "var(--color-primary)", cursor: "pointer", fontWeight: 600 }}>
-          + Add
-        </button>
+    <div className="br-depts">
+      <div className="br-depts-head">
+        <span><Layers size={14} aria-hidden="true" /> Departments{depts ? <b>{depts.length}</b> : null}</span>
+        <button type="button" className="br-link" onClick={() => setAdding(true)}><Plus size={13} aria-hidden="true" /> Add department</button>
       </div>
+      {depts === null ? <div className="br-muted">Loading…</div> : depts.length === 0
+        ? <div className="br-muted">No departments yet. Add one so doctors can be placed in it.</div>
+        : <div className="br-tags">{depts.map((d) => <span key={d.department_id} className="br-tag">{d.name}</span>)}</div>}
+
       {adding && (
-        <form onSubmit={addDept} style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-          <input value={newName} onChange={e => setNewName(e.target.value)}
-            placeholder="e.g. Cardiology" required
-            style={{ flex: 1, padding: "7px 10px", borderRadius: 7, border: "1.5px solid var(--color-border)", background: "var(--color-bg)", fontSize: 13, outline: "none" }} />
-          <button type="submit" disabled={saving} className="btn-primary" style={{ padding: "7px 14px", fontSize: 13 }}>
-            {saving ? "…" : "Add"}
-          </button>
-          <button type="button" onClick={() => { setAdding(false); setNewName(""); }}
-            style={{ padding: "7px 10px", borderRadius: 7, border: "1.5px solid var(--color-border)", background: "none", cursor: "pointer", fontSize: 13 }}>✕</button>
-        </form>
-      )}
-      {loading ? (
-        <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>Loading…</div>
-      ) : depts.length === 0 ? (
-        <div style={{ fontSize: 13, color: "var(--color-text-muted)", fontStyle: "italic" }}>No departments yet.</div>
-      ) : (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {depts.map(d => (
-            <span key={d.department_id} style={{
-              padding: "4px 12px", borderRadius: 20,
-              background: "var(--color-bg)", border: "1px solid var(--color-border)", fontSize: 13,
-            }}>{d.name}</span>
-          ))}
-        </div>
+        <Dialog
+          title="Add a department" icon={Layers} size="sm" busy={saving} onClose={close}
+          subtitle={`A department at ${branchName}, such as Cardiology or Pediatrics. Doctors are placed in departments.`}
+          footer={<>
+            <button type="button" className="btn-outline ad-btn" onClick={close} disabled={saving}>Cancel</button>
+            <button type="submit" form={`dept-form-${branchId}`} className="btn-primary ad-btn" disabled={saving || !name.trim() || taken}>{saving ? "Adding…" : "Add department"}</button>
+          </>}
+        >
+          <form id={`dept-form-${branchId}`} onSubmit={add}>
+            <Section>
+              <Field label="Department name" required wide error={taken ? "This branch already has a department with that name." : ""}
+                hint={depts?.length ? `Already here: ${depts.map((d) => d.name).join(", ")}` : undefined}>
+                {(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Cardiology" maxLength={100} required />}
+              </Field>
+            </Section>
+          </form>
+        </Dialog>
       )}
     </div>
   );
 }
 
 export default function BranchesPage() {
-  const api = apiClient;
   const { toastSuccess, toastApiError } = useToast();
-  const { permissions, atCapacity, remaining, refresh: refreshPermissions } = usePermissions();
-  const [branches, setBranches] = useState([]);
-  const [loading,  setLoading]  = useState(true);
-  const [modal,    setModal]    = useState(null);
-  const [editing,  setEditing]  = useState(null);
-  const [saving,   setSaving]   = useState(false);
-  const [expanded, setExpanded] = useState({});
+  const { permissions, atCapacity, refresh: refreshPermissions } = usePermissions();
+  const [branches, setBranches] = useState(null);
+  const [dialog, setDialog] = useState(null);                 // "create" or the branch being edited
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(null);
 
   const branchCap = atCapacity("branches");
   const maxBranches = permissions?.max_branches;
 
-  const fetchBranches = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const { data: res } = await api.get(API_ENDPOINTS.ORG.BRANCHES);
+      const { data: res } = await apiClient.get(API_ENDPOINTS.ORG.BRANCHES);
       setBranches(res.data || []);
     } catch { setBranches([]); }
-    finally { setLoading(false); }
-  }, [api]);
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  useEffect(() => { fetchBranches(); }, [fetchBranches]);
-
-  async function handleCreate(form) {
+  async function save(form) {
+    const editing = dialog && dialog !== "create" ? dialog : null;
     setSaving(true);
     try {
-      await api.post(API_ENDPOINTS.ORG.BRANCHES, form);
-      toastSuccess(`Branch "${form.name}" created.`);
-      setModal(null); fetchBranches(); refreshPermissions();
-    } catch (err) { toastApiError(err, "Failed to create branch."); }
+      if (editing) await apiClient.patch(API_ENDPOINTS.ORG.BRANCH(editing.branch_id), form);
+      else await apiClient.post(API_ENDPOINTS.ORG.BRANCHES, form);
+      toastSuccess(editing ? "Branch updated." : `Branch "${form.name}" created.`);
+      setDialog(null); load(); refreshPermissions();
+    } catch (err) { toastApiError(err, editing ? "Could not update the branch." : "Could not create the branch."); }
     finally { setSaving(false); }
   }
 
-  async function handleUpdate(form) {
+  async function remove() {
     setSaving(true);
     try {
-      await api.patch(API_ENDPOINTS.ORG.BRANCH(editing.branch_id), form);
-      toastSuccess("Branch updated.");
-      setModal(null); setEditing(null); fetchBranches();
-    } catch (err) { toastApiError(err, "Failed to update branch."); }
+      await apiClient.delete(API_ENDPOINTS.ORG.BRANCH(removing.branch_id));
+      toastSuccess("Branch removed.");
+      setRemoving(null); load(); refreshPermissions();
+    } catch (err) { toastApiError(err, "Could not remove the branch."); }
     finally { setSaving(false); }
   }
 
-  async function handleDeactivate(branch) {
-    if (!confirm(`Deactivate branch "${branch.name}"?`)) return;
-    try {
-      await api.delete(API_ENDPOINTS.ORG.BRANCH(branch.branch_id));
-      toastSuccess("Branch deactivated.");
-      fetchBranches(); refreshPermissions();
-    } catch (err) { toastApiError(err, "Failed to deactivate."); }
-  }
+  const used = branches?.length || 0;
 
   return (
     <AppShell>
-      <PageShell title="Branches">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, gap: 12, flexWrap: "wrap" }}>
-          {maxBranches > 0 && (
-            <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-              {branches.length} of {maxBranches} branch{maxBranches === 1 ? "" : "es"} used
-              {branchCap && <span style={{ color: "var(--color-error)", fontWeight: 600 }}> — limit reached</span>}
+      <PageShell
+        title="Branches"
+        action={<button type="button" className="btn-primary ad-btn" onClick={() => setDialog("create")} disabled={branchCap}
+          title={branchCap ? `Branch limit reached (${maxBranches} on your current plan). Upgrade to add more.` : undefined}><Plus size={16} aria-hidden="true" /> Add branch</button>}
+      >
+        <div className="ad-page">
+          <div className="ad-stats">
+            <div className="ad-stat">
+              <span className="ad-stat-icon"><Building2 size={22} aria-hidden="true" /></span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <b>{used}{maxBranches > 0 ? <span className="br-of"> of {maxBranches}</span> : null}</b>
+                <small>{used === 1 ? "branch" : "branches"} in use</small>
+                {maxBranches > 0 && <div className={`ad-meter${branchCap ? " ad-meter--full" : ""}`}><span style={{ width: `${Math.min(100, (used / maxBranches) * 100)}%` }} /></div>}
+              </div>
+            </div>
+          </div>
+
+          {branchCap && <div className="ad-notice">You have reached your plan's branch limit ({maxBranches}). Upgrade your plan to add more branches.</div>}
+
+          {branches === null ? (
+            <div className="br-muted" style={{ padding: 40, textAlign: "center" }}>Loading…</div>
+          ) : branches.length === 0 ? (
+            <div className="ad-empty">
+              <Building2 size={42} aria-hidden="true" />
+              <h3>No branches yet</h3>
+              <p>Add your first branch to start setting up departments, rooms and staff.</p>
+              <button type="button" className="btn-primary ad-btn" onClick={() => setDialog("create")} disabled={branchCap}><Plus size={16} aria-hidden="true" /> Add the first branch</button>
+            </div>
+          ) : (
+            <div className="ad-card-grid">
+              {branches.map((b) => (
+                <article key={b.branch_id} className="br-card">
+                  <header className="br-card-head">
+                    <span className="ad-stat-icon br-icon"><Building2 size={20} aria-hidden="true" /></span>
+                    <div className="br-card-title"><h3>{b.name}</h3></div>
+                    <div className="br-card-actions">
+                      <button type="button" className="br-icon-btn" onClick={() => setDialog(b)} aria-label={`Edit ${b.name}`} title="Edit"><Pencil size={15} aria-hidden="true" /></button>
+                      <button type="button" className="br-icon-btn br-icon-btn--danger" onClick={() => setRemoving(b)} aria-label={`Remove ${b.name}`} title="Remove"><Trash2 size={15} aria-hidden="true" /></button>
+                    </div>
+                  </header>
+                  <ul className="br-facts">
+                    <li><MapPin size={15} aria-hidden="true" />{[b.address, b.city, b.state, b.pincode].filter(Boolean).join(", ") || <span className="br-muted">No address yet</span>}</li>
+                    <li><Phone size={15} aria-hidden="true" />{b.phone || <span className="br-muted">No phone yet</span>}</li>
+                  </ul>
+                  <Departments branchId={b.branch_id} branchName={b.name} />
+                </article>
+              ))}
             </div>
           )}
-          <button className="btn-primary" onClick={() => setModal("create")} disabled={branchCap}
-            title={branchCap ? `Branch limit reached (${maxBranches} on your current plan). Upgrade to add more.` : undefined}
-            style={branchCap ? { opacity: 0.5, cursor: "not-allowed" } : undefined}>
-            + Add Branch
-          </button>
+
+          {dialog && <BranchDialog initial={dialog === "create" ? null : dialog} saving={saving} onSave={save} onClose={() => setDialog(null)} />}
+          {removing && (
+            <Dialog title="Remove this branch?" icon={Trash2} size="sm" busy={saving} onClose={() => setRemoving(null)}
+              subtitle={`"${removing.name}" will stop appearing for booking and staff. Records already made are kept.`}
+              footer={<>
+                <button type="button" className="btn-outline ad-btn" onClick={() => setRemoving(null)} disabled={saving}>Keep it</button>
+                <button type="button" className="ad-btn ad-btn--danger btn-primary" onClick={remove} disabled={saving}>{saving ? "Removing…" : "Remove branch"}</button>
+              </>}
+            >
+              <p className="br-muted" style={{ margin: "0 0 12px" }}>You can add it again later if you need it.</p>
+            </Dialog>
+          )}
         </div>
-
-        {branchCap && (
-          <div style={{
-            display: "flex", alignItems: "center", gap: 10, padding: "12px 18px", borderRadius: 12,
-            background: "var(--color-warning-light)", color: "var(--color-warning)", marginBottom: 20, fontSize: 13.5, fontWeight: 600,
-          }}>
-            You've reached your plan's branch limit ({maxBranches}). Upgrade your plan to add more branches.
-          </div>
-        )}
-
-        {loading ? (
-          <div style={{ textAlign: "center", padding: 60, color: "var(--color-text-muted)" }}>Loading…</div>
-        ) : branches.length === 0 ? (
-          <div className="card" style={{ textAlign: "center", padding: 60 }}>
-            <Building2 size={40} style={{ color: "var(--color-text-muted)", marginBottom: 12 }} />
-            <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 8 }}>No branches yet</div>
-            <div style={{ color: "var(--color-text-muted)", marginBottom: 20 }}>Add your first branch to begin setup.</div>
-            <button className="btn-primary" onClick={() => setModal("create")} disabled={branchCap}
-              style={branchCap ? { opacity: 0.5, cursor: "not-allowed" } : undefined}>
-              Add First Branch
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {branches.map(branch => (
-              <div key={branch.branch_id} className="card" style={{ padding: 0, overflow: "hidden" }}>
-                <div style={{ padding: "16px 20px", display: "flex", alignItems: "center", gap: 12 }}>
-                  <div style={{ flex: 1, cursor: "pointer" }} onClick={() => setExpanded(e => ({ ...e, [branch.branch_id]: !e[branch.branch_id] }))}>
-                    <div style={{ fontWeight: 700, fontSize: 16 }}>{branch.name}</div>
-                    <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 3 }}>
-                      {[branch.city, branch.state].filter(Boolean).join(", ") || "No location set"}
-                      {branch.phone && ` · ${branch.phone}`}
-                    </div>
-                  </div>
-                  <button onClick={() => { setEditing(branch); setModal("edit"); }}
-                    style={{ padding: "6px 14px", borderRadius: 8, border: "1.5px solid var(--color-border)", background: "none", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
-                    Edit
-                  </button>
-                  <button onClick={() => handleDeactivate(branch)}
-                    style={{ padding: "6px 14px", borderRadius: 8, border: "1.5px solid var(--color-error)", background: "none", cursor: "pointer", fontSize: 13, fontWeight: 600, color: "var(--color-error)" }}>
-                    Remove
-                  </button>
-                  <span style={{ cursor: "pointer", color: "var(--color-text-muted)" }}
-                    onClick={() => setExpanded(e => ({ ...e, [branch.branch_id]: !e[branch.branch_id] }))}>
-                    {expanded[branch.branch_id] ? "▾" : "▸"}
-                  </span>
-                </div>
-                {expanded[branch.branch_id] && (
-                  <div style={{ padding: "0 20px 20px" }}>
-                    <DeptList branchId={branch.branch_id} />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {modal === "create" && (
-          <Modal title="Add Branch" onClose={() => setModal(null)}>
-            <BranchForm onSave={handleCreate} onCancel={() => setModal(null)} saving={saving} />
-          </Modal>
-        )}
-        {modal === "edit" && editing && (
-          <Modal title="Edit Branch" onClose={() => { setModal(null); setEditing(null); }}>
-            <BranchForm initial={editing} onSave={handleUpdate} onCancel={() => { setModal(null); setEditing(null); }} saving={saving} />
-          </Modal>
-        )}
       </PageShell>
     </AppShell>
   );

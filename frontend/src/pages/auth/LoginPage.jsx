@@ -1,5 +1,6 @@
 /** pages/auth/LoginPage.jsx */
 
+import { ShieldCheck, Stethoscope, UserRound } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth }    from "../../hooks/useAuth";
@@ -18,9 +19,9 @@ import { IconEyeOff, IconEye, IconLock } from "../../components/auth/authIcons";
 const FIXED_BRAND_VARS = deriveThemeVars(getThemeById("emerald-glass"));
 
 const TABS = [
-  { key: "staff",    label: "Staff" },
-  { key: "platform", label: "Atomwalk Admin" },
-  { key: "patient",  label: "Patient" },
+  { key: "staff",    label: "Staff",          icon: Stethoscope },
+  { key: "platform", label: "Atomwalk Admin", icon: ShieldCheck },
+  { key: "patient",  label: "Patient",        icon: UserRound },
 ];
 
 
@@ -260,7 +261,6 @@ export default function LoginPage() {
           background: var(--color-surface) !important;
           box-shadow: 0 0 0 3px var(--color-primary-light);
         }
-        .aw-tab-btn { transition: all 160ms ease; }
         .aw-submit-btn {
           transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
           box-shadow: 0 10px 24px rgba(12, 42, 31, 0.22);
@@ -391,23 +391,11 @@ export default function LoginPage() {
           }}>
 
             {/* Tabs */}
-            <div style={{
-              display: "flex", background: "var(--color-bg)",
-              borderRadius: "var(--radius-button)", padding: 4, marginBottom: 26, gap: 2,
-            }}>
+            <div className="app-tabs app-tabs--fill" role="tablist" aria-label="Sign in as" style={{ marginBottom: 26 }}>
               {TABS.map(t => (
-                <button key={t.key} className="aw-tab-btn" onClick={() => switchTab(t.key)}
-                  style={{
-                    flex: 1, padding: "8px 4px",
-                    border: "none", borderRadius: "var(--radius-button)",
-                    background: tab === t.key ? "var(--color-surface)" : "transparent",
-                    color: tab === t.key ? "var(--color-primary)" : "var(--color-text-muted)",
-                    fontWeight: tab === t.key ? 700 : 500,
-                    fontSize: 12,
-                    boxShadow: tab === t.key ? "var(--shadow-card)" : "none",
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                  }}>{t.label}</button>
+                <button key={t.key} type="button" role="tab" className="app-tab" aria-selected={tab === t.key} onClick={() => switchTab(t.key)}>
+                  <t.icon size={15} aria-hidden="true" />{t.label}
+                </button>
               ))}
             </div>
 

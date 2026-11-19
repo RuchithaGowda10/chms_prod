@@ -79,6 +79,7 @@ export default function PatientDoctorProfilePage() {
   const [slots, setSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
+  const [nextToken, setNextToken] = useState(null);     // the token the next booking on this date would get
   // Pay Online isn't wired to a real payment gateway yet — offered as an
   const [paymentPreference, setPaymentPreference] = useState("pay_at_desk");
   const [booking, setBooking] = useState(false);
@@ -130,6 +131,17 @@ export default function PatientDoctorProfilePage() {
       .catch(() => setSlots([]))
       .finally(() => setSlotsLoading(false));
   }, [hospitalId, doctorId, date]);
+
+  // The token the patient would get, shown on the confirm step (refreshed with the live slots, as others book).
+  useEffect(() => {
+    setNextToken(null);
+    if (!date || confirmation) return undefined;
+    let live = true;
+    const load = () => patientApi.nextToken(hospitalId, doctorId, date).then(t => { if (live) setNextToken(t); }).catch(() => {});
+    load();
+    const id = setInterval(() => { if (!document.hidden) load(); }, 15000);
+    return () => { live = false; clearInterval(id); };
+  }, [hospitalId, doctorId, date, confirmation]);
 
   // Live slot availability — the exact bug this fixes: if another patient
   useEffect(() => {
@@ -629,7 +641,10 @@ export default function PatientDoctorProfilePage() {
                   display: "flex", alignItems: "center", gap: 8,
                 }}>
                   <Clock size={14} style={{ flexShrink: 0, color: "var(--color-primary-text, var(--color-primary))" }} />
-                  Booking for <strong>{selectedSlot}</strong> on {date}.
+                  <span>
+                    Booking for <strong>{selectedSlot}</strong> on {date}.
+                    {nextToken != null && <> Your token will be <strong>#{nextToken}</strong>.</>}
+                  </span>
                 </div>
               )}
 

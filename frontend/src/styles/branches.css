@@ -1,0 +1,24 @@
+/* styles/branches.css — the Branches page. Class names start with br-. Shared pieces (cards grid, stats, dialog) are in admin-ui.css. */
+.br-of { font-size: 15px; font-weight: 500; color: var(--color-text-muted); }
+.br-muted { font-size: 13px; color: var(--color-text-muted); }
+.br-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-card); padding: 18px 20px; display: grid; gap: 14px; transition: border-color .15s, box-shadow .15s; }
+.br-card:hover { border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border)); }
+.br-card-head { display: flex; align-items: center; gap: 12px; }
+.br-icon { width: 40px; height: 40px; border-radius: 12px; }
+.br-card-title { flex: 1; min-width: 0; }
+.br-card-title h3 { margin: 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.br-card-actions { display: flex; gap: 6px; }
+.br-icon-btn { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); color: var(--color-text-secondary); cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
+.br-icon-btn:hover { background: var(--color-primary-light, #e9f1ec); color: var(--color-primary); border-color: var(--color-primary); }
+.br-icon-btn--danger:hover { background: #fee2e2; color: #b91c1c; border-color: #ef4444; }
+.br-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; color: var(--color-text-secondary); }
+.br-facts li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
+.br-facts svg { margin-top: 2px; flex-shrink: 0; color: var(--color-text-muted); }
+.br-depts { padding-top: 14px; border-top: 1px solid var(--color-border); display: grid; gap: 10px; }
+.br-depts-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; font-weight: 650; color: var(--color-text-secondary); }
+.br-depts-head > span { display: inline-flex; align-items: center; gap: 7px; }
+.br-depts-head b { padding: 0 8px; border-radius: 999px; font-size: 12px; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary-text, var(--color-primary)); }
+.br-link { display: inline-flex; align-items: center; gap: 5px; border: none; background: none; font: inherit; font-size: 13px; font-weight: 650; color: var(--color-primary-text, var(--color-primary)); cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.br-link:hover { background: var(--color-primary-light, #e9f1ec); }
+.br-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+.br-tag { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)); border: 1px solid color-mix(in srgb, var(--color-primary) 22%, var(--color-border)); }

@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Building2, Search } from "lucide-react";
+import { Building2, Search, Stethoscope } from "lucide-react";
 import { useHospitals } from "../../hooks/usePatientData";
 import { patientApi } from "../../api/patient";
 import apiClient from "../../services/api.client";
@@ -87,13 +87,9 @@ export default function DiscoverCare({ q, setQ, spec, setSpec, tab, setTab }) {
 
   return (
     <section aria-label="Find doctors and hospitals">
-        <div role="tablist" style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--color-border)", marginBottom: 16 }}>
-          {[["doctors", "Doctors"], ["hospitals", "Hospitals"]].map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{
-              padding: "10px 16px", fontSize: "var(--font-size-base)", background: "none", border: "none", cursor: "pointer", marginBottom: -1,
-              fontWeight: tab === id ? 600 : 500, color: tab === id ? "var(--color-primary)" : "var(--color-text-muted)",
-              borderBottom: `2px solid ${tab === id ? "var(--color-primary)" : "transparent"}`,
-            }}>{label}</button>
+        <div className="app-tabs" role="tablist" aria-label="Find care" style={{ marginBottom: 16 }}>
+          {[["doctors", "Doctors", Stethoscope], ["hospitals", "Hospitals", Building2]].map(([id, label, Icon]) => (
+            <button key={id} type="button" role="tab" className="app-tab" aria-selected={tab === id} onClick={() => setTab(id)}><Icon size={15} aria-hidden="true" />{label}</button>
           ))}
         </div>
 

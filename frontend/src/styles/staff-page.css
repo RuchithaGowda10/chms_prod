@@ -1,0 +1,39 @@
+/* styles/staff-page.css — the Staff list. Names start with sp-. Shared pieces: admin-ui.css (stats, empty state, buttons), branches.css (icon buttons), compliance.css (.cp-chip). */
+.sp-stat { min-width: 0; }
+.sp-toolbar { display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.sp-search { display: inline-flex; align-items: center; gap: 9px; flex: 1 1 260px; max-width: 380px; height: 40px; padding: 0 14px; border: 1.5px solid var(--color-border); border-radius: 12px; background: var(--color-surface); color: var(--color-text-muted); }
+.sp-search:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 16%, transparent); }
+.sp-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: inherit; font-size: 14px; color: var(--color-text); }
+.sp-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.sp-list { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-card); overflow: hidden; }
+.sp-row { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-top: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent); transition: background-color .15s; }
+.sp-row:first-child { border-top: none; }
+.sp-row:hover { background: color-mix(in srgb, var(--color-primary) 4%, transparent); }
+.sp-row--off { opacity: .6; }
+.sp-avatar { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: 16px; font-weight: 700; }
+.sp-main { flex: 1; min-width: 0; }
+.sp-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sp-name b { font-size: 15px; font-weight: 650; }
+.sp-role { padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 650; }
+.sp-flag { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+.sp-flag--warn { background: color-mix(in srgb, var(--color-warning, #d99a1a) 20%, transparent); color: var(--color-text); }
+.sp-flag--off { background: #fee2e2; color: #991b1b; }
+.sp-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 13px; color: var(--color-text-muted); }
+.sp-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.sp-edit { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 7px 14px; }
+.sp-menu { position: relative; }
+.sp-menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 230px; padding: 6px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: var(--shadow-modal); }
+.sp-menu-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13.5px; text-align: left; color: var(--color-text); cursor: pointer; }
+.sp-menu-list button:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.sp-menu-list .sp-danger { color: var(--color-error); }
+@media (max-width: 640px) { .sp-row { flex-wrap: wrap; } .sp-actions { width: 100%; justify-content: flex-end; } }
+
+.sp-rule { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 18px; margin-bottom: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 14px; box-shadow: var(--shadow-card); }
+.sp-rule b { display: block; font-size: 14px; }
+.sp-rule small { display: block; margin-top: 3px; max-width: 640px; font-size: 12.5px; line-height: 1.5; color: var(--color-text-muted); }
+.sp-toggle { width: 46px; height: 26px; border-radius: 999px; border: none; padding: 0; background: var(--color-border-strong, #b8c4bd); cursor: pointer; position: relative; flex-shrink: 0; transition: background-color .15s; }
+.sp-toggle span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); transition: left .15s; }
+.sp-toggle[aria-checked="true"] { background: var(--color-primary); }
+.sp-toggle[aria-checked="true"] span { left: 23px; }
+.sp-toggle:disabled { opacity: .6; cursor: wait; }

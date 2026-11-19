@@ -9,8 +9,12 @@ import SlotPicker from "../../components/front-desk/SlotPicker";
 import EditPatientModal from "../../components/front-desk/EditPatientModal";
 import { arrowKeys, submitOnEnter } from "../../utils/keyboard";
 import { ARRIVAL_DRAFT_KEY } from "../../utils/arrival";
+
+// The visit (and its queue number) is made only by clicking "Create visit": the Enter key in a field of that form does nothing.
+const noEnterSubmit = (e) => { if (e.key === "Enter" && e.target.tagName !== "BUTTON" && e.target.tagName !== "TEXTAREA") e.preventDefault(); };
 import { Check, Search, UserRoundPlus, RefreshCw, Printer, Plus, X } from "lucide-react";
 import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
+import ConsentCapture from "../../components/front-desk/ConsentCapture";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
@@ -461,7 +465,7 @@ function VisitStep({ patient, appointment, isNew, onCreated, onContinue }) {
   }
 
   return (
-    <form className="arv-wrap" onSubmit={create} onKeyDown={submitOnEnter} noValidate>
+    <form className="arv-wrap" onSubmit={create} onKeyDown={noEnterSubmit} noValidate>
       {patientCard}
       <section className="arv-card" aria-labelledby="arv-visit-h">
         <h2 id="arv-visit-h">Visit details</h2>
@@ -492,12 +496,11 @@ function VisitStep({ patient, appointment, isNew, onCreated, onContinue }) {
         {slots.length > 0 && <SlotPicker slots={slots} value={f.slot} error={errors.slot} onChange={(t) => { setF(x => ({ ...x, slot: t })); setErrors(er => ({ ...er, slot: undefined })); if (t) setTimeout(() => document.getElementById("arv-v-reason")?.focus(), 0); }} />}
         <div style={{ marginTop: 16 }}>
           <Field label="Reason for visit" htmlFor="arv-v-reason">
-            <textarea id="arv-v-reason" className="arv-textarea" value={f.reason} onChange={set("reason")} placeholder="Brief reason for visit (optional). Enter to create the visit, Shift+Enter for a new line." maxLength={500}
-              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
+            <textarea id="arv-v-reason" className="arv-textarea" value={f.reason} onChange={set("reason")} placeholder="Brief reason for visit (optional)." maxLength={500} />
           </Field>
         </div>
         <div className={`arv-note ${emergency ? "bad" : "warn"}`}>
-          {emergency ? "Emergency: create the visit now. You can skip billing and collect payment afterwards." : f.date === today ? "The queue number is assigned when the visit is created." : "This books the visit for a later date. You can still bill and collect payment now."}
+          {emergency ? "Emergency: create the visit now. You can skip billing and collect payment afterwards." : f.date === today ? "The queue number is assigned only when you click Create visit." : "This books the visit for a later date. You can still bill and collect payment now."}
         </div>
       </section>
       <div className="arv-actions">
@@ -521,8 +524,6 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
   const [loading, setLoading] = useState(true);
   const [lines, setLines] = useState([]);
   const [feeCheck, setFeeCheck] = useState(null);
-  const [advance, setAdvance] = useState(0);
-  const [useAdvance, setUseAdvance] = useState(true);
   const [modes, setModes] = useState([]);
   const [services, setServices] = useState([]);
   const [add, setAdd] = useState({ quantity: 1 });
@@ -552,7 +553,6 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
         setLines(l => [...next, ...l.filter(x => !x.auto)]);
         setFeeCheck(fee || { pending: false });
       }
-      apiClient.get(API_ENDPOINTS.BILLING.ADVANCES, { params: { patient_id: patient.patient_id } }).then(r => setAdvance(Number(r.data?.data?.balance) || 0)).catch(() => {});
     } finally {
       setLoading(false);
     }
@@ -572,11 +572,9 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
   const shown = useMemo(() => (inv ? (inv.items || []).map(it => ({ ...it, ...calc(it), total: Number(it.total) })) : lines.map(it => ({ ...it, ...calc(it) }))), [inv, lines]);
   const subtotal = shown.reduce((s, it) => s + it.base, 0);
   const tax = inv ? Number(inv.tax_amount || 0) : shown.reduce((s, it) => s + it.tax, 0);
-  const discount = inv ? Number(inv.discount_amount || 0) : 0;
   const total = inv ? Number(inv.total_amount) : subtotal + tax;
   const paidSoFar = inv ? Number(inv.paid_amount || 0) : 0;
-  const advanceUsed = !inv && advance > 0 && useAdvance ? Math.min(advance, total) : 0;
-  const due = Math.max(0, total - paidSoFar - advanceUsed);
+  const due = Math.max(0, total - paidSoFar);
   const received = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
   const remaining = Math.max(0, due - received);
   const canPay = due > 0.004;
@@ -629,7 +627,7 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
   async function ensureInvoice() {
     if (inv) return inv;
     const items = lines.map(l => ({ service: l.service || null, description: l.description, quantity: Number(l.quantity) || 1, unit_price: Number(l.unit_price), tax_rate: Number(l.tax_rate) || 0 }));
-    const { data: res } = await apiClient.post(API_ENDPOINTS.BILLING.INVOICES, { appointment_id: appointment.appointment_id, ...(advance > 0 && useAdvance ? { use_advance: true } : {}), items });
+    const { data: res } = await apiClient.post(API_ENDPOINTS.BILLING.INVOICES, { appointment_id: appointment.appointment_id, items });
     const created = res?.data || res;
     setInv(created); onInvoice(created);
     return created;
@@ -725,11 +723,9 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
           <div className="arv-calc" aria-label="How the total is worked out">
             <div className="arv-sumrow"><span>Subtotal</span><span>{rupees(subtotal)}</span></div>
             <div className="arv-sumrow"><span>Tax</span><span>{rupees(tax)}</span></div>
-            <div className="arv-sumrow"><span>Discount</span><span>{rupees(discount)}</span></div>
             <div className="arv-total"><span>TOTAL BILL</span><strong>{rupees(total)}</strong></div>
-            {advanceUsed > 0 && <div className="arv-sumrow"><span>Advance applied</span><span>− {rupees(advanceUsed)}</span></div>}
             {paidSoFar > 0 && <div className="arv-sumrow"><span>Already received</span><span>− {rupees(paidSoFar)}</span></div>}
-            {(advanceUsed > 0 || paidSoFar > 0) && <div className="arv-sumrow" style={{ fontWeight: 700, color: "var(--color-text)" }}><span>Amount due</span><span>{rupees(due)}</span></div>}
+            {paidSoFar > 0 && <div className="arv-sumrow" style={{ fontWeight: 700, color: "var(--color-text)" }}><span>Amount due</span><span>{rupees(due)}</span></div>}
           </div>
 
           {feeText && (
@@ -737,12 +733,6 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
               <b>Registration fee check</b>
               <div style={{ fontWeight: 500, marginTop: 2 }}>{feeText}</div>
             </div>
-          )}
-          {advance > 0 && !inv && (
-            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 14, fontSize: 13.5 }}>
-              <input type="checkbox" checked={useAdvance} onChange={e => setUseAdvance(e.target.checked)} style={{ width: 18, height: 18 }} />
-              Use the patient's advance ({rupees(advance)}) on this bill
-            </label>
           )}
         </section>
 
@@ -768,7 +758,7 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
                   </div>
                   <div className="arv-pay-row">
                     <Field label="Amount received" htmlFor="arv-amt-0"><input id="arv-amt-0" className="arv-input" type="number" min="0" step="0.01" inputMode="decimal" value={rows[0]?.amount || ""} onChange={e => setRow(0, { amount: e.target.value })} onKeyDown={onEnter(confirmPayment)} /></Field>
-                    <Field label="Transaction reference" htmlFor="arv-ref-0"><input id="arv-ref-0" className="arv-input" value={rows[0]?.ref || ""} onChange={e => setRow(0, { ref: e.target.value })} onKeyDown={onEnter(confirmPayment)} placeholder={rows[0]?.mode && rows[0].mode.toLowerCase() !== "cash" ? "UPI / card reference" : "optional"} /></Field>
+                    <Field label="Transaction Reference" htmlFor="arv-ref-0"><input id="arv-ref-0" className="arv-input" value={rows[0]?.ref || ""} onChange={e => setRow(0, { ref: e.target.value })} onKeyDown={onEnter(confirmPayment)} placeholder={rows[0]?.mode && rows[0].mode.toLowerCase() !== "cash" ? "UPI / card reference" : "optional"} /></Field>
                   </div>
                 </>
               ) : (
@@ -917,12 +907,11 @@ function ConfirmStep({ patient, appointment, invoice, onFinish, onAnother }) {
           <div style={{ maxWidth: 380, marginLeft: "auto", marginTop: 8 }}>
             <div className="arv-sumrow"><span>Subtotal</span><span>{rupees(Number(invoice.subtotal))}</span></div>
             <div className="arv-sumrow"><span>Tax</span><span>{rupees(Number(invoice.tax_amount))}</span></div>
-            <div className="arv-sumrow"><span>Discount</span><span>{rupees(Number(invoice.discount_amount || 0))}</span></div>
             <div className="arv-total"><span>TOTAL BILL</span><strong>{rupees(total)}</strong></div>
             {(invoice.payments || []).map(pm => (
               <div className="arv-sumrow" key={pm.payment_id}>
-                <span>{pm.kind === "RF" ? "Refunded" : "Received"} · {pm.payment_mode}{pm.transaction_ref ? ` (${pm.transaction_ref})` : ""}</span>
-                <span>{pm.kind === "RF" ? "+" : "−"} {rupees(pm.amount)}</span>
+                <span>Received · {pm.payment_mode}{pm.transaction_ref ? ` (${pm.transaction_ref})` : ""}</span>
+                <span>− {rupees(pm.amount)}</span>
               </div>
             ))}
             <div className="arv-sumrow" style={{ fontWeight: 700, color: "var(--color-text)", borderTop: "1px solid var(--color-border)", marginTop: 4 }}>
@@ -964,6 +953,27 @@ export default function ArrivalPage() {
   const [nudge, setNudge] = useState(0);
   useEffect(() => { if (!notice) return undefined; const t = setTimeout(() => setNotice(""), 5000); return () => clearTimeout(t); }, [notice]);
   const [editOpen, setEditOpen] = useState(false);
+
+  // Before a visit is made, the patient must have answered the hospital's consent form. A patient who already has it on file goes straight on;
+  // a new patient, or one who never answered (or whose form has since changed), answers it now, on their own phone or a tablet.
+  const [consentDone, setConsentDone] = useState(null);          // the patient id whose consent has been dealt with
+  const [consentFor, setConsentFor] = useState(null);            // the patient shown in the consent window
+  const patientId = flow.patient?.patient_id;
+  useEffect(() => {
+    if (flow.step !== "visit" || !patientId || consentDone === patientId) return undefined;
+    let live = true;
+    apiClient.get(API_ENDPOINTS.CONSENT.PATIENT(patientId))
+      .then((res) => {
+        if (!live) return;
+        const status = res?.data?.data ?? res?.data;
+        if (status?.complete && !status?.outdated) setConsentDone(patientId);
+        else setConsentFor(flow.patient);
+      })
+      .catch(() => { if (live) setConsentDone(patientId); });        // a consent form that cannot be read must not stop the desk
+    return () => { live = false; };
+  }, [flow.step, patientId, consentDone]);                // eslint-disable-line react-hooks/exhaustive-deps
+  const closeConsent = () => { setConsentDone(patientId); setConsentFor(null); };
+
   const go = useCallback((step, patch = {}) => setFlow(f => ({ ...f, ...patch, step, reached: Math.max(f.reached || 0, STEPS.findIndex(s => s.key === step)) })), []);
   // Clicking a step in the bar: allowed whenever what that step needs exists; otherwise say what is missing instead of doing nothing.
   const goTo = (key) => {
@@ -1025,6 +1035,10 @@ export default function ArrivalPage() {
                 onOpenExisting={(mobile) => { setSearchSeed(mobile); go("search"); }}
                 onRegistered={(p) => go("visit", { patient: p, isNew: true, appointment: null, invoice: null })} />
             )
+          )}
+          {consentFor && flow.step === "visit" && (
+            <ConsentCapture patient={consentFor} onDone={closeConsent} onSkip={closeConsent}
+              onCancel={() => { setConsentFor(null); go("search"); }} />
           )}
           {flow.step === "visit" && flow.patient && (
             <VisitStep patient={flow.patient} isNew={flow.isNew} appointment={flow.appointment}

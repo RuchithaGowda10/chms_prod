@@ -1,7 +1,7 @@
 /** pages/front-desk/BillingPage.jsx */
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Filter, X, FileText, Wallet, Clock3, CheckCircle2 } from "lucide-react";
+import { FileText, Clock3, CheckCircle2 } from "lucide-react";
 import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
@@ -15,6 +15,7 @@ import { openDataUrlInNewTab } from "../../utils/fileViewer";
 import PaginationControls from "../../components/common/PaginationControls";
 import ServicePicker from "../../components/front-desk/ServicePicker";
 import "../../styles/arrival.css";
+import "../../styles/billing-desk.css";
 import { inputStyle } from "../../styles/formStyles";
 import { INVOICE_STATUS_BADGE as INVOICE_BADGE } from "../../constants/badges";
 import { todayLocal } from "../../utils/dates";
@@ -22,66 +23,29 @@ import { todayLocal } from "../../utils/dates";
 const TODAY = todayLocal();
 
 
+/** What the desk sees for a bill: one word for how far it has got. */
+const STATE_TEXT = { draft: "Saved, not final", issued: "Unpaid", partially_paid: "Part paid", paid: "Paid", cancelled: "Cancelled" };
+const STATE_BADGE = { draft: "badge--neutral", issued: "badge--warning", partially_paid: "badge--warning", paid: "badge--success", cancelled: "badge--error" };
+const money = (v) => `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
 const labelStyle = { display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 };
 
-function PatientBalanceSummary({ appointmentId, patientId }) {
-  const [summary, setSummary] = useState(null);
-  useEffect(() => {
-    if (!appointmentId && !patientId) return;
-    apiClient.get(API_ENDPOINTS.BILLING.SUMMARY, { params: appointmentId ? { appointment_id: appointmentId } : { patient_id: patientId } })
-      .then(r => setSummary(r.data?.data || null))
-      .catch(() => setSummary(null));
-  }, [appointmentId, patientId]);
-
-  if (!summary) return null;
-  const outstanding = Number(summary.grand_outstanding);
-
-  return (
-    <div style={{
-      display: "flex", gap: 14, flexWrap: "wrap", fontSize: 11.5,
-      padding: "8px 12px", borderRadius: 8, background: "var(--color-bg)",
-      border: "1px solid var(--color-border)", marginBottom: 14,
-    }}>
-      {summary.billing && <span><strong>Billing:</strong> ₹{summary.billing.total} ({summary.billing.invoice_count})</span>}
-      {summary.lab && <span><strong>Lab:</strong> ₹{summary.lab.total} ({summary.lab.request_count})</span>}
-      {summary.pharmacy && <span><strong>Pharmacy (est.):</strong> ₹{summary.pharmacy.estimated_total}</span>}
-      {outstanding > 0 && (
-        <span style={{ color: "var(--color-error)", fontWeight: 700 }}>
-          Outstanding across all: ₹{outstanding.toFixed(2)}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function BillModal({ appointment, patient, replaces, services, onClose, onCreated }) {
+function BillModal({ appointment, replaces, services, onClose, onCreated }) {
   const { toastSuccess, toastApiError } = useToast();
-  // A bill is for a visit (from Today's patients) or for a patient found by search, with no visit.
-  const who = appointment
-    ? { id: appointment.patient_id, name: appointment.patient_name }
-    : { id: patient?.patient_id, name: patient?.full_name };
+  // A bill is always for a visit: nobody is billed without one.
+  const who = { id: appointment?.patient_id, name: appointment?.patient_name };
   const [items, setItems] = useState([]);
   const [pageNo, setPageNo] = useState(1);
   const [itemPageSize, setItemPageSize] = useState(5);
   const [saving, setSaving] = useState(false);
   const [feeNote, setFeeNote] = useState(false);
   const [consult, setConsult] = useState(null);          // the doctor's consultation line for a visit
-  const [advance, setAdvance] = useState(0);             // what the patient has paid in advance
-  const [useAdvance, setUseAdvance] = useState(true);
   const [packages, setPackages] = useState([]);
-  const [modes, setModes] = useState([]);
-  const [adv, setAdv] = useState({ open: false, amount: "", mode: "" });
 
-  function loadAdvance() {
-    if (!who.id) return;
-    apiClient.get(API_ENDPOINTS.BILLING.ADVANCES, { params: { patient_id: who.id } }).then(r => setAdvance(Number(r.data?.data?.balance) || 0)).catch(() => {});
-  }
   useEffect(() => {
     if (!who.id) return;
-    loadAdvance();
     apiClient.get(API_ENDPOINTS.BILLING.PACKAGES, { params: { patient_id: who.id } }).then(r => setPackages((r.data?.data || []).filter(p => p.is_active && p.uses_left > 0))).catch(() => {});
-    apiClient.get(API_ENDPOINTS.BILLING.PAYMENT_MODES).then(r => { const l = r.data?.data || []; setModes(l); setAdv(a => ({ ...a, mode: l[0]?.name || "" })); }).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [who.id]);
 
   // The visit's consultation: the doctor, the fee as it was when the visit was booked, and a follow-up inside the doctor's free days costs nothing.
@@ -95,19 +59,8 @@ function BillModal({ appointment, patient, replaces, services, onClose, onCreate
         setItems(list => list.some(it => it.consultation) ? list : [{ service: "", description: `${c.description} — Dr. ${c.doctor_name}`, quantity: 1, unit_price: c.unit_price, tax_rate: c.tax_rate, consultation: true }, ...list.filter(it => it.description || it.unit_price)]);
       })
       .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [appointment?.appointment_id]);
-
-  async function takeAdvance() {
-    try {
-      await apiClient.post(API_ENDPOINTS.BILLING.ADVANCES, { patient_id: who.id, amount: Number(adv.amount), payment_mode: adv.mode, appointment_id: appointment?.appointment_id || undefined });
-      toastSuccess("Advance recorded.");
-      setAdv(a => ({ ...a, open: false, amount: "" }));
-      loadAdvance();
-    } catch (err) {
-      toastApiError(err, "Could not take the advance.");
-    }
-  }
 
   // The registration fee is charged once, on the patient's first bill: add it as the first line when it is still due.
   useEffect(() => {
@@ -121,7 +74,7 @@ function BillModal({ appointment, patient, replaces, services, onClose, onCreate
         }
       })
       .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [who.id]);
 
   function updateItem(i, patch) {
@@ -172,9 +125,8 @@ function BillModal({ appointment, patient, replaces, services, onClose, onCreate
     setSaving(true);
     try {
       await apiClient.post(API_ENDPOINTS.BILLING.INVOICES, {
-        ...(appointment ? { appointment_id: appointment.appointment_id } : { patient: who.id }),
+        appointment_id: appointment.appointment_id,
         ...(replaces ? { replaces } : {}),
-        ...(advance > 0 && useAdvance ? { use_advance: true } : {}),
         items: validItems.map(it => ({
           service: it.service || null,
           description: it.description,
@@ -183,7 +135,7 @@ function BillModal({ appointment, patient, replaces, services, onClose, onCreate
           tax_rate: Number(it.tax_rate) || 0,
         })),
       });
-      toastSuccess("Invoice created.");
+      toastSuccess("Bill saved. Open it from Saved to add anything, or take payment.");
       onCreated();
       onClose();
     } catch (err) {
@@ -201,12 +153,10 @@ function BillModal({ appointment, patient, replaces, services, onClose, onCreate
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer" }}>✕</button>
         </div>
         <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 14 }}>
-          {appointment
-            ? <>Doctor: <strong>Dr. {(consult?.doctor_name || appointment.doctor_name || "").replace(/^Dr\.?\s+/i, "")}</strong> · Token #{appointment.token_number}</>
-            : <>{patient?.uhid}{patient?.mobile ? ` · ${patient.mobile}` : ""} · no visit linked to this bill</>}
+          Doctor: <strong>Dr. {(consult?.doctor_name || appointment.doctor_name || "").replace(/^Dr\.?\s+/i, "")}</strong>
+          {appointment.token_number != null && <> · Token #{appointment.token_number}</>}
         </div>
 
-        <PatientBalanceSummary appointmentId={appointment?.appointment_id} patientId={appointment ? null : who.id} />
         {feeNote && (
           <div style={{ fontSize: 12, padding: "8px 12px", borderRadius: 8, background: "var(--color-accent-light)", marginBottom: 12 }}>
             The registration fee is added to this bill because the patient has not been charged it yet.
@@ -226,24 +176,6 @@ function BillModal({ appointment, patient, replaces, services, onClose, onCreate
             {packages.map(p => `${p.name}: ${p.uses_left} use${p.uses_left === 1 ? "" : "s"} left for ${p.covers}`).join(" · ")}. Billing that service uses the package at no charge.
           </div>
         )}
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: 12.5, marginBottom: 12 }}>
-          {advance > 0 ? (
-            <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-              <input type="checkbox" checked={useAdvance} onChange={e => setUseAdvance(e.target.checked)} /> Use the patient's advance of ₹{advance.toFixed(2)} on this bill
-            </label>
-          ) : <span style={{ color: "var(--color-text-muted)" }}>No advance on file.</span>}
-          <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "4px 10px" }} onClick={() => setAdv(a => ({ ...a, open: !a.open }))}>Take an advance</button>
-        </div>
-        {adv.open && (
-          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", padding: 10, borderRadius: 8, background: "var(--color-bg)", marginBottom: 12 }}>
-            <div><label style={labelStyle}>Amount (₹)</label><input style={{ ...inputStyle, width: 120 }} type="number" min="0" step="0.01" value={adv.amount} onChange={e => setAdv(a => ({ ...a, amount: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Mode</label>
-              <select style={{ ...inputStyle, width: 130 }} value={adv.mode} onChange={e => setAdv(a => ({ ...a, mode: e.target.value }))}>{modes.map(m => <option key={m.list_item_id} value={m.name}>{m.name}</option>)}</select>
-            </div>
-            <button type="button" className="btn-primary" style={{ fontSize: 12, padding: "8px 14px" }} disabled={!(Number(adv.amount) > 0)} onClick={takeAdvance}>Save advance</button>
-          </div>
-        )}
-
         <form onSubmit={handleSubmit}>
           <div className="arv-addrow" style={{ marginTop: 0 }}>
             <div style={{ flex: "1 1 260px", minWidth: 0 }}>
@@ -294,7 +226,7 @@ function BillModal({ appointment, patient, replaces, services, onClose, onCreate
 
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20, paddingTop: 16, borderTop: "1.5px solid var(--color-border)" }}>
             <button type="button" onClick={onClose} className="btn-outline" style={{ padding: "9px 18px" }}>Cancel</button>
-            <button type="submit" disabled={saving} className="btn-primary" style={{ padding: "9px 18px" }}>{saving ? "Creating…" : "Create Invoice"}</button>
+            <button type="submit" disabled={saving} className="btn-primary" style={{ padding: "9px 18px" }}>{saving ? "Saving…" : "Save bill"}</button>
           </div>
         </form>
       </div>
@@ -310,27 +242,7 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
   const [mode, setMode] = useState("");
   const [ref, setRef] = useState("");
   const [saving, setSaving] = useState(false);
-  const [extraToAdvance, setExtraToAdvance] = useState(false);
   const [thirdParty, setThirdParty] = useState(false);
-  const [advance, setAdvance] = useState(0);
-
-  useEffect(() => {
-    apiClient.get(API_ENDPOINTS.BILLING.ADVANCES, { params: { patient_id: invoice.patient } }).then(r => setAdvance(Number(r.data?.data?.balance) || 0)).catch(() => {});
-  }, [invoice.patient]);
-
-  async function useTheAdvance() {
-    setSaving(true);
-    try {
-      await apiClient.post(API_ENDPOINTS.BILLING.ADVANCE_APPLY, { invoice_id: invoice.invoice_id });
-      toastSuccess("Advance used.");
-      onRecorded();
-      onClose();
-    } catch (err) {
-      toastApiError(err, "Could not use the advance.");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   useEffect(() => {
     apiClient.get(API_ENDPOINTS.BILLING.PAYMENT_MODES)
@@ -351,7 +263,6 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
         amount: Number(amount),
         payment_mode: mode,
         transaction_ref: ref,
-        ...(extraToAdvance ? { excess_to_advance: true } : {}),
         ...(thirdParty ? { is_third_party: true } : {}),
       });
       toastSuccess("Payment recorded.");
@@ -389,21 +300,13 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
                 {modes.map(m => <option key={m.list_item_id} value={m.name}>{m.name}</option>)}
               </select>
             </div>
-            <div><label style={labelStyle}>Transaction Ref (optional)</label>
+            <div><label style={labelStyle}>Transaction Reference (optional)</label>
               <input style={inputStyle} value={ref} onChange={e => setRef(e.target.value)} placeholder="UPI/txn ID" />
             </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer" }}>
-              <input type="checkbox" checked={extraToAdvance} onChange={e => setExtraToAdvance(e.target.checked)} /> If the patient pays more than is due, keep the extra as advance
-            </label>
             {Number(invoice.payer_amount) > 0 && (
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer" }}>
                 <input type="checkbox" checked={thirdParty} onChange={e => setThirdParty(e.target.checked)} /> This is paid by {invoice.payer_name || "the payer"}, not the patient
               </label>
-            )}
-            {advance > 0 && outstanding > 0 && (
-              <button type="button" className="btn-outline" disabled={saving} onClick={useTheAdvance} style={{ fontSize: 12, padding: "7px 12px" }}>
-                Use the patient's advance (₹{advance.toFixed(2)})
-              </button>
             )}
           </div>
           <div style={{ display: "flex", gap: 10, marginTop: 22 }}>
@@ -418,21 +321,17 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
   );
 }
 
-function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
+function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePayment }) {
   const { toastSuccess, toastApiError } = useToast();
   const [invoice, setInvoice] = useState(null);
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [discount, setDiscount] = useState("");
-  const [savingDiscount, setSavingDiscount] = useState(false);
   const [newItem, setNewItem] = useState({ service: "", description: "", quantity: 1, unit_price: "", tax_rate: 0 });
   const [addingItem, setAddingItem] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
-  const [discountReason, setDiscountReason] = useState("");
   const [editLine, setEditLine] = useState(null);       // { line_id, description, quantity, unit_price, tax_rate, reason }
   const [removeLine, setRemoveLine] = useState(null);   // { line_id, description, reason }
   const [lineBusy, setLineBusy] = useState(false);
-  const [refund, setRefund] = useState(null);           // { payment_id, amount, reason }
   const [cancelling, setCancelling] = useState(null);   // { reason }
   const [payer, setPayer] = useState({ name: "", amount: "" });
   const [moneyBusy, setMoneyBusy] = useState(false);
@@ -445,28 +344,12 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
     ]).then(([invRes, svcRes]) => {
       const inv = invRes.data?.data;
       setInvoice(inv);
-      setDiscount(inv?.discount_amount ?? "0");
-      setDiscountReason(inv?.discount_reason || "");
       setPayer({ name: inv?.payer_name || "", amount: inv && Number(inv.payer_amount) > 0 ? String(inv.payer_amount) : "" });
       setServices(svcRes.data?.data || []);
     }).catch(() => setInvoice(null))
       .finally(() => setLoading(false));
   }, [invoiceId]);
   useEffect(() => { load(); }, [load]);
-
-  async function saveDiscount() {
-    setSavingDiscount(true);
-    try {
-      await apiClient.patch(API_ENDPOINTS.BILLING.INVOICE(invoiceId), { discount_amount: Number(discount) || 0, discount_reason: discountReason });
-      toastSuccess("Discount applied.");
-      load();
-      onChanged();
-    } catch (err) {
-      toastApiError(err, "Could not apply discount.");
-    } finally {
-      setSavingDiscount(false);
-    }
-  }
 
   function pickService(serviceId) {
     const svc = services.find(s => String(s.billing_service_id) === String(serviceId));
@@ -503,7 +386,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
   }
 
   const canEdit = invoice && (invoice.status === "draft" || invoice.status === "issued");
-  // A line can be changed only while nothing has been paid on the bill; after a payment, refund first.
+  // A line can be changed only while nothing has been paid on the bill.
   const canEditLines = canEdit && Number(invoice.paid_amount) === 0;
 
   async function saveLine() {
@@ -524,17 +407,15 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
     }
   }
 
-  async function giveRefund() {
-    if (!refund.reason.trim()) { toastApiError({ message: "Give a reason for the refund." }, "Reason needed."); return; }
+  async function generateInvoice() {
     setMoneyBusy(true);
     try {
-      await apiClient.post(API_ENDPOINTS.BILLING.REFUNDS, { payment_id: refund.payment_id, amount: Number(refund.amount), reason: refund.reason });
-      toastSuccess("Refunded.");
-      setRefund(null);
+      await apiClient.patch(API_ENDPOINTS.BILLING.INVOICE(invoiceId), { status: "issued" });
+      toastSuccess("Invoice generated.");
       load();
       onChanged();
     } catch (err) {
-      toastApiError(err, "Could not refund.");
+      toastApiError(err, "Could not generate the invoice.");
     } finally {
       setMoneyBusy(false);
     }
@@ -625,7 +506,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
           <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
         ) : (
           <>
-            <span className={`badge ${INVOICE_BADGE[invoice.status] || "badge--neutral"}`}>{invoice.status?.replace("_", " ")}</span>
+            <span className={`badge ${STATE_BADGE[invoice.status] || "badge--neutral"}`}>{STATE_TEXT[invoice.status] || invoice.status}</span>
             {invoice.replaces_number && <span style={{ marginLeft: 8, fontSize: 12, color: "var(--color-text-muted)" }}>Replaces {invoice.replaces_number}</span>}
             {invoice.status === "cancelled" && (
               <div style={{ marginTop: 10, fontSize: 12.5, padding: "8px 12px", borderRadius: 8, background: "var(--color-error-light)", color: "var(--color-error)" }}>
@@ -711,22 +592,6 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
             <div style={{ display: "grid", gap: 4, fontSize: 13, marginBottom: 14 }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Subtotal</span><span>₹{invoice.subtotal}</span></div>
               <div style={{ display: "flex", justifyContent: "space-between" }}><span>Tax</span><span>₹{invoice.tax_amount}</span></div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>Discount</span>
-                {canEdit ? (
-                  <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <input style={{ ...inputStyle, width: 90, padding: "5px 8px" }} type="number" min="0" step="0.01"
-                      value={discount} onChange={e => setDiscount(e.target.value)} />
-                    {Number(discount) > 0 && (
-                      <input style={{ ...inputStyle, width: 150, padding: "5px 8px" }} aria-label="Reason for the discount" placeholder="Reason (required)"
-                        value={discountReason} onChange={e => setDiscountReason(e.target.value)} />
-                    )}
-                    <button type="button" onClick={saveDiscount} disabled={savingDiscount} className="btn-outline" style={{ fontSize: 11, padding: "5px 10px" }}>
-                      {savingDiscount ? "…" : "Apply"}
-                    </button>
-                  </span>
-                ) : <span>₹{invoice.discount_amount}{invoice.discount_reason && <span style={{ color: "var(--color-text-muted)" }}> ({invoice.discount_reason})</span>}</span>}
-              </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 14, borderTop: "1.5px solid var(--color-border)", paddingTop: 6, marginTop: 4 }}>
                 <span>Total</span><span>₹{invoice.total_amount}</span>
               </div>
@@ -736,7 +601,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
                 </div>
               )}
               <div style={{ display: "flex", justifyContent: "space-between", color: "var(--color-text-muted)" }}>
-                <span>Paid (after refunds)</span><span>₹{invoice.paid_amount}</span>
+                <span>Paid</span><span>₹{invoice.paid_amount}</span>
               </div>
             </div>
 
@@ -755,32 +620,9 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
                 <div style={{ marginBottom: 6, fontSize: 12, fontWeight: 700, color: "var(--color-text-muted)" }}>PAYMENTS</div>
                 <div style={{ display: "grid", gap: 4, marginBottom: 14 }}>
                   {invoice.payments.map(p => (
-                    <div key={p.payment_id}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, gap: 8 }}>
-                        <span style={{ color: p.kind === "RF" ? "var(--color-error)" : "inherit" }}>
-                          {p.kind === "RF" ? "Refund" : "Payment"} · {p.payment_mode}{p.transaction_ref && ` · ${p.transaction_ref}`}{p.is_third_party && " · payer"}{p.reason && ` · ${p.reason}`}
-                        </span>
-                        <span style={{ display: "flex", alignItems: "center", gap: 8, color: p.kind === "RF" ? "var(--color-error)" : "inherit" }}>
-                          {p.kind === "RF" ? "−" : ""}₹{p.amount}
-                          {p.kind === "PA" && Number(p.refundable) > 0 && invoice.status !== "cancelled" && (
-                            <button type="button" onClick={() => setRefund({ payment_id: p.payment_id, amount: p.refundable, reason: "" })}
-                              style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, fontWeight: 600, color: "var(--color-error)" }}>Refund</button>
-                          )}
-                        </span>
-                      </div>
-                      {refund && refund.payment_id === p.payment_id && (
-                        <div style={{ display: "grid", gap: 6, marginTop: 6, padding: 10, borderRadius: 8, background: "var(--color-error-light)" }}>
-                          <div style={{ display: "grid", gridTemplateColumns: "0.5fr 1.5fr", gap: 6 }}>
-                            <input style={inputStyle} type="number" min="0" step="0.01" aria-label="Refund amount" value={refund.amount} onChange={e => setRefund(r => ({ ...r, amount: e.target.value }))} />
-                            <input style={inputStyle} aria-label="Reason for the refund" placeholder="Reason (required)" value={refund.reason} onChange={e => setRefund(r => ({ ...r, reason: e.target.value }))} />
-                          </div>
-                          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                            <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setRefund(null)}>Cancel</button>
-                            <button type="button" disabled={moneyBusy} onClick={giveRefund}
-                              style={{ fontSize: 11, padding: "5px 12px", borderRadius: 8, border: "none", cursor: "pointer", background: "var(--color-error)", color: "#fff", fontWeight: 600 }}>{moneyBusy ? "Refunding…" : "Give refund"}</button>
-                          </div>
-                        </div>
-                      )}
+                    <div key={p.payment_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, gap: 8 }}>
+                      <span>Payment · {p.payment_mode}{p.transaction_ref && ` · ${p.transaction_ref}`}{p.is_third_party && " · payer"}</span>
+                      <span>₹{p.amount}</span>
                     </div>
                   ))}
                 </div>
@@ -790,7 +632,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
             {invoice.status !== "cancelled" && (
               <div style={{ marginBottom: 14 }}>
                 {Number(invoice.paid_amount) > 0 ? (
-                  <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>To cancel this bill, refund the payments on it first.</div>
+                  <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>A bill with a payment on it cannot be cancelled.</div>
                 ) : cancelling ? (
                   <div style={{ display: "grid", gap: 6, padding: 10, borderRadius: 8, background: "var(--color-error-light)" }}>
                     <input style={inputStyle} aria-label="Reason for cancelling" placeholder="Why is this bill cancelled? (required)" value={cancelling.reason} onChange={e => setCancelling({ reason: e.target.value })} />
@@ -806,56 +648,25 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace }) {
               </div>
             )}
 
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            {invoice.status === "draft" && (
+              <div style={{ fontSize: 12.5, padding: "8px 12px", borderRadius: 8, background: "var(--color-info-light)", color: "var(--color-info)", marginBottom: 14 }}>
+                This bill is saved but not final. Add or change anything you need, then generate the invoice. Taking a payment also makes it final.
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
               <button type="button" onClick={onClose} className="btn-outline" style={{ padding: "9px 18px" }}>Close</button>
+              {invoice.status === "draft" && (
+                <button type="button" onClick={generateInvoice} disabled={moneyBusy || Number(invoice.total_amount) <= 0} className="btn-primary" style={{ padding: "9px 18px" }}>
+                  {moneyBusy ? "Generating…" : "Generate invoice"}
+                </button>
+              )}
+              {["issued", "partially_paid"].includes(invoice.status) && (
+                <button type="button" onClick={() => { onClose(); onTakePayment?.(invoice); }} className="btn-primary" style={{ padding: "9px 18px" }}>Take payment</button>
+              )}
             </div>
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-// ── a cancelled or missed visit that has money paid on it: refund it, move it to the patient's advance, or keep it ──
-const SETTLE_CHOICES = [["RF", "Refund it"], ["AD", "Move to advance"], ["RT", "Keep it"]];
-
-function SettleRow({ visit, onDone }) {
-  const { toastSuccess, toastApiError } = useToast();
-  const [choice, setChoice] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const a = visit.appointment;
-
-  async function confirm() {
-    setBusy(true);
-    try {
-      await apiClient.post(API_ENDPOINTS.BILLING.VISIT_SETTLE(a.appointment_id), { action: choice });
-      toastSuccess("Done.");
-      setChoice(null);
-      onDone();
-    } catch (err) {
-      toastApiError(err, "Could not settle the money.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "12px 20px", borderBottom: "1px solid var(--color-border)" }}>
-      <div>
-        <div style={{ fontWeight: 600, fontSize: 13 }}>{a.patient_name} <span className="badge badge--neutral" style={{ marginLeft: 6, fontSize: 10 }}>{a.status === "no_show" ? "Did not come" : "Cancelled"}</span></div>
-        <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>Token #{a.token_number} · {a.doctor_name} · ₹{visit.paid.toFixed(2)} paid</div>
-      </div>
-      {choice ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
-          <span>{SETTLE_CHOICES.find(c => c[0] === choice)[1]}: ₹{visit.paid.toFixed(2)}?</span>
-          <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setChoice(null)}>No</button>
-          <button className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }} disabled={busy} onClick={confirm}>{busy ? "Working…" : "Yes"}</button>
-        </div>
-      ) : (
-        <div style={{ display: "flex", gap: 8 }}>
-          {SETTLE_CHOICES.map(([code, label]) => <button key={code} className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setChoice(code)}>{label}</button>)}
-        </div>
-      )}
     </div>
   );
 }
@@ -913,12 +724,14 @@ export default function BillingPage() {
   const { toastApiError } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
-  // Arriving from the OPD Queue's "Bill" button for one specific patient —
+  // Arriving from the OPD Queue's "Bill" button for one specific patient.
   const [billModal, setBillModal] = useState(() =>
-    location.state?.appointment ? { appointment: location.state.appointment } : location.state?.patient ? { patient: location.state.patient } : null);
+    location.state?.appointment ? { appointment: location.state.appointment } : null);
   const [payModal, setPayModal] = useState(null);
   const [detailModalId, setDetailModalId] = useState(null);
   const [doctorModal, setDoctorModal] = useState(null);
+  const [tab, setTab] = useState("tobill");
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     if (location.state) navigate(location.pathname, { replace: true });
@@ -927,297 +740,151 @@ export default function BillingPage() {
 
   const { data: apptData, isLoading: apptLoading, refetch: refetchAppts } =
     useApi(API_ENDPOINTS.OPD.APPOINTMENTS, { params: { date: TODAY, page_size: 100 } });
-  const allAppointments = apptData?.results || [];
-  const appointments = allAppointments.filter(a => a.status !== "cancelled");
+  const appointments = useMemo(() => (apptData?.results || []).filter(a => a.status !== "cancelled"), [apptData]);
 
   const { data: invData, isLoading: invLoading, refetch: refetchInvoices } =
     useApi(API_ENDPOINTS.BILLING.INVOICES, { params: { page_size: 100 } });
   const invoices = useMemo(() => invData?.results || [], [invData]);
-
-  // Real stat-strip figures — all derived from the same invoices already
-  const todayInvoices = useMemo(
-    () => invoices.filter(inv => inv.created_at && inv.created_at.slice(0, 10) === TODAY),
-    [invoices]
-  );
-  const billsToday = todayInvoices.length;
-  const totalAmountToday = todayInvoices.reduce((s, inv) => s + (Number(inv.total_amount) || 0), 0);
-  const pendingInvoices = useMemo(
-    () => invoices.filter(inv => (Number(inv.total_amount) || 0) - (Number(inv.paid_amount) || 0) > 0.001),
-    [invoices]
-  );
-  const completedInvoices = useMemo(
-    () => invoices.filter(inv => (Number(inv.total_amount) || 0) > 0 && (Number(inv.total_amount) || 0) - (Number(inv.paid_amount) || 0) <= 0.001),
-    [invoices]
-  );
-  const pendingAmount = pendingInvoices.reduce((s, inv) => s + ((Number(inv.total_amount) || 0) - (Number(inv.paid_amount) || 0)), 0);
 
   const { data: svcData } = useApi(API_ENDPOINTS.BILLING.SERVICES);
   const services = svcData?.data || svcData || [];
 
   const refreshAll = useCallback(() => { refetchAppts(); refetchInvoices(); }, [refetchAppts, refetchInvoices]);
 
-  // Each visit's bill (a cancelled bill does not count): its row shows how far the bill has got instead of a Bill button.
-  const billsByAppointment = useMemo(() => {
+  // A visit has one bill (a cancelled one does not count). Its state is the one word the desk acts on.
+  const billOf = useMemo(() => {
     const map = {};
-    invoices.forEach(inv => {
-      if (inv.appointment_id && inv.status !== "cancelled") (map[inv.appointment_id] = map[inv.appointment_id] || []).push(inv);
-    });
+    invoices.forEach(inv => { if (inv.appointment_id && inv.status !== "cancelled") map[inv.appointment_id] = inv; });
     return map;
   }, [invoices]);
 
-  // Visits that were cancelled or missed but still have money paid on their bills: the desk decides what happens to it.
-  const visitsToSettle = allAppointments
-    .filter(a => a.status === "cancelled" || a.status === "no_show")
-    .map(a => ({ appointment: a, bills: billsByAppointment[a.appointment_id] || [] }))
-    .map(v => ({ ...v, paid: v.bills.reduce((s, b) => s + Number(b.paid_amount), 0) }))
-    .filter(v => v.paid > 0);
+  const visits = useMemo(() => appointments.map(a => ({ a, bill: billOf[a.appointment_id] || null, state: billOf[a.appointment_id]?.status || "none" })), [appointments, billOf]);
+  const counts = {
+    tobill: visits.filter(v => v.state === "none").length,
+    saved: visits.filter(v => v.state === "draft").length,
+    topay: visits.filter(v => v.state === "issued" || v.state === "partially_paid").length,
+    paid: visits.filter(v => v.state === "paid").length,
+  };
+  const owed = invoices.filter(i => ["issued", "partially_paid"].includes(i.status)).reduce((t, i) => t + Number(i.total_amount) - Number(i.paid_amount), 0);
+  const collectedToday = invoices.filter(i => i.created_at?.slice(0, 10) === TODAY).reduce((t, i) => t + Number(i.paid_amount || 0), 0);
 
-  const needsBillingAll = appointments.filter(a => a.payment_preference !== "pay_online" || true);
-  // ^ show every non-cancelled appointment today — front desk may need to
+  const q = search.trim().toLowerCase();
+  const rows = useMemo(() => {
+    const wanted = { tobill: ["none"], saved: ["draft"], topay: ["issued", "partially_paid"], paid: ["paid"] }[tab];
+    return visits.filter(v => wanted.includes(v.state) && (!q || v.a.patient_name?.toLowerCase().includes(q) || v.a.doctor_name?.toLowerCase().includes(q) || String(v.a.token_number || "").includes(q)));
+  }, [visits, tab, q]);
+  const invoiceRows = useMemo(() => invoices.filter(i => !q || i.invoice_number?.toLowerCase().includes(q) || i.patient_name?.toLowerCase().includes(q)), [invoices, q]);
 
-  // ── Today's patients: search ────────────────────────────────────────────
-  const [patientSearch, setPatientSearch] = useState("");
-  const needsBilling = useMemo(() => {
-    const q = patientSearch.trim().toLowerCase();
-    if (!q) return needsBillingAll;
-    return needsBillingAll.filter(a =>
-      a.patient_name?.toLowerCase().includes(q) ||
-      a.doctor_name?.toLowerCase().includes(q) ||
-      String(a.token_number || "").includes(q)
-    );
-  }, [needsBillingAll, patientSearch]);
+  const TABS = [["tobill", "To bill", counts.tobill], ["saved", "Saved", counts.saved], ["topay", "To pay", counts.topay], ["paid", "Paid", counts.paid], ["all", "All invoices", null]];
+  const loading = apptLoading || invLoading;
 
-  // ── Recent invoices: search + status filter ─────────────────────────────
-  const [showInvFilters, setShowInvFilters] = useState(false);
-  const [invSearch, setInvSearch] = useState("");
-  const [invStatusFilter, setInvStatusFilter] = useState("");
-  const hasActiveInvFilters = !!(invSearch || invStatusFilter);
-  const filteredInvoices = useMemo(() => {
-    const q = invSearch.trim().toLowerCase();
-    return invoices.filter(inv => {
-      if (q && !(
-        inv.invoice_number?.toLowerCase().includes(q) ||
-        inv.patient_name?.toLowerCase().includes(q)
-      )) return false;
-      if (invStatusFilter && inv.status !== invStatusFilter) return false;
-      return true;
-    });
-  }, [invoices, invSearch, invStatusFilter]);
-  function clearInvFilters() { setInvSearch(""); setInvStatusFilter(""); }
+  function action(v) {
+    const { a, bill, state } = v;
+    if (state === "none") return <button className="btn-primary bl-act" onClick={() => setBillModal({ appointment: a })}>Create bill</button>;
+    if (state === "draft") return <button className="btn-primary bl-act" onClick={() => setDetailModalId(bill.invoice_id)}>Open bill</button>;
+    if (state === "paid") return <button className="btn-outline bl-act" onClick={() => setDetailModalId(bill.invoice_id)}>View invoice</button>;
+    return <>
+      <button className="btn-outline bl-act" onClick={() => setDetailModalId(bill.invoice_id)}>View</button>
+      <button className="btn-primary bl-act" onClick={() => setPayModal(bill)}>Take payment</button>
+    </>;
+  }
 
   return (
     <AppShell>
       <PageShell title="">
-        <FrontDeskHeader
-          title="Billing"
-          subtitle="Generate invoices, process payments, and manage billing records." />
+        <FrontDeskHeader title="Billing" subtitle="Bill each visit, save it for later if you need to, and take payment when the patient is ready." />
 
-        <div className="fdc-stat-grid">
+        <div className="fdc-stat-grid bl-stats">
           <div className="fdc-stat-card">
             <div className="fdc-stat-icon fdc-tint-green"><FileText size={18} /></div>
-            <div className="fdc-stat-label">Bills Today</div>
-            <div className="fdc-stat-value">{invLoading ? "—" : billsToday}</div>
-          </div>
-          <div className="fdc-stat-card">
-            <div className="fdc-stat-icon fdc-tint-gold"><Wallet size={18} /></div>
-            <div className="fdc-stat-label">Total Amount (Today)</div>
-            <div className="fdc-stat-value">{invLoading ? "—" : `₹${totalAmountToday.toLocaleString("en-IN")}`}</div>
+            <div className="fdc-stat-label">Waiting to be billed</div>
+            <div className="fdc-stat-value">{loading ? "—" : counts.tobill + counts.saved}</div>
+            <div className="fdc-stat-delta">{loading ? "" : `${counts.saved} saved for later`}</div>
           </div>
           <div className="fdc-stat-card">
             <div className="fdc-stat-icon fdc-tint-amber"><Clock3 size={18} /></div>
-            <div className="fdc-stat-label">Pending Payments</div>
-            <div className="fdc-stat-value">{invLoading ? "—" : pendingInvoices.length}</div>
-            <div className="fdc-stat-delta">{invLoading ? "" : `₹${pendingAmount.toLocaleString("en-IN")} pending`}</div>
+            <div className="fdc-stat-label">Waiting for payment</div>
+            <div className="fdc-stat-value">{loading ? "—" : money(owed)}</div>
+            <div className="fdc-stat-delta">{loading ? "" : `${counts.topay} visit${counts.topay === 1 ? "" : "s"} today`}</div>
           </div>
           <div className="fdc-stat-card">
             <div className="fdc-stat-icon fdc-tint-violet"><CheckCircle2 size={18} /></div>
-            <div className="fdc-stat-label">Completed Payments</div>
-            <div className="fdc-stat-value">{invLoading ? "—" : completedInvoices.length}</div>
+            <div className="fdc-stat-label">Collected today</div>
+            <div className="fdc-stat-value">{loading ? "—" : money(collectedToday)}</div>
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
+        <div className="app-tabs" role="tablist" aria-label="Billing">
+          {TABS.map(([key, label, n]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} className="app-tab" onClick={() => setTab(key)}>
+              {label}{n !== null && <span className="app-tab-count">{n}</span>}
+            </button>
+          ))}
+        </div>
 
-          {visitsToSettle.length > 0 && (
-            <div className="card" style={{ gridColumn: "1 / -1", padding: 0, overflow: "hidden", borderLeft: "4px solid var(--color-warning)" }}>
-              <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--color-border)", fontSize: 14, fontWeight: 650 }}>Cancelled visits with money to settle</div>
-              {visitsToSettle.map(v => <SettleRow key={v.appointment.appointment_id} visit={v} onDone={refreshAll} />)}
-            </div>
-          )}
-
-          {/* Today's appointments needing billing */}
-          <div className="fdc-panel" style={{ padding: 0, overflow: "hidden" }}>
-            <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--color-border)" }}>
-              <span className="dot-label dot-label--gold">Today's patients</span>
-              <input className="form-input" placeholder="Search patient, doctor, or token…"
-                value={patientSearch} onChange={e => setPatientSearch(e.target.value)}
-                style={{ marginTop: 10, width: "100%", boxSizing: "border-box" }} />
-            </div>
-            {apptLoading ? (
-              <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
-            ) : needsBilling.length === 0 ? (
-              <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)", fontSize: 13 }}>
-                {needsBillingAll.length === 0 ? "No appointments today." : "No patients match your search."}
-              </div>
-            ) : (
-              <div>
-                {needsBilling.map(a => {
-                  const bills = billsByAppointment[a.appointment_id] || [];
-                  const bill = bills[0];                                          // the newest bill of the visit
-                  const billed = bills.reduce((s, b) => s + Number(b.total_amount), 0);
-                  const due = bills.reduce((s, b) => s + (Number(b.total_amount) - Number(b.paid_amount)), 0);
-                  const unpaidBill = bills.find(b => Number(b.total_amount) - Number(b.paid_amount) > 0.001);
-                  const paid = bills.length > 0 && billed > 0 && due <= 0.001;
-                  return (
-                    <div key={a.appointment_id} style={{
-                      display: "flex", alignItems: "center", justifyContent: "space-between",
-                      padding: "12px 20px", borderBottom: "1px solid var(--color-border)",
-                    }}>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>{a.patient_name || "—"}</div>
-                        <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-                          Token #{a.token_number} · {a.doctor_name}
-                          {!paid && a.payment_preference === "pay_at_desk" && (
-                            <span className="badge badge--warning" style={{ marginLeft: 6, fontSize: 10 }}>Pay at desk</span>
-                          )}
-                        </div>
-                        {bill && (
-                          <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 2 }}>
-                            {bills.length === 1 ? bill.invoice_number : `${bills.length} bills`} · ₹{billed.toFixed(2)}{!paid && due > 0 && ` · ₹${due.toFixed(2)} due`}
-                          </div>
-                        )}
-                      </div>
-                      {!bill ? (
-                        <button className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setBillModal({ appointment: a })}>
-                          Bill
-                        </button>
-                      ) : (
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                          <span className={`badge ${paid ? "badge--success" : due < billed - 0.001 ? "badge--warning" : "badge--neutral"}`}>
-                            {paid ? "Paid" : due < billed - 0.001 ? "Part paid" : "Not paid"}
-                          </span>
-                          {unpaidBill && (
-                            <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setPayModal(unpaidBill)}>Record Payment</button>
-                          )}
-                          <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setDetailModalId(bill.invoice_id)}>View bill</button>
-                          <button className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setBillModal({ appointment: a })}>+ Bill</button>
-                          {["scheduled", "waiting", "vitals_done"].includes(a.status) && (
-                            <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setDoctorModal(a)}>Change doctor</button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+        <div className="fdc-panel" style={{ padding: 0, overflow: "hidden" }}>
+          <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--color-border)" }}>
+            <input className="form-input" placeholder={tab === "all" ? "Search by patient or invoice number…" : "Search by patient, doctor or token…"}
+              value={search} onChange={e => setSearch(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }} />
           </div>
 
-          {/* Recent invoices */}
-          <div className="fdc-panel" style={{ padding: 0, overflow: "hidden" }}>
-            <div style={{
-              display: "flex", justifyContent: "space-between", alignItems: "center",
-              padding: "14px 20px", borderBottom: "1px solid var(--color-border)",
-            }}>
-              <span className="dot-label dot-label--green">Recent invoices</span>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px", display: "inline-flex", alignItems: "center", gap: 6 }}
-                  onClick={() => setShowInvFilters(s => !s)}>
-                  <Filter size={13} /> Filters {hasActiveInvFilters && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--color-primary)" }} />}
-                </button>
-                <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px" }} onClick={refreshAll}>Refresh</button>
+          {loading ? (
+            <div className="bl-empty">Loading…</div>
+          ) : tab === "all" ? (
+            invoiceRows.length === 0 ? <div className="bl-empty">No invoices found.</div> : invoiceRows.map(inv => (
+              <div className="bl-row" key={inv.invoice_id}>
+                <div className="bl-main">
+                  <b>{inv.patient_name || "—"}</b>
+                  <small>{inv.invoice_number} · {money(inv.total_amount)}{inv.status === "partially_paid" || inv.status === "issued" ? ` · ${money(Number(inv.total_amount) - Number(inv.paid_amount))} to pay` : ""}</small>
+                </div>
+                <span className={`badge ${STATE_BADGE[inv.status] || "badge--neutral"}`}>{STATE_TEXT[inv.status] || inv.status}</span>
+                <div className="bl-acts">
+                  <button className="btn-outline bl-act" onClick={() => setDetailModalId(inv.invoice_id)}>{inv.status === "draft" ? "Open" : "View"}</button>
+                  {["issued", "partially_paid"].includes(inv.status) && <button className="btn-primary bl-act" onClick={() => setPayModal(inv)}>Take payment</button>}
+                </div>
               </div>
-            </div>
-
-            {showInvFilters && (
-              <div style={{
-                padding: "14px 20px", borderBottom: "1px solid var(--color-border)", background: "#FAFAFA",
-                display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px,1fr))", gap: 10,
-              }}>
-                <input className="form-input" placeholder="Search patient or invoice #…"
-                  value={invSearch} onChange={e => setInvSearch(e.target.value)} />
-                <select className="form-input" value={invStatusFilter} onChange={e => setInvStatusFilter(e.target.value)}>
-                  <option value="">All statuses</option>
-                  {Object.keys(INVOICE_BADGE).map(s => (
-                    <option key={s} value={s}>{s.replace("_", " ")}</option>
-                  ))}
-                </select>
-                {hasActiveInvFilters && (
-                  <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px", display: "inline-flex", alignItems: "center", gap: 6, justifySelf: "start" }}
-                    onClick={clearInvFilters}>
-                    <X size={13} /> Clear
-                  </button>
+            ))
+          ) : rows.length === 0 ? (
+            <div className="bl-empty">{{ tobill: "Every visit today has a bill.", saved: "No saved bills.", topay: "Nothing is waiting for payment.", paid: "No paid visits yet." }[tab]}</div>
+          ) : rows.map(v => (
+            <div className="bl-row" key={v.a.appointment_id}>
+              <div className="bl-main">
+                <b>{v.a.patient_name || "—"}</b>
+                <small>Token #{v.a.token_number} · {v.a.doctor_name}{v.bill ? ` · ${v.bill.invoice_number} · ${money(v.bill.total_amount)}` : ""}</small>
+              </div>
+              {v.bill && <span className={`badge ${STATE_BADGE[v.state]}`}>{STATE_TEXT[v.state]}{v.state === "partially_paid" ? ` · ${money(Number(v.bill.total_amount) - Number(v.bill.paid_amount))} left` : ""}</span>}
+              <div className="bl-acts">
+                {v.state === "none" && ["scheduled", "waiting", "vitals_done"].includes(v.a.status) && (
+                  <button className="btn-outline bl-act" onClick={() => setDoctorModal(v.a)}>Change doctor</button>
                 )}
+                {action(v)}
               </div>
-            )}
-
-            {invLoading ? (
-              <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
-            ) : filteredInvoices.length === 0 ? (
-              <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)", fontSize: 13 }}>
-                {invoices.length === 0 ? "No invoices yet — bill a patient from the left." : "No invoices match your filters."}
-              </div>
-            ) : (
-              <div>
-                {filteredInvoices.map(inv => {
-                  const outstanding = Number(inv.total_amount) - Number(inv.paid_amount);
-                  return (
-                    <div key={inv.invoice_id} style={{
-                      display: "flex", alignItems: "center", justifyContent: "space-between",
-                      padding: "12px 20px", borderBottom: "1px solid var(--color-border)",
-                    }}>
-                      <div>
-                        <button onClick={() => setDetailModalId(inv.invoice_id)}
-                          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 600, fontSize: 13, color: "var(--color-primary)", textDecoration: "underline" }}>
-                          {inv.invoice_number}
-                        </button>
-                        {inv.patient_name && (
-                          <div style={{ fontSize: 12, fontWeight: 600, marginTop: 2 }}>{inv.patient_name}</div>
-                        )}
-                        <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
-                          ₹{inv.total_amount} total
-                          {outstanding > 0 && ` · ₹${outstanding.toFixed(2)} due`}
-                        </div>
-                      </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span className={`badge ${INVOICE_BADGE[inv.status] || "badge--neutral"}`}>{inv.status?.replace("_", " ")}</span>
-                        {outstanding > 0 && (
-                          <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setPayModal(inv)}>
-                            Record Payment
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+            </div>
+          ))}
         </div>
 
         {billModal && (
           <BillModal
             appointment={billModal.appointment}
-            patient={billModal.patient}
             replaces={billModal.replaces}
             services={services}
             onClose={() => setBillModal(null)}
-            onCreated={refreshAll}
+            onCreated={() => { refreshAll(); setTab("saved"); }}
           />
         )}
-        {payModal && (
-          <PaymentModal
-            invoice={payModal}
-            onClose={() => setPayModal(null)}
-            onRecorded={refreshAll}
-          />
-        )}
+        {payModal && <PaymentModal invoice={payModal} onClose={() => setPayModal(null)} onRecorded={refreshAll} />}
         {detailModalId && (
           <InvoiceDetailModal
             invoiceId={detailModalId}
             onClose={() => setDetailModalId(null)}
             onChanged={refreshAll}
-            onReplace={inv => { setDetailModalId(null); setBillModal({ patient: { patient_id: inv.patient, full_name: inv.patient_name, uhid: inv.patient_uhid }, replaces: inv.invoice_id }); }}
+            onTakePayment={setPayModal}
+            onReplace={inv => {
+              if (!inv.appointment_id) { toastApiError({ message: "This bill was made without a visit, so it cannot be replaced here. Create the visit first, then bill it." }, "No visit."); return; }
+              setDetailModalId(null);
+              // the corrected bill stays on the visit the cancelled bill was for
+              setBillModal({ appointment: { appointment_id: inv.appointment_id, patient_id: inv.patient, patient_name: inv.patient_name }, replaces: inv.invoice_id });
+            }}
           />
         )}
         {doctorModal && <ChangeDoctorModal appointment={doctorModal} onClose={() => setDoctorModal(null)} onChanged={refreshAll} />}

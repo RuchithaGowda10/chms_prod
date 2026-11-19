@@ -196,7 +196,8 @@ export function AddressSection({ form, setForm, set: setProp, ownAddress = null 
     }
   }
 
-  useEffect(() => { if (/^\d{6}$/.test(form.pincode || "")) lookup(form.pincode, false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- look the saved pincode up once, when the form opens
+  useEffect(() => { if (/^\d{6}$/.test(form.pincode || "")) lookup(form.pincode, false);   }, []);
 
   function onPincode(e) {
     const pin = e.target.value.replace(/\D/g, "").slice(0, 6);

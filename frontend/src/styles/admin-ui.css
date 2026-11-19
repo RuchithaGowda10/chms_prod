@@ -1,0 +1,63 @@
+/* styles/admin-ui.css — the shared pieces of the admin pages: the popup (Dialog), its sections and fields, page stat tiles, and an empty state. Class names start with ad-. */
+
+/* ── popup ───────────────────────────────────────────────────────────────────────────────────── */
+.ad-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(14, 24, 19, .5); backdrop-filter: blur(2px); animation: ad-fade .15s ease-out; }
+.ad-dialog { width: 100%; max-height: calc(100vh - 40px); display: flex; flex-direction: column; background: var(--color-surface); border-radius: 18px; box-shadow: 0 28px 70px rgba(0, 0, 0, .32); outline: none; overflow: hidden; animation: ad-rise .2s cubic-bezier(.2, .8, .2, 1); }
+@keyframes ad-fade { from { opacity: 0; } }
+@keyframes ad-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .ad-overlay, .ad-dialog { animation: none; } }
+.ad-dialog-head { display: flex; align-items: flex-start; gap: 14px; padding: 20px 24px 16px; border-bottom: 1px solid var(--color-border); }
+.ad-dialog-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary); }
+.ad-dialog-title { flex: 1; min-width: 0; }
+.ad-dialog-title h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.ad-dialog-title p { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--color-text-muted); }
+.ad-dialog-close { display: grid; place-items: center; width: 34px; height: 34px; border: none; border-radius: 10px; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
+.ad-dialog-close:hover { background: color-mix(in srgb, var(--color-text) 8%, transparent); color: var(--color-text); }
+.ad-dialog-body { padding: 20px 24px 8px; overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
+.ad-dialog-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 24px; border-top: 1px solid var(--color-border); background: color-mix(in srgb, var(--color-text) 3%, var(--color-surface)); }
+.ad-dialog-foot .ad-foot-note { margin-right: auto; font-size: 12.5px; color: var(--color-text-muted); }
+.ad-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 20px; font-size: 14px; }
+.ad-btn--danger { background: var(--color-error); border-color: var(--color-error); color: #fff; }
+@media (max-width: 560px) { .ad-overlay { padding: 0; align-items: end; } .ad-dialog { max-width: none !important; border-radius: 18px 18px 0 0; max-height: 94vh; } .ad-dialog-foot .ad-btn { flex: 1; } }
+
+/* ── sections and fields ─────────────────────────────────────────────────────────────────────── */
+.ad-section { padding-bottom: 20px; }
+.ad-section + .ad-section { padding-top: 18px; border-top: 1px solid var(--color-border); }
+.ad-section-head { margin-bottom: 12px; }
+.ad-section-head h3 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-primary-text, var(--color-primary)); }
+.ad-section-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--color-text-muted); }
+.ad-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+@media (max-width: 560px) { .ad-grid { grid-template-columns: 1fr; } }
+.ad-field { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.ad-field--wide { grid-column: 1 / -1; }
+.ad-field label { font-size: 13px; font-weight: 600; color: var(--color-text); }
+.ad-req { color: var(--color-error); }
+.ad-field input, .ad-field select, .ad-field textarea { width: 100%; box-sizing: border-box; min-height: 42px; padding: 9px 12px; font: inherit; font-size: 14px; color: var(--color-text); background: var(--color-surface); border: 1.5px solid var(--color-border); border-radius: 10px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.ad-field textarea { min-height: 84px; resize: vertical; }
+.ad-field input:focus, .ad-field select:focus, .ad-field textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
+.ad-field--error input, .ad-field--error select, .ad-field--error textarea { border-color: var(--color-error); }
+.ad-hint { font-size: 12px; color: var(--color-text-muted); }
+.ad-error { font-size: 12.5px; color: var(--color-error); }
+
+/* ── page pieces ─────────────────────────────────────────────────────────────────────────────── */
+.ad-page { width: 100%; }
+.ad-bar { display: flex; justify-content: space-between; align-items: center; gap: 14px 24px; flex-wrap: wrap; margin: -6px 0 20px; }
+.ad-bar p { margin: 0; font-size: 14px; color: var(--color-text-muted); }
+.ad-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.ad-stat { display: flex; align-items: center; gap: 14px; padding: 16px 18px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-card); }
+.ad-stat-icon { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; flex-shrink: 0; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary); }
+.ad-stat b { display: block; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.ad-stat small { display: block; margin-top: 3px; font-size: 12.5px; color: var(--color-text-muted); }
+.ad-meter { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--color-text) 8%, transparent); overflow: hidden; margin-top: 8px; }
+.ad-meter span { display: block; height: 100%; border-radius: 999px; background: var(--color-primary); transition: width .3s ease; }
+.ad-meter--full span { background: var(--color-warning, #d99a1a); }
+.ad-notice { display: flex; gap: 10px; align-items: center; padding: 12px 16px; margin-bottom: 18px; border-radius: 12px; font-size: 13.5px; font-weight: 600; background: color-mix(in srgb, var(--color-warning, #d99a1a) 14%, transparent); color: var(--color-text); }
+.ad-empty { display: grid; justify-items: center; gap: 6px; padding: 56px 20px; text-align: center; background: var(--color-surface); border: 1px dashed var(--color-border-strong, #c9d1cc); border-radius: 18px; color: var(--color-text-muted); }
+.ad-empty svg { opacity: .6; }
+.ad-empty h3 { margin: 6px 0 0; font-size: 17px; color: var(--color-text); }
+.ad-empty p { margin: 0 0 12px; font-size: 14px; max-width: 420px; }
+.ad-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 480px) { .ad-card-grid { grid-template-columns: 1fr; } }
+
+/* the buttons of a form inside a Dialog, kept in view while the form scrolls */
+.ad-sticky-actions { position: sticky; bottom: -8px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin: 14px -24px -8px; padding: 14px 24px; background: color-mix(in srgb, var(--color-text) 3%, var(--color-surface)); border-top: 1px solid var(--color-border); }

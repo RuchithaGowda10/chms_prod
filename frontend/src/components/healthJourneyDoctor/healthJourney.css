@@ -61,10 +61,9 @@
 .dhj-tone-serious { border-left: 3px solid var(--dhj-status-serious); }
 .dhj-tone-good { border-left: 3px solid var(--dhj-status-good); }
 
-.dhj-seg, .dhj-tabs { display: inline-flex; border: 1px solid var(--dhj-border); border-radius: 8px; overflow: hidden; }
-.dhj-seg button, .dhj-tabs button { background: transparent; border: 0; padding: 6px 12px; color: var(--dhj-text-secondary); cursor: pointer; font: inherit; font-size: 0.85rem; min-height: 32px; }
-.dhj-seg button.on, .dhj-tabs button.on { background: var(--dhj-text-primary); color: var(--dhj-surface-1); }
-.dhj-tabs { justify-self: start; }
+.dhj-seg { display: inline-flex; border: 1px solid var(--dhj-border); border-radius: 8px; overflow: hidden; }
+.dhj-seg button { background: transparent; border: 0; padding: 6px 12px; color: var(--dhj-text-secondary); cursor: pointer; font: inherit; font-size: 0.85rem; min-height: 32px; }
+.dhj-seg button.on { background: var(--dhj-text-primary); color: var(--dhj-surface-1); }
 
 .dhj-btn { border: 1px solid var(--dhj-border); background: var(--dhj-surface-1); color: var(--dhj-text-primary); border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 0.85rem; }
 .dhj-btn-primary { background: var(--dhj-chronic); color: #fff; border-color: transparent; }
@@ -122,7 +121,7 @@
 .dhj-btn-good { background: var(--dhj-status-good); border-color: transparent; color: #fff; }
 .dhj-btn-danger { border-color: var(--dhj-status-critical); color: var(--dhj-critical-text); }
 .dhj-link-danger { color: var(--dhj-critical-text); }
-.dhj-btn:focus-visible, .dhj-link:focus-visible, .dhj-seg button:focus-visible, .dhj-tabs button:focus-visible { outline: 2px solid var(--dhj-chronic); outline-offset: 2px; }
+.dhj-btn:focus-visible, .dhj-link:focus-visible, .dhj-seg button:focus-visible { outline: 2px solid var(--dhj-chronic); outline-offset: 2px; }
 .dhj-scroll { overflow-x: auto; }
 .dhj-scroll .dhj-table { min-width: 720px; }
 .dhj-table .num { text-align: right; white-space: nowrap; }
@@ -159,17 +158,14 @@
 .dhj-details summary { cursor: pointer; color: var(--dhj-text-secondary); font-size: 0.875rem; padding: 4px 0; }
 .dhj-field { display: grid; gap: 2px; font-size: 0.75rem; color: var(--dhj-text-muted); flex: 1 1 110px; }
 .dhj-field input { flex: none; }
-.dhj-tabs { flex-wrap: wrap; }
 @media (max-width: 600px) {
-  .dhj-tabs { display: flex; overflow-x: auto; flex-wrap: nowrap; }
-  .dhj-tabs button { white-space: nowrap; }
   .dhj-cond-child { margin-left: 10px; }
 }
 .phj { min-width: 0; }
-.dhj-seg, .dhj-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.dhj-seg button, .dhj-tabs button { flex-shrink: 0; white-space: nowrap; }
+.dhj-seg { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.dhj-seg button { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 600px) {
-  .dhj-seg button, .dhj-tabs button { padding: 6px 9px; }
+  .dhj-seg button { padding: 6px 9px; }
 }
 
 /* adult timeline: category toggles above the chart */

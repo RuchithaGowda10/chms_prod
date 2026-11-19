@@ -111,15 +111,15 @@ export default function IdentityBlock({ awpid, email, onEmailChanged, editing = 
   const [photoOpen, setPhotoOpen] = useState(false);
   return (
     <div style={{ padding: 16, border: "1px solid var(--color-border-strong, #A3B8AE)", borderRadius: 14, background: "var(--color-surface)", marginBottom: 14 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", rowGap: 14 }}>
-        <div style={{ flex: "1 1 260px", minWidth: 0, paddingRight: 20 }}>
-          <div style={{ ...stat, marginBottom: 8 }}>Profile photo</div>
+      <div className="idb-grid">
+        <div style={{ minWidth: 0 }}>
+          <div style={{ ...stat, marginBottom: 10 }}>Profile photo</div>
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
             <Avatar photo={photo} initials={initials} size={56} />
             {editing && <button type="button" className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "6px 14px" }} onClick={() => setPhotoOpen(true)}>{photo ? "Change photo" : "Upload photo"}</button>}
           </div>
         </div>
-        <div style={{ flex: "1 1 260px", display: "flex", gap: 10, alignItems: "flex-start", padding: "0 20px", borderLeft: "1px solid var(--color-border-strong, #A3B8AE)" }}>
+        <div className="idb-awpid" style={{ display: "flex", gap: 12, alignItems: "flex-start", minWidth: 0 }}>
           <span className="icon-chip icon-chip--gold" style={{ width: 30, height: 30, flexShrink: 0 }}><Fingerprint size={14} /></span>
           <div style={{ minWidth: 0 }}>
             <div style={stat}>AWPID</div>
@@ -129,7 +129,7 @@ export default function IdentityBlock({ awpid, email, onEmailChanged, editing = 
             </div>
           </div>
         </div>
-        <div style={{ flex: "1 1 320px", display: "flex", gap: 10, alignItems: "center", paddingLeft: 20, borderLeft: "1px solid var(--color-border-strong, #A3B8AE)", minWidth: 0 }}>
+        <div className="idb-email" style={{ display: "flex", gap: 12, alignItems: "center", minWidth: 0 }}>
           <span className="icon-chip icon-chip--blue" style={{ width: 30, height: 30, flexShrink: 0 }}><Mail size={14} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={stat}>Email · used to sign in</div>

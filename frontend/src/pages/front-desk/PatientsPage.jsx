@@ -135,10 +135,6 @@ export default function FrontDeskPatientsPage() {
                         onClick={() => navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { patient: p } })}>
                         Book Appointment
                       </button>
-                      <button className="btn-outline" style={{ fontSize: 11, padding: "4px 10px", marginLeft: 6 }}
-                        onClick={() => navigate(ROUTES.FRONT_DESK.BILLING, { state: { patient: p } })}>
-                        Bill
-                      </button>
                       <button className="btn-outline" style={{ fontSize: 11, padding: "4px 10px", marginLeft: 6 }} onClick={() => setEditing(p)}>Edit</button>
                       {statusOf(p) === "NA" && (
                         <button className="btn-primary" style={{ fontSize: 11, padding: "4px 10px", marginLeft: 6 }} onClick={() => activate(p)}>Make active</button>

@@ -2,11 +2,7 @@
 import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  Building2, Calendar, Clock, CircleCheck, ChevronRight, Stethoscope,
-  XCircle, Users2, MapPin, CalendarClock, Receipt, Download,
-  Search, Filter, X, Plus,
-} from "lucide-react";
+import { Building2, Calendar, CalendarClock, ChevronRight, CircleCheck, CircleX, Clock, Filter, History, MapPin, Plus, Search, Stethoscope, Users2, X, XCircle } from "lucide-react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import HospitalDirections from "../../components/common/HospitalDirections";
@@ -16,10 +12,8 @@ import PaginationControls from "../../components/common/PaginationControls";
 import { usePatientProfile } from "../../hooks/usePatientData";
 import { patientApi, bookingsForPatient } from "../../api/patient";
 import { useToast } from "../../hooks/useToast";
-import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import ROUTES        from "../../config/routes.config";
-import { openDataUrlInNewTab } from "../../utils/fileViewer";
 import { usePatientContext } from "../../context/PatientContext";
 import { todayLocal, toLocalISODate } from "../../utils/dates";
 
@@ -683,136 +677,10 @@ function StatsRow({ stats, activeTab, onSetTab }) {
 }
 
 const TABS = [
-  { key: "upcoming",  label: "Upcoming" },
-  { key: "past",      label: "Past" },
-  { key: "cancelled", label: "Cancelled" },
+  { key: "upcoming",  label: "Upcoming",  icon: CalendarClock },
+  { key: "past",      label: "Past",      icon: History },
+  { key: "cancelled", label: "Cancelled", icon: CircleX },
 ];
-
-function BillRow({ inv }) {
-  const { toastApiError } = useToast();
-  const [downloading, setDownloading] = useState(false);
-  const meta = INVOICE_STATUS_META[inv.status] || { label: inv.status, color: "var(--color-text-muted)", bg: "var(--color-border)" };
-
-  async function downloadReceipt() {
-    const win = window.open("", "_blank");
-    setDownloading(true);
-    try {
-      const res = await apiClient.get(API_ENDPOINTS.PORTAL.INVOICE_RECEIPT(inv.hospital_db, inv.invoice_id));
-      const data = res.data?.data || res.data;
-      if (data?.file_data) {
-        openDataUrlInNewTab(win, data.file_data);
-      } else if (win) {
-        win.close();
-      }
-    } catch (err) {
-      toastApiError(err, "Could not generate the receipt.");
-      if (win) win.close();
-    } finally {
-      setDownloading(false);
-    }
-  }
-
-  return (
-    <div className="card" style={{
-      padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between",
-      gap: 12, flexWrap: "wrap",
-    }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontWeight: 700, fontSize: "var(--font-size-base)" }}>{inv.invoice_number}</span>
-          <span style={{
-            fontSize: "var(--font-size-xs)", fontWeight: 700, padding: "3px 9px", borderRadius: 20,
-            background: meta.bg, color: meta.color,
-          }}>
-            {meta.label}
-          </span>
-        </div>
-        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 3, display: "flex", alignItems: "center", gap: 4 }}>
-          <Building2 size={11} /> {inv.hospital}
-        </div>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-        <div style={{ textAlign: "right" }}>
-          <div style={{ fontWeight: 700, fontSize: "var(--font-size-md)", fontFamily: "var(--font-display)" }}>₹{inv.total_amount}</div>
-          {inv.status === "partially_paid" && (
-            <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>₹{inv.paid_amount} paid</div>
-          )}
-        </div>
-        <button
-          onClick={downloadReceipt}
-          disabled={downloading}
-          style={{
-            display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", cursor: "pointer",
-            fontSize: "var(--font-size-sm)", fontWeight: 700, color: "var(--color-primary-text, var(--color-primary))", padding: 0,
-          }}
-        >
-          <Download size={13} /> {downloading ? "Preparing…" : "Receipt"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function BillsSection() {
-  const { familyMembers } = usePatientContext();
-  // Invoices are a single-target list (see PortalInvoiceListView), unlike
-  const [billsFor, setBillsFor] = useState(""); // "" = self, else a family member's awpid
-  const {
-    items: invoices, isLoading, pagination, loadMore, isLoadingMore, hasMore,
-  } = usePaginatedList(API_ENDPOINTS.PORTAL.INVOICES, {
-    pageSize: 10, params: billsFor ? { patient_awpid: billsFor } : {},
-  });
-  const billPaging = useClientPaging(invoices, 5);
-
-  if (isLoading && !invoices.length && !familyMembers.length) return null;
-  if (!isLoading && invoices.length === 0 && !familyMembers.length) return null;
-
-  return (
-    <div style={{ marginTop: 24 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-        <span className="dot-label dot-label--gold" style={{ display: "inline-block", fontSize: "var(--font-size-xs)", letterSpacing: "0.08em" }}>
-          <Receipt size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
-          My Bills ({invoices.length})
-        </span>
-        {familyMembers.length > 0 && (
-          <select
-            value={billsFor}
-            onChange={e => setBillsFor(e.target.value)}
-            className="form-input"
-            style={{ fontSize: "var(--font-size-sm)", padding: "4px 8px", width: "auto" }}
-          >
-            <option value="">Myself</option>
-            {familyMembers.map(m => (
-              <option key={m.awpid} value={m.awpid}>{m.name || m.full_name || m.awpid}</option>
-            ))}
-          </select>
-        )}
-      </div>
-      {isLoading ? (
-        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>Loading bills…</div>
-      ) : invoices.length === 0 ? (
-        <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", fontStyle: "italic" }}>No bills on file.</div>
-      ) : (
-      <div style={{ display: "grid", gap: 10 }}>
-        {billPaging.pageItems.map(inv => <BillRow key={`${inv.hospital_db}-${inv.invoice_id}`} inv={inv} />)}
-        <PaginationControls pagination={billPaging.pagination} page={billPaging.page} pageSize={billPaging.pageSize}
-          onPageChange={billPaging.setPage} onPageSizeChange={billPaging.setPageSize} pageSizeOptions={[5, 10, 20]} />
-      </div>
-      )}
-      {hasMore && (
-        <div style={{ padding: 16, textAlign: "center" }}>
-          <button
-            onClick={loadMore}
-            disabled={isLoadingMore}
-            className="btn-outline"
-            style={{ padding: "8px 20px", fontSize: "var(--font-size-sm)" }}>
-            {isLoadingMore ? "Loading…" : `Load more (${pagination?.total_count - invoices.length} more)`}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 // Brief highlight around the appointment the patient jumped to from the dashboard.
 function flashStyle(flashId, b) {
@@ -996,21 +864,12 @@ export default function PatientAppointmentsPage() {
         ) : (
           <>
             {/* Tab bar — Upcoming / Past / Cancelled, each backed by a real */}
-            <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--color-border)", marginBottom: 20 }}>
+            <div className="app-tabs" role="tablist" aria-label="Appointments">
               {TABS.map(t => {
                 const count = t.key === "upcoming" ? listStats.upcomingCount : t.key === "past" ? listStats.pastCount : listStats.cancelledCount;
-                const isActive = activeTab === t.key;
                 return (
-                  <button
-                    key={t.key}
-                    onClick={() => setActiveTab(t.key)}
-                    style={{
-                      background: "none", border: "none", cursor: "pointer", padding: "10px 6px", marginRight: 18,
-                      fontSize: "var(--font-size-base)", fontWeight: 700, color: isActive ? "var(--color-primary)" : "var(--color-text-muted)",
-                      borderBottom: isActive ? "2.5px solid var(--color-primary)" : "2.5px solid transparent",
-                    }}
-                  >
-                    {t.label} {count > 0 && <span style={{ opacity: 0.7, fontWeight: 600 }}>({count})</span>}
+                  <button key={t.key} type="button" role="tab" className="app-tab" aria-selected={activeTab === t.key} onClick={() => setActiveTab(t.key)}>
+                    <t.icon size={15} aria-hidden="true" />{t.label}{count > 0 && <span className="app-tab-count">({count})</span>}
                   </button>
                 );
               })}
@@ -1163,8 +1022,6 @@ export default function PatientAppointmentsPage() {
                 </button>
               </div>
             )}
-
-            <BillsSection />
           </>
         )}
 

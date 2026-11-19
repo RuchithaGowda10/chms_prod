@@ -150,18 +150,19 @@ const NAV_BY_ROLE = {
   [ROLES.HOSPITAL_ADMIN]: [
     { type: "link",    label: "Dashboard",    iconKey: "dashboard",  to: ROUTES.ADMIN.DASHBOARD },
     { type: "section", label: "Management" },
-    { type: "group",   label: "Staff",        iconKey: "staff", children: [
-      { label: "Staff List", iconKey: "staff",  to: ROUTES.ADMIN.STAFF },
+    { type: "group",   label: "Hospital Setup", iconKey: "branch", children: [
       { label: "Branches",   iconKey: "branch", to: ROUTES.ADMIN.BRANCHES },
       { label: "Rooms & Floors", iconKey: "room", to: ROUTES.ADMIN.ROOMS },
-      { label: "Roles & Permissions", iconKey: "settings", to: ROUTES.ADMIN.ROLES },
-      { label: "Vaccination Schedule", iconKey: "settings", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
+      { label: "Staff",      iconKey: "staff",  to: ROUTES.ADMIN.STAFF },
+      { label: "User Groups", iconKey: "settings", to: ROUTES.ADMIN.ROLES },
+      { label: "Vaccination Schedule", iconKey: "vaccination", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
     ]},
     { type: "link",    label: "Billing Setup", iconKey: "billing", to: ROUTES.ADMIN.SERVICES },
-    { type: "link",    label: "Billing Reports", iconKey: "reports", to: ROUTES.ADMIN.BILLING_REPORTS },
+    { type: "link",    label: "Payment Ledger", iconKey: "reports", to: ROUTES.ADMIN.PAYMENT_LEDGER },
     { type: "link",    label: "Compliance",   iconKey: "compliance", to: ROUTES.ADMIN.COMPLIANCE },
     { type: "section", label: "System" },
     { type: "link",    label: "Document Templates", iconKey: "billing", to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
+    { type: "link",    label: "Consent Form", iconKey: "compliance", to: ROUTES.ADMIN.CONSENT_FORM },
     { type: "link",    label: "Settings",     iconKey: "settings", to: ROUTES.ADMIN.SETTINGS },
     { type: "link",    label: "My Profile",   iconKey: "settings", to: ROUTES.ADMIN.MY_PROFILE },
   ],
@@ -397,7 +398,10 @@ export function AppShell({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { toastSuccess } = useToast();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsedPref, setCollapsed] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapsed = isMobile ? false : collapsedPref;      // on a phone the menu is a drawer, never the narrow rail
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [topSearch, setTopSearch] = useState("");
   const topSearchRef = useRef(null);
@@ -441,6 +445,15 @@ export function AppShell({ children }) {
     };
   }, [isPatient]);
 
+  // Phones: the menu slides in over the page from a button, and closes when a page is chosen
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const sync = () => { setIsMobile(mq.matches); if (!mq.matches) setDrawerOpen(false); };
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  useEffect(() => { setDrawerOpen(false); }, [location.pathname]);
+
   // Ctrl/Cmd+K focuses the topbar search, matching the visible "Ctrl K"
   useEffect(() => {
     if (!isFrontDesk) return;
@@ -465,14 +478,15 @@ export function AppShell({ children }) {
     <div style={{ display: "flex", height: "100vh", overflow: "hidden", background: "var(--color-bg)" }}>
 
       {/* ── Sidebar ──────────────────────────────────────────────────────── */}
-      <aside style={{
-        width: sidebarW, minWidth: sidebarW,
+      {isMobile && drawerOpen && <div onClick={() => setDrawerOpen(false)} aria-hidden="true" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 40 }} />}
+      <aside aria-label="Menu" style={{
+        width: isMobile ? 260 : sidebarW, minWidth: isMobile ? 260 : sidebarW,
+        ...(isMobile ? { position: "fixed", top: 0, bottom: 0, left: 0, zIndex: 41, transform: drawerOpen ? "translateX(0)" : "translateX(-105%)", transition: "transform 220ms ease", boxShadow: drawerOpen ? "0 0 40px rgba(0,0,0,0.35)" : "none" } : {}),
         background: "linear-gradient(180deg, var(--color-hero) 0%, var(--color-hero-2) 100%)",
         display: "flex", flexDirection: "column",
         transition: "width 200ms ease, min-width 200ms ease",
         overflow: "hidden",
-        zIndex: 10,
-        position: "relative",
+        ...(isMobile ? {} : { zIndex: 10, position: "relative" }),
       }}>
 
         {/* Brand — plain, no tinted/bordered chip around it (that just */}
@@ -572,16 +586,25 @@ export function AppShell({ children }) {
               {!collapsed && "Sign Out"}
             </button>
 
-            <button onClick={() => setCollapsed(c => !c)} className="sb-collapse-btn">
+            {!isMobile && <button onClick={() => setCollapsed(c => !c)} className="sb-collapse-btn">
               <Icon d={collapsed ? ICONS.expand : ICONS.collapse} size={16} />
               {!collapsed && "Collapse"}
-            </button>
+            </button>}
           </div>
         </div>
       </aside>
 
       {/* ── Main area ────────────────────────────────────────────────────── */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
+        {isMobile && (
+          <div style={{ height: 52, flexShrink: 0, display: "flex", alignItems: "center", gap: 12, padding: "0 14px", background: "var(--color-surface)", borderBottom: "1px solid var(--color-border)" }}>
+            <button type="button" onClick={() => setDrawerOpen(true)} aria-label="Open the menu" aria-expanded={drawerOpen}
+              style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid var(--color-border)", background: "var(--color-bg)", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--color-text)" }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            </button>
+            {!isFrontDesk && <b style={{ fontSize: 14, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user?.hospital_name || "Atomwalk HMS"}</b>}
+          </div>
+        )}
 
         {/* Topbar — same height as the sidebar's brand row above, so the */}
         {isFrontDesk ? (

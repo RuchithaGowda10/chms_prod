@@ -1,0 +1,60 @@
+/* styles/compliance.css — the Compliance page: the audit log and the correction requests. Class names start with cp-. */
+.cp-sub { margin: -8px 0 18px; font-size: 14px; color: var(--color-text-muted); }
+.cp-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-card); overflow: hidden; }
+.cp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding: 20px 22px 6px; }
+.cp-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
+.cp-head p { margin: 4px 0 0; max-width: 620px; font-size: 13px; line-height: 1.55; color: var(--color-text-muted); }
+.cp-search { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; min-width: 260px; border: 1px solid var(--color-border-strong, #c9d1cc); border-radius: 10px; background: var(--color-surface); color: var(--color-text-muted); }
+.cp-search input { flex: 1; border: none; outline: none; background: transparent; font: inherit; font-size: 13.5px; color: var(--color-text); min-width: 0; }
+.cp-search button { display: inline-flex; border: none; background: transparent; padding: 2px; border-radius: 6px; color: var(--color-text-muted); cursor: pointer; }
+.cp-chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 22px 16px; }
+.cp-chip { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--color-text-secondary); cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
+.cp-chip:hover { border-color: var(--color-primary); }
+.cp-chip[aria-pressed="true"] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+
+.cp-table-wrap { overflow-x: auto; border-top: 1px solid var(--color-border); }
+.cp-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cp-table th { padding: 11px 18px; text-align: left; font-size: 12px; font-weight: 650; letter-spacing: .03em; color: var(--color-text-secondary); background: color-mix(in srgb, var(--color-text) 3%, var(--color-surface)); white-space: nowrap; }
+.cp-table td { padding: 13px 18px; border-top: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent); vertical-align: middle; }
+.cp-table tbody tr:hover td { background: color-mix(in srgb, var(--color-primary) 4%, transparent); }
+.cp-when { white-space: nowrap; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.cp-res { color: var(--color-text-secondary); }
+.cp-ip { color: var(--color-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cp-who, .cp-what { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.cp-who b, .cp-what b { display: block; font-weight: 600; color: var(--color-text); overflow-wrap: anywhere; }
+.cp-who small, .cp-what small { display: block; margin-top: 1px; font-size: 12px; color: var(--color-text-muted); }
+.cp-avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: 12px; font-weight: 700; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary-text, var(--color-primary)); }
+.cp-ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; background: color-mix(in srgb, var(--color-text) 7%, transparent); color: var(--color-text-secondary); }
+.cp-ico--view { background: #e0efff; color: #1d5fa8; }
+.cp-ico--create { background: #dcfce7; color: #166534; }
+.cp-ico--change { background: #fef3c7; color: #92560a; }
+.cp-ico--danger { background: #fee2e2; color: #991b1b; }
+.cp-ico--download { background: #ede4ff; color: #5b34b0; }
+
+.cp-rows { padding: 6px 22px 18px; display: grid; gap: 12px; }
+.cp-skel { height: 44px; border-radius: 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--color-text) 6%, transparent), color-mix(in srgb, var(--color-text) 11%, transparent), color-mix(in srgb, var(--color-text) 6%, transparent)); background-size: 200% 100%; animation: cp-shine 1.3s linear infinite; }
+.cp-skel--tall { height: 130px; }
+@keyframes cp-shine { to { background-position: -200% 0; } }
+.cp-empty { padding: 48px 20px 52px; text-align: center; color: var(--color-text-muted); }
+.cp-empty svg { opacity: .55; margin-bottom: 10px; }
+.cp-empty h4 { margin: 0 0 4px; font-size: 15px; color: var(--color-text); }
+.cp-empty p { margin: 0; font-size: 13.5px; }
+
+.cp-requests { padding: 4px 22px 18px; display: grid; gap: 14px; }
+.cp-request { border: 1px solid var(--color-border); border-radius: 14px; padding: 16px 18px; display: grid; gap: 14px; }
+.cp-request-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cp-change { background: color-mix(in srgb, var(--color-text) 3.5%, var(--color-surface)); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; }
+.cp-change-field { font-size: 12.5px; color: var(--color-text-muted); text-transform: capitalize; }
+.cp-change-field strong { color: var(--color-text); }
+.cp-change-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; }
+@media (max-width: 640px) { .cp-change-row { grid-template-columns: 1fr; } .cp-change-row > svg { transform: rotate(90deg); justify-self: center; } }
+.cp-before, .cp-after { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-surface); }
+.cp-after { border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-border)); background: var(--color-primary-light, #e9f1ec); }
+.cp-before small, .cp-after small, .cp-reason small { display: block; font-size: 11.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); margin-bottom: 3px; }
+.cp-before span, .cp-after span { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.cp-before em { font-weight: 400; color: var(--color-text-muted); }
+.cp-reason { font-size: 13.5px; line-height: 1.5; }
+.cp-decide { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.cp-decide .form-input { flex: 1; min-width: 220px; }
+.cp-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 9px 16px; }
+.cp-resolved { font-size: 13px; color: var(--color-text-muted); }

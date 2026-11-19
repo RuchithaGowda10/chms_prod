@@ -38,6 +38,11 @@ export const patientApi = {
     const body = await fetchQuery(key, () => apiClient.get(url, { params: { date } }).then(unwrap), { staleMs: 5_000, force: fresh });
     return body?.results || [];
   },
+  /** The token number the next booking with this doctor on this date would get (null when it can't be told). */
+  async nextToken(hospitalId, doctorId, date) {
+    const res = await apiClient.get(P.NEXT_TOKEN(hospitalId, doctorId), { params: { date } });
+    return unwrap(res)?.next_token ?? null;
+  },
   async book(payload) {
     const res = await apiClient.post(P.BOOK, payload);
     invalidate.bookings(); invalidate.slots();
@@ -95,6 +100,19 @@ export const patientApi = {
     const res = await apiClient.delete(P.DOCUMENT(id), { params: scopeToPatient(patient) });
     invalidate.documents();
     return res;
+  },
+
+  // ── report types and upload batches ─────────────────────────────────────────
+  /** { code: name } for every type a report can be filed under; changes rarely, so it is kept for ten minutes. */
+  async documentTypes() {
+    const url = API_ENDPOINTS.RECORDS.TYPES;
+    const body = await fetchQuery(queryKey(url, {}), () => apiClient.get(url).then(unwrap), { staleMs: 10 * 60_000 });
+    return Object.fromEntries((body?.types || []).map((t) => [t.code, t.label]));
+  },
+  /** One upload batch: { total_files, progress_percent, status: "processing" | "completed", counts, documents }. */
+  async uploadBatch(id, { patient } = {}) {
+    const res = await apiClient.get(API_ENDPOINTS.RECORDS.BATCH(id), { params: scopeToPatient(patient) });
+    return unwrap(res);
   },
 
   // ── notifications ───────────────────────────────────────────────────────────

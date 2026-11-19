@@ -1,11 +1,7 @@
 /** pages/patient/MyProfilePage.jsx */
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-  ShieldCheck, CalendarPlus, Building2,
-  Smartphone, User, Cake, Phone, Lock, HeartPulse, Stethoscope, Droplet, Flag, Briefcase, MapPin,
-  Baby, Heart, Users, UserRound,
-} from "lucide-react";
+import { Baby, Briefcase, Building2, Cake, CalendarPlus, Droplet, Flag, Heart, HeartPulse, KeyRound, Lock, MapPin, Phone, PhoneCall, ShieldCheck, Smartphone, Stethoscope, User, UserRound, Users } from "lucide-react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import ProfilePhotoUpload from "../../components/common/ProfilePhotoUpload";
@@ -36,7 +32,7 @@ const FIELD_LABELS = {
 };
 const RelationProblem = ({ text }) => (text ? <div role="alert" style={{ fontSize: "var(--font-size-sm)", marginTop: 6, fontWeight: 600, color: "var(--color-error)" }}>{text}</div> : null);
 const shownValue = (key, v) => (!v ? "—" : key === "gender" ? ({ M: "Male", F: "Female", O: "Other" }[v] || v) : v);
-const PROFILE_TABS = [["personal", "Personal Details"], ["emergency", "Emergency Contact"], ["family", "Family Members"], ["providers", "Linked Hospitals"], ["security", "Password & Account"]];
+const PROFILE_TABS = [["personal", "Personal Details", User], ["emergency", "Emergency Contact", PhoneCall], ["family", "Family Members", Users], ["providers", "Linked Hospitals", Building2], ["security", "Password & Account", KeyRound]];
 const cardStyle = { padding: 0, marginTop: 16, overflow: "hidden" };
 
 const EMPTY_PW = { current_password: "", new_password: "", confirm_password: "" };
@@ -186,7 +182,7 @@ export default function MyProfilePage() {
   // What is sent for a new member: their details and an address (ours, or the one typed in).
   function newMemberPayload() {
     const address = memberForm.addressMode === "same" ? Object.fromEntries(ADDRESS_KEYS.map(k => [k, form[k] || ""])) : Object.fromEntries(ADDRESS_KEYS.map(k => [k, memberForm[k] || ""]));
-    const { addressMode, ...person } = memberForm;                // eslint-disable-line no-unused-vars
+    const { addressMode, ...person } = memberForm;                 
     return { ...person, ...address };
   }
 
@@ -503,13 +499,9 @@ export default function MyProfilePage() {
         </div>
 
         {/* Section tabs: one section at a time instead of one long page */}
-        <nav role="tablist" aria-label="Profile sections" style={{ display: "flex", gap: 4, overflowX: "auto", borderBottom: "1px solid var(--color-border)", marginTop: 16 }}>
-          {PROFILE_TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{
-              padding: "10px 16px", fontSize: "var(--font-size-base)", whiteSpace: "nowrap", background: "none", border: "none", cursor: "pointer",
-              fontWeight: tab === id ? 600 : 500, color: tab === id ? "var(--color-primary-text, var(--color-primary))" : "var(--color-text-muted)",
-              borderBottom: "2px solid " + (tab === id ? "var(--color-primary)" : "transparent"), marginBottom: -1,
-            }}>{label}</button>
+        <nav className="app-tabs" role="tablist" aria-label="Profile sections" style={{ marginTop: 16, marginBottom: 0 }}>
+          {PROFILE_TABS.map(([id, label, Icon]) => (
+            <button key={id} type="button" role="tab" className="app-tab" aria-selected={tab === id} onClick={() => setTab(id)}><Icon size={15} aria-hidden="true" />{label}</button>
           ))}
         </nav>
 
@@ -554,7 +546,7 @@ export default function MyProfilePage() {
               onPhotoChanged={(newPhoto) => { setProfile(p => ({ ...p, photo: newPhoto })); refreshUser(); }}
               onEmailChanged={(email) => setProfile(p => ({ ...p, email }))} />
             <form onSubmit={handleSubmit}>
-                <FormSection icon={User} title="Basic information" cols={240}>
+                <FormSection icon={User} title="Basic information" cols={340}>
                   <IconInput icon={User} label="Full name" value={form.full_name} onChange={set("full_name")} required />
                   <IconInput icon={Smartphone} label="Mobile" inputMode="numeric" value={form.mobile} onChange={set("mobile")} placeholder="9876543210" />
                   <ChipSelect label="Gender" span={false} value={form.gender} onChange={v => setForm(f => ({ ...f, gender: v }))}

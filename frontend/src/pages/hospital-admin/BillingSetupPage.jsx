@@ -1,5 +1,6 @@
 /** pages/hospital-admin/BillingSetupPage.jsx — what the hospital charges: the price list, consultation tax, and the billing lists. */
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { DropdownListEditor } from "../../components/hospital-admin/DropdownListEditor";
 import { useSearchParams } from "react-router-dom";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
@@ -27,12 +28,8 @@ const cardTitle = { fontSize: 14.5, fontWeight: 650, margin: 0 };
 
 // ── Styles that inline style objects cannot express: tabs, focus rings, the phone layout, touch-size targets ──
 const CSS = `
-.bs-tabs{display:flex;gap:4px;border-bottom:1px solid var(--color-border);overflow-x:auto;overflow-y:hidden;margin:0 0 20px;scrollbar-width:thin}
-.bs-tab{display:inline-flex;align-items:center;gap:8px;padding:0 16px;min-height:46px;background:none;border:none;border-bottom:2px solid transparent;cursor:pointer;font-size:13.5px;font-weight:600;color:var(--color-text-secondary);white-space:nowrap;border-radius:8px 8px 0 0}
-.bs-tab:hover{background:var(--color-table-header)}
-.bs-tab[aria-selected="true"]{color:var(--color-primary);border-bottom-color:var(--color-primary)}
 .bs-dot{width:8px;height:8px;border-radius:50%;background:var(--color-warning,#d97706);flex-shrink:0}
-.bs-tab:focus-visible,.bs-switch:focus-visible,.bs-cellbtn:focus-visible,.bs-icon:focus-visible,.bs-chip:focus-visible,.bs-linkbtn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+.bs-switch:focus-visible,.bs-cellbtn:focus-visible,.bs-icon:focus-visible,.bs-chip:focus-visible,.bs-linkbtn:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
 .bs-switch{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 2px;background:none;border:none;cursor:pointer;font-size:13px;font-weight:600;color:var(--color-text-secondary)}
 .bs-track{position:relative;width:42px;height:24px;border-radius:12px;background:var(--color-border);transition:background .15s;flex-shrink:0}
 .bs-track[data-on="true"]{background:var(--color-primary)}
@@ -56,19 +53,16 @@ const CSS = `
 .bs-only-mobile{display:none}
 .bs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .bs-skel{border-radius:8px;background:var(--color-border);opacity:.6}
-.bs-intro summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--color-primary);min-height:32px}
 @media (max-width:639px){
   .bs-table{display:none}
   .bs-cards{display:block}
   .bs-only-mobile{display:block}
   .bs-hide-mobile{display:none}
-  .bs-tab{padding:0 12px}
 }
 @media (pointer:coarse){
   .bs-icon{width:44px;height:44px}
   .bs-cellbtn{min-height:44px}
   .bs-chip{min-height:44px}
-  .bs-intro summary{min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){.bs-track,.bs-knob,.bs-cellbtn svg{transition:none}}
 `;
@@ -160,18 +154,6 @@ function SettingsSkeleton() {
           <div className="bs-skel" style={{ height: 38, width: "50%" }} />
         </div>
       ))}
-    </div>
-  );
-}
-
-function TabIntro({ icon: Icon, title, children }) {
-  return (
-    <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
-      <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, background: "var(--color-primary-light)", color: "var(--color-primary)", display: "grid", placeItems: "center", flexShrink: 0 }}><Icon size={17} /></span>
-      <div>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 650 }}>{title}</h2>
-        <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 2, lineHeight: 1.5, maxWidth: 680 }}>{children}</div>
-      </div>
     </div>
   );
 }
@@ -281,7 +263,6 @@ function FeesTab({ bs, announce, onDirty, goToPrices }) {
 
   return (
     <form onSubmit={form.submit} noValidate>
-      <TabIntro icon={Receipt} title="Consultation tax">The tax added to a doctor's consultation fee when the consultation bill is made automatically.</TabIntro>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16, alignItems: "start" }}>
         <div style={cardStyle}>
           <h3 style={cardTitle}>Consultation tax rate</h3>
@@ -690,15 +671,11 @@ function ServiceCatalog({ categories, onCategoriesChanged, announce, goToLists }
 
   return (
     <div>
-      <TabIntro icon={Tag} title="Price list">
-        {loading ? "Loading…" : `${services.length} ${services.length === 1 ? "service" : "services"}. Front desk picks from these when billing a patient. Click a price or tax to change it right here.`}
-      </TabIntro>
-
       <section className="card" aria-label="Price list" style={{ padding: 0, overflow: "hidden" }}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "14px 20px" }}>
           <div style={{ position: "relative", flex: "1 1 240px", minWidth: 0 }}>
             <Search size={15} aria-hidden="true" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
-            <input ref={searchRef} aria-label="Search services (press / to jump here)" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder="Search by name or code"
+            <input ref={searchRef} aria-label="Search services (press / to jump here)" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder={loading ? "Search by name or code" : `Search ${services.length} ${services.length === 1 ? "service" : "services"} by name or code`}
               style={{ ...inputStyle, width: "100%", paddingLeft: 34, minHeight: 40 }} />
           </div>
           <select className="bs-only-mobile" aria-label="Sort services" value={`${sort.field}:${sort.dir}`} style={{ ...inputStyle, minHeight: 40 }}
@@ -1086,10 +1063,14 @@ function ManagedList({ cfg, onChanged, announce }) {
 function ListsTab({ onCategoriesChanged, announce }) {
   return (
     <div>
-      <TabIntro icon={ListChecks} title="Categories & payment modes">The lists your price list and your front desk choose from.</TabIntro>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))", gap: 20, alignItems: "stretch" }}>
         <ManagedList cfg={CATEGORY_LIST} onChanged={onCategoriesChanged} announce={announce} />
         <ManagedList cfg={PAYMENT_LIST} announce={announce} />
+        <div style={cardStyle}>
+          <h3 style={cardTitle}>Appointment types</h3>
+          <div style={{ ...hintStyle, marginBottom: 14 }}>OPD, Follow-up and Emergency come with the system and cannot be removed, because booking and consultation fees depend on them. Add your own, such as Teleconsult or Home visit.</div>
+          <DropdownListEditor title="Appointment Types" listEndpoint={API_ENDPOINTS.OPD.APPOINTMENT_TYPES} itemEndpoint={API_ENDPOINTS.OPD.APPOINTMENT_TYPE_ITEM} identityField="name" />
+        </div>
       </div>
     </div>
   );
@@ -1099,7 +1080,7 @@ function ListsTab({ onCategoriesChanged, announce }) {
 const TABS = [
   { key: "prices",    label: "Price list",                  icon: Tag },
   { key: "fees",      label: "Consultation tax",             icon: Receipt },
-  { key: "lists",     label: "Categories & payment modes",  icon: ListChecks },
+  { key: "lists",     label: "Categories, modes & visit types", icon: ListChecks },
 ];
 
 export default function BillingSetupPage() {
@@ -1148,24 +1129,13 @@ export default function BillingSetupPage() {
         <style>{CSS}</style>
         <div className="bs-sr" role="status" aria-live="polite">{live}</div>
 
-        <div className="bs-intro" style={{ margin: "-8px 0 16px", maxWidth: 720 }}>
-          <p style={{ margin: "0 0 4px", fontSize: 13.5, color: "var(--color-text-muted)", lineHeight: 1.55 }}>
-            Set what your hospital charges. Changes apply to new bills; bills already made keep the prices they were made with.
-          </p>
-          <details>
-            <summary><Info size={14} aria-hidden="true" /> How bills work</summary>
-            <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--color-text-muted)", lineHeight: 1.55 }}>
-              Bill stages are fixed by the system: Draft, Issued, Paid, Partially paid and Cancelled.
-            </p>
-          </details>
-        </div>
 
-        <div className="bs-tabs" role="tablist" aria-label="Billing setup sections">
+        <div className="app-tabs" role="tablist" aria-label="Billing setup sections">
           {TABS.map((t, i) => {
             const Icon = t.icon;
             const unsaved = (t.key === "fees" && dirty.fees);
             return (
-              <button key={t.key} ref={el => { tabRefs.current[t.key] = el; }} type="button" role="tab" id={`bs-tab-${t.key}`} className="bs-tab"
+              <button key={t.key} ref={el => { tabRefs.current[t.key] = el; }} type="button" role="tab" id={`bs-tab-${t.key}`} className="app-tab"
                 aria-selected={tab === t.key} aria-controls={`bs-panel-${t.key}`} tabIndex={tab === t.key ? 0 : -1}
                 onClick={() => setTab(t.key)} onKeyDown={e => onTabKey(e, i)}>
                 <Icon size={15} aria-hidden="true" />{t.label}

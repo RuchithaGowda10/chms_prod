@@ -1,0 +1,44 @@
+/* styles/schedules.css — the hospital's vaccination schedule page when it has no schedule of its own yet. Class names start with vs-. */
+.vs-hero { display: flex; gap: 18px; align-items: center; padding: 22px 24px; margin-bottom: 22px; background: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 11%, var(--color-surface)), var(--color-surface) 70%); border: 1px solid var(--color-border); border-radius: 18px; box-shadow: var(--shadow-card); }
+.vs-hero-icon { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; flex-shrink: 0; background: var(--color-primary); color: #fff; }
+.vs-hero h2 { margin: 0; font-size: 19px; font-weight: 700; }
+.vs-hero p { margin: 5px 0 0; max-width: 760px; font-size: 14px; line-height: 1.6; color: var(--color-text-muted); }
+.vs-heading { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); }
+.vs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.vs-template { display: grid; gap: 14px; align-content: start; padding: 20px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-card); }
+.vs-template header { display: flex; gap: 14px; align-items: center; }
+.vs-template h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.vs-template p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--color-text-muted); }
+.vs-template-icon { width: 42px; height: 42px; }
+.vs-count { display: inline-block; margin-top: 4px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary-text, var(--color-primary)); }
+.vs-template .ad-btn { justify-self: start; }
+@media (max-width: 560px) { .vs-hero { flex-direction: column; align-items: flex-start; } }
+
+/* ── the rules of a schedule: one line each, open one to change it ───────────────────────────── */
+.vr-list-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.vr-list-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.vr-count { margin-left: 6px; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary-text, var(--color-primary)); }
+.vr-empty { padding: 30px; text-align: center; color: var(--color-text-muted); font-size: 13.5px; border: 1.5px dashed var(--color-border); border-radius: 14px; }
+.vr-rows { display: grid; gap: 8px; margin-bottom: 20px; }
+.vr-row { background: var(--color-surface); border: 1.5px solid var(--color-border); border-radius: 14px; transition: border-color .15s; }
+.vr-row--open { border-color: var(--color-primary); }
+.vr-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.vr-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: 12.5px; font-weight: 700; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary-text, var(--color-primary)); }
+.vr-summary { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; padding: 0; border: none; background: none; font: inherit; color: inherit; cursor: pointer; }
+.vr-summary b { font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vr-summary small { font-size: 12.5px; color: var(--color-text-muted); }
+.vr-dose { padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, var(--color-text) 7%, transparent); color: var(--color-text-secondary); }
+.vr-must { padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: var(--color-primary); color: #fff; flex-shrink: 0; }
+.vr-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.vr-actions .br-icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+.vr-body { padding: 4px 16px 16px 54px; display: grid; gap: 14px; }
+.vr-ages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.vr-check { display: inline-flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 600; cursor: pointer; width: fit-content; }
+.vr-check input { accent-color: var(--color-primary); width: 17px; height: 17px; }
+@media (max-width: 640px) { .vr-body { padding-left: 16px; } .vr-ages { grid-template-columns: 1fr; } .vr-must { display: none; } }
+
+/* ── the editor of one schedule ──────────────────────────────────────────────────────────────── */
+.vs-editor { padding: 22px 24px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-card); }
+.vs-editor-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.vs-editor-fields { margin-bottom: 22px; }
+.vs-editor-foot { display: flex; justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--color-border); }

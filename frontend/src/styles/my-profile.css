@@ -1,0 +1,49 @@
+/* styles/my-profile.css — a staff member's My Profile page. Class names start with mp-. Fields use the ad- classes from admin-ui.css. */
+.mp-page { width: 100%; display: grid; gap: 20px; }
+.mp-hero { position: relative; overflow: hidden; display: flex; align-items: center; gap: 22px; flex-wrap: wrap; padding: 26px 28px; background: linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 11%, var(--color-surface)), var(--color-surface) 70%); border: 1px solid var(--color-border); border-radius: 18px; box-shadow: var(--shadow-card); }
+.mp-hero-text { min-width: 0; flex: 1; }
+.mp-hero-text h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.mp-hero-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.mp-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: color-mix(in srgb, var(--color-text) 7%, transparent); color: var(--color-text-secondary); }
+.mp-chip--green { background: var(--color-primary-light, #e9f1ec); color: var(--color-primary-text, var(--color-primary)); }
+
+.mp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; align-items: start; }
+@media (max-width: 520px) { .mp-grid { grid-template-columns: 1fr; } }
+.mp-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; box-shadow: var(--shadow-card); padding: 22px 24px; display: grid; gap: 18px; min-width: 0; }
+.mp-card > header { display: flex; gap: 14px; align-items: flex-start; }
+.mp-card > header > div { flex: 1; min-width: 0; }
+.mp-card-icon { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex-shrink: 0; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary); }
+.mp-card h3 { margin: 0; font-size: 16px; font-weight: 650; }
+.mp-card header p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--color-text-muted); }
+.mp-edit { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 7px 14px; flex-shrink: 0; }
+.mp-hint { padding: 11px 14px; border-radius: 12px; font-size: 13px; line-height: 1.5; background: color-mix(in srgb, var(--color-warning, #d99a1a) 14%, transparent); }
+
+.mp-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.mp-detail { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 14px; min-width: 0; background: color-mix(in srgb, var(--color-text) 2.5%, var(--color-surface)); }
+.mp-detail-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary); }
+.mp-detail small, .mp-bio small { display: block; font-size: 12px; color: var(--color-text-muted); }
+.mp-detail b { display: block; margin-top: 1px; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.mp-unset { font-weight: 500 !important; color: var(--color-text-muted); }
+.mp-bio { grid-column: 1 / -1; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 14px; background: color-mix(in srgb, var(--color-text) 2.5%, var(--color-surface)); }
+.mp-bio p { margin: 3px 0 0; font-size: 14px; line-height: 1.6; }
+
+.mp-form { display: grid; gap: 16px; }
+.mp-segment { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.mp-segment button { height: 36px; border: none; border-radius: 9px; background: transparent; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--color-text-secondary); cursor: pointer; transition: background-color .15s, color .15s; }
+.mp-segment button[aria-checked="true"] { background: var(--color-primary); color: #fff; }
+.mp-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+.mp-hero::before { content: ""; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px; border-radius: 50%; background: color-mix(in srgb, var(--color-primary) 10%, transparent); pointer-events: none; }
+.mp-hero > * { position: relative; }
+.mp-col { display: grid; gap: 20px; align-content: start; min-width: 0; }
+.mp-show { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--color-text-secondary); cursor: pointer; width: fit-content; }
+.mp-show input { accent-color: var(--color-primary); }
+.mp-card { transition: box-shadow .2s; }
+.mp-card:hover { box-shadow: 0 6px 22px color-mix(in srgb, var(--color-text) 8%, transparent); }
+
+.mp-fees { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface)); }
+.mp-sign-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mp-sign { width: 150px; height: 64px; border: 1.5px solid var(--color-border); border-radius: 10px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-top: 6px; }
+.mp-sign-row .mp-sign { margin-top: 0; }
+.mp-sign img { max-width: 100%; max-height: 100%; }
+.mp-sign span { font-size: 12px; color: var(--color-text-muted); }
+.mp-bio small svg { vertical-align: -2px; margin-right: 3px; }

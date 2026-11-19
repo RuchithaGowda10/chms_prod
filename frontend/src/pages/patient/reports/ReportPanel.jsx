@@ -1,6 +1,6 @@
 /** The details of one report: Details · Preview · Activity, and what the patient can do about it. */
 import { useEffect, useState } from "react";
-import { Download, FileText, Image as ImageIcon, Lock, Unlock, X } from "lucide-react";
+import { Download, Eye, FileText, History, Image as ImageIcon, Lock, Unlock, X } from "lucide-react";
 import { useToast } from "../../../hooks/useToast";
 import { openPatientDocument, patientApi } from "../../../api/patient";
 import { chipsFor, fileKind, fmtDate, formatSize, stateOf, typeLabel } from "../../../utils/reports";
@@ -91,12 +91,9 @@ export default function ReportPanel({ doc, original, patientAwpid, priv, onLock,
         <button aria-label="Close details" onClick={onClose} style={iconBtn}><X size={18} /></button>
       </div>
 
-      <div role="tablist" style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--color-border)", marginBottom: 14 }}>
-        {[["details", "Details"], ["preview", "Preview"], ["activity", "Activity"]].map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            style={{ padding: "8px 14px", fontSize: "var(--font-size-base)", background: "none", border: "none", cursor: "pointer",
-                     borderBottom: `2px solid ${tab === id ? "var(--color-primary)" : "transparent"}`,
-                     color: tab === id ? "var(--color-primary)" : "var(--color-text-secondary)", fontWeight: tab === id ? 600 : 400 }}>{label}</button>
+      <div className="app-tabs" role="tablist" aria-label="Report sections" style={{ marginBottom: 14 }}>
+        {[["details", "Details", FileText], ["preview", "Preview", Eye], ["activity", "Activity", History]].map(([id, label, Icon]) => (
+          <button key={id} type="button" role="tab" className="app-tab" aria-selected={tab === id} onClick={() => setTab(id)}><Icon size={15} aria-hidden="true" />{label}</button>
         ))}
       </div>
 

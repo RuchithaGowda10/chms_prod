@@ -1,0 +1,38 @@
+/* styles/staff-dialog.css — the staff form (invite and edit) and the working-hours grid inside it. Names start with sd- and wh-. Fields and sections come from admin-ui.css. */
+.sd-readonly { background: color-mix(in srgb, var(--color-text) 4%, var(--color-surface)) !important; color: var(--color-text-secondary) !important; cursor: default; }
+.sd-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 14px; padding: 12px 14px; border: 1.5px solid var(--color-border); border-radius: 10px; max-height: 150px; overflow-y: auto; }
+.sd-checks label { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500 !important; cursor: pointer; }
+.sd-checks input { accent-color: var(--color-primary); width: 16px; height: 16px; }
+.sd-switch { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--color-primary-light, #e9f1ec); font-size: 14px; font-weight: 600; cursor: pointer; }
+.sd-switch input { accent-color: var(--color-primary); width: 18px; height: 18px; }
+.sd-switch small { font-weight: 400; color: var(--color-text-muted); }
+.sd-warn { color: var(--color-warning, #8a5a00); }
+.sd-result { display: grid; gap: 12px; padding-bottom: 8px; }
+.sd-result > div { display: grid; gap: 2px; }
+.sd-result small { font-size: 12px; color: var(--color-text-muted); }
+.sd-result b { font-size: 14.5px; }
+.sd-result-pw code { display: block; padding: 11px 14px; border-radius: 10px; border: 1.5px dashed var(--color-primary); background: var(--color-primary-light, #e9f1ec); font-size: 17px; letter-spacing: 1px; user-select: all; }
+.sd-result p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--color-text-muted); }
+
+.wh-grid { display: grid; gap: 8px; }
+.wh-day { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-primary-light, #e9f1ec); }
+.wh-day--off { background: color-mix(in srgb, var(--color-text) 3%, var(--color-surface)); }
+.wh-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wh-name { width: 96px; font-size: 13.5px; font-weight: 650; }
+.wh-day--off .wh-name { color: var(--color-text-muted); }
+.wh-switch { width: 36px; height: 20px; border-radius: 999px; border: none; padding: 0; background: var(--color-border-strong, #b8c4bd); cursor: pointer; position: relative; flex-shrink: 0; transition: background-color .15s; }
+.wh-switch span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: left .15s; }
+.wh-switch[aria-checked="true"] { background: var(--color-primary); }
+.wh-switch[aria-checked="true"] span { left: 18px; }
+.wh-times, .wh-assign { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--color-text-muted); }
+.wh-times input, .wh-assign input, .wh-assign select { height: 34px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--color-text); background: var(--color-surface); border: 1.5px solid var(--color-border); border-radius: 9px; outline: none; }
+.wh-times input:focus, .wh-assign input:focus, .wh-assign select:focus { border-color: var(--color-primary); }
+.wh-off { font-size: 13px; color: var(--color-text-muted); }
+.wh-rooms { margin-top: 9px; padding-left: 110px; display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+@media (max-width: 560px) { .wh-rooms { padding-left: 0; } }
+.wh-block { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--color-surface); border: 1px solid var(--color-border); }
+.wh-block button { display: inline-flex; border: none; background: none; padding: 0; cursor: pointer; color: var(--color-text-muted); }
+.wh-add { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; border: 1px dashed var(--color-primary); background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--color-primary-text, var(--color-primary)); cursor: pointer; }
+.wh-small { font-size: 12px; padding: 5px 12px; }
+.wh-note { font-size: 12.5px; color: var(--color-text-muted); }
+.sd-note { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--color-text) 5%, transparent); font-size: 13.5px; line-height: 1.55; color: var(--color-text-secondary); }

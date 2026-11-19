@@ -4,6 +4,7 @@
 // <HealthJourney http={axiosInstance} children={[{id, name}]} view="doctor" />   // adds the Clinical tab
 //
 // deps: react >= 17, echarts 5, echarts-for-react
+import { Activity, ClipboardList, FileText, History, Pill, Ruler, Syringe, Thermometer } from "lucide-react";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { makePedsApi } from './api';
 import { useClientPaging } from '../../hooks/usePagedApi';
@@ -16,6 +17,8 @@ import MedicinesPanel, { AllergyBanner } from './MedicinesPanel';
 import TimelineChart from './TimelineChart';
 import VitalsChart from './VitalsChart';
 import './healthJourney.css';
+
+const TAB_ICONS = { clinical: ClipboardList, timeline: History, conditions: Activity, medicines: Pill, vitals: Thermometer, growth: Ruler, vaccines: Syringe };
 
 const PERIODS = [
   { key: '6m', label: '6 months', months: 6 },
@@ -168,10 +171,10 @@ export default function HealthJourney({ http, children, initialChildId, initialP
           <SummaryTiles s={payload.summary} doctor={doctor} adult={adult} />
           {payload.notes.map((n) => <p key={n} className="dhj-callout">{n}</p>)}
 
-          <div className="dhj-tabs" role="tablist">
-            {tabs.map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
-            ))}
+          <div className="app-tabs" role="tablist" aria-label="Clinical timeline sections">
+            {tabs.map(([k, l]) => { const Icon = TAB_ICONS[k] || FileText; return (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className="app-tab" onClick={() => setTab(k)}><Icon size={15} aria-hidden="true" />{l}</button>
+            ); })}
           </div>
 
           {tab === 'clinical' && doctor && (

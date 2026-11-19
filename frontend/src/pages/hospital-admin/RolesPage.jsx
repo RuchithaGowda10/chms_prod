@@ -1,34 +1,16 @@
-/** pages/hospital-admin/RolesPage.jsx */
+/** pages/hospital-admin/RolesPage.jsx — user groups: a role plus the modules it may use. One card per group. */
 
 import { useState, useEffect, useCallback } from "react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
+import { Dialog, Section, Field } from "../../components/common/Dialog";
 import apiClient      from "../../services/api.client";
 import { useToast }   from "../../hooks/useToast";
 import { usePermissions } from "../../hooks/usePermissions";
 import API_ENDPOINTS  from "../../config/api.config";
-
-function Modal({ title, children, onClose }) {
-  return (
-    <div style={{
-      position: "fixed", inset: 0, zIndex: 1000,
-      background: "rgba(0,0,0,0.45)",
-      display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-    }}>
-      <div style={{
-        background: "var(--color-surface)", borderRadius: 16,
-        width: "100%", maxWidth: 560, maxHeight: "88vh", overflowY: "auto",
-        padding: 32, boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24 }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
-          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "var(--color-text-muted)" }}>✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
+import { Lock, Pencil, Plus, ShieldCheck, Trash2, UserCog } from "lucide-react";
+import "../../styles/branches.css";
+import "../../styles/roles.css";
 
 const ROLE_OPTIONS = [
   { key: "doctor",         label: "Doctor" },
@@ -36,208 +18,147 @@ const ROLE_OPTIONS = [
   { key: "front_desk",     label: "Front Desk" },
   { key: "hospital_admin", label: "All (single user, every module)" },
 ];
+const roleLabel = (key) => ROLE_OPTIONS.find((o) => o.key === key)?.label || key;
+const moduleName = (code) => String(code).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-function RoleForm({ initial, permissions, onSave, onCancel, saving }) {
+function GroupDialog({ initial, permissions, onSave, onClose, saving }) {
   const [name, setName] = useState(initial?.name || "");
   const [role, setRole] = useState(initial?.role || "doctor");
   const [codes, setCodes] = useState(new Set(initial?.permission_codes || []));
-
-  function toggle(code) {
-    setCodes(prev => {
-      const next = new Set(prev);
-      next.has(code) ? next.delete(code) : next.add(code);
-      return next;
-    });
-  }
-
-  const inputStyle = {
-    width: "100%", boxSizing: "border-box",
-    border: "1.5px solid var(--color-border)", borderRadius: 8,
-    padding: "9px 12px", fontSize: 14,
-    background: "var(--color-surface)", color: "var(--color-text)", outline: "none",
-  };
-  const labelStyle = { display: "block", fontSize: 13, fontWeight: 600, marginBottom: 5 };
+  const formId = "group-form";
+  const toggle = (code) => setCodes((prev) => { const next = new Set(prev); if (next.has(code)) next.delete(code); else next.add(code); return next; });
 
   return (
-    <form onSubmit={e => { e.preventDefault(); onSave({ name, role, modules: Array.from(codes) }); }}>
-      <div style={{ display: "grid", gap: 14, marginBottom: 16 }}>
-        <div>
-          <label style={labelStyle}>Group Name *</label>
-          <input style={inputStyle} value={name} onChange={e => setName(e.target.value)}
-            placeholder="e.g. Ward Nurses" required />
-        </div>
-        <div>
-          <label style={labelStyle}>Role *</label>
-          <select style={inputStyle} value={role} onChange={e => setRole(e.target.value)}>
-            {ROLE_OPTIONS.map(opt => <option key={opt.key} value={opt.key}>{opt.label}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <label style={labelStyle}>Modules</label>
-      <div style={{
-        border: "1.5px solid var(--color-border)", borderRadius: 8, padding: "10px 14px",
-        maxHeight: 260, overflowY: "auto", display: "grid", gap: 8,
-      }}>
-        {permissions.map(p => (
-          <label key={p.code} style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, cursor: "pointer" }}>
-            <input type="checkbox" checked={codes.has(p.code)} onChange={() => toggle(p.code)} style={{ marginTop: 2 }} />
-            <span>
-              <div style={{ fontWeight: 600 }}>{p.code}</div>
-              {p.description && <div style={{ color: "var(--color-text-muted)", fontSize: 12 }}>{p.description}</div>}
-            </span>
-          </label>
-        ))}
-      </div>
-
-      <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
-        <button type="button" onClick={onCancel}
-          style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: "1.5px solid var(--color-border)", background: "none", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
-          Cancel
-        </button>
-        <button type="submit" disabled={saving} className="btn-primary" style={{ flex: 2 }}>
-          {saving ? "Saving…" : (initial ? "Save Changes" : "Create User Group")}
-        </button>
-      </div>
-    </form>
+    <Dialog
+      title={initial ? `Edit ${initial.name}` : "Add a user group"} icon={UserCog} size="lg" busy={saving} onClose={onClose}
+      subtitle="A user group is a role, plus the parts of the system its people may open."
+      footer={<>
+        <span className="ad-foot-note">{codes.size} of {permissions.length} modules selected</span>
+        <button type="button" className="btn-outline ad-btn" onClick={onClose} disabled={saving}>Cancel</button>
+        <button type="submit" form={formId} className="btn-primary ad-btn" disabled={saving || !name.trim()}>{saving ? "Saving…" : initial ? "Save changes" : "Create group"}</button>
+      </>}
+    >
+      <form id={formId} onSubmit={(e) => { e.preventDefault(); onSave({ name, role, modules: Array.from(codes) }); }}>
+        <Section title="Who">
+          <Field label="Group name" required>{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ward nurses" required maxLength={100} />}</Field>
+          <Field label="Role" required hint="What kind of work these people do.">{(id) => (
+            <select id={id} value={role} onChange={(e) => setRole(e.target.value)}>{ROLE_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select>
+          )}</Field>
+        </Section>
+        <section className="ad-section">
+          <div className="ad-section-head rl-modules-head">
+            <div><h3>Modules they can open</h3><p>Leave all unticked to use the usual modules of the role.</p></div>
+            <div className="rl-quick">
+              <button type="button" className="br-link" onClick={() => setCodes(new Set(permissions.map((p) => p.code)))}>Select all</button>
+              <button type="button" className="br-link" onClick={() => setCodes(new Set())}>Clear</button>
+            </div>
+          </div>
+          <div className="rl-modules">
+            {permissions.map((p) => (
+              <label key={p.code} className="rl-module" data-on={codes.has(p.code) ? "true" : undefined}>
+                <input type="checkbox" checked={codes.has(p.code)} onChange={() => toggle(p.code)} />
+                <span><b>{moduleName(p.code)}</b>{p.description && <small>{p.description}</small>}</span>
+              </label>
+            ))}
+          </div>
+        </section>
+      </form>
+    </Dialog>
   );
 }
 
 export default function RolesPage() {
-  const api = apiClient;
   const { toastSuccess, toastApiError } = useToast();
   const { permissions: subPermissions } = usePermissions();
   const canCustomRoles = !!subPermissions?.feat_custom_roles;
 
-  const [roles, setRoles] = useState([]);
+  const [roles, setRoles] = useState(null);
   const [catalog, setCatalog] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [modal, setModal] = useState(null);
-  const [editing, setEditing] = useState(null);
+  const [dialog, setDialog] = useState(null);                 // "create" or the group being edited
+  const [removing, setRemoving] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      const [rolesRes, permsRes] = await Promise.all([
-        api.get(API_ENDPOINTS.ORG.ROLES),
-        api.get(API_ENDPOINTS.ORG.PERMISSIONS),
-      ]);
+      const [rolesRes, permsRes] = await Promise.all([apiClient.get(API_ENDPOINTS.ORG.ROLES), apiClient.get(API_ENDPOINTS.ORG.PERMISSIONS)]);
       setRoles(rolesRes.data?.data || []);
       setCatalog(permsRes.data?.data || []);
     } catch { setRoles([]); setCatalog([]); }
-    finally { setLoading(false); }
-  }, [api]);
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
-
-  async function handleCreate(form) {
+  async function save(form) {
+    const editing = dialog && dialog !== "create" ? dialog : null;
     setSaving(true);
     try {
-      await api.post(API_ENDPOINTS.ORG.ROLES, form);
-      toastSuccess(`User group "${form.name}" created.`);
-      setModal(null); fetchData();
-    } catch (err) { toastApiError(err, "Failed to create the user group."); }
+      if (editing) await apiClient.patch(API_ENDPOINTS.ORG.ROLE(editing.user_group_id), form);
+      else await apiClient.post(API_ENDPOINTS.ORG.ROLES, form);
+      toastSuccess(editing ? "User group updated." : `User group "${form.name}" created.`);
+      setDialog(null); load();
+    } catch (err) { toastApiError(err, editing ? "Could not update the user group." : "Could not create the user group."); }
     finally { setSaving(false); }
   }
 
-  async function handleUpdate(form) {
+  async function remove() {
     setSaving(true);
     try {
-      await api.patch(API_ENDPOINTS.ORG.ROLE(editing.user_group_id), form);
-      toastSuccess("User group updated.");
-      setModal(null); setEditing(null); fetchData();
-    } catch (err) { toastApiError(err, "Failed to update the user group."); }
-    finally { setSaving(false); }
-  }
-
-  async function handleDelete(role) {
-    if (!confirm(`Delete user group "${role.name}"?`)) return;
-    try {
-      await api.delete(API_ENDPOINTS.ORG.ROLE(role.user_group_id));
+      await apiClient.delete(API_ENDPOINTS.ORG.ROLE(removing.user_group_id));
       toastSuccess("User group deleted.");
-      fetchData();
-    } catch (err) { toastApiError(err, "Failed to delete the user group."); }
+      setRemoving(null); load();
+    } catch (err) { toastApiError(err, "Could not delete the user group."); }
+    finally { setSaving(false); }
   }
-
-  const roleLabel = key => ROLE_OPTIONS.find(o => o.key === key)?.label || key;
 
   return (
     <AppShell>
-      <PageShell title="User Groups">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, gap: 12, flexWrap: "wrap" }}>
-          <div style={{ fontSize: 13, color: "var(--color-text-muted)", maxWidth: 520 }}>
-            Every hospital starts with one user group per role. On the enterprise plan you can add more groups,
-            each with a role and the modules it may use.
-          </div>
-          <button className="btn-primary" onClick={() => setModal("create")} disabled={!canCustomRoles}
-            title={!canCustomRoles ? "Extra user groups require the enterprise plan. Upgrade to add one." : undefined}
-            style={!canCustomRoles ? { opacity: 0.5, cursor: "not-allowed" } : undefined}>
-            + Add User Group
-          </button>
-        </div>
+      <PageShell
+        title="User Groups"
+        action={<button type="button" className="btn-primary ad-btn" onClick={() => setDialog("create")} disabled={!canCustomRoles}
+          title={!canCustomRoles ? "Extra user groups need the enterprise plan." : undefined}><Plus size={16} aria-hidden="true" /> Add user group</button>}
+      >
+        <div className="ad-page">
+          {!canCustomRoles && (
+            <div className="ad-notice"><Lock size={16} aria-hidden="true" /> Your plan has one user group for each role. Upgrade to enterprise to add your own.</div>
+          )}
 
-        {!canCustomRoles && (
-          <div style={{
-            display: "flex", alignItems: "center", gap: 10, padding: "12px 18px", borderRadius: 12,
-            background: "var(--color-warning-light)", color: "var(--color-warning)", marginBottom: 20, fontSize: 13.5, fontWeight: 600,
-          }}>
-            Extra user groups aren't included on your current plan. Upgrade to enterprise to add groups beyond the defaults.
-          </div>
-        )}
-
-        {loading ? (
-          <div style={{ textAlign: "center", padding: 60, color: "var(--color-text-muted)" }}>Loading…</div>
-        ) : (
-          <>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {roles.map(role => (
-                <div key={role.user_group_id} className="card" style={{ padding: "16px 20px" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>{role.name}</div>
-                      <div style={{ fontSize: 12, color: "var(--color-primary)", fontWeight: 600, marginTop: 4 }}>
-                        Role: {roleLabel(role.role)}{role.is_active ? "" : " · switched off"}
-                      </div>
+          {roles === null ? (
+            <div className="br-muted" style={{ padding: 40, textAlign: "center" }}>Loading…</div>
+          ) : (
+            <div className="ad-card-grid rl-grid">
+              {roles.map((g) => (
+                <article key={g.user_group_id} className="rl-card">
+                  <header className="rl-head">
+                    <span className="ad-stat-icon rl-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
+                    <div className="rl-title">
+                      <h3>{g.name}</h3>
+                      <span className="rl-role">{roleLabel(g.role)}{g.is_active ? "" : " · switched off"}</span>
                     </div>
-                    <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-                      <button onClick={() => { setEditing(role); setModal("edit"); }} disabled={!canCustomRoles}
-                        style={{ padding: "6px 14px", borderRadius: 8, border: "1.5px solid var(--color-border)", background: "none", cursor: canCustomRoles ? "pointer" : "not-allowed", opacity: canCustomRoles ? 1 : 0.5, fontSize: 13, fontWeight: 600 }}>
-                        Edit
-                      </button>
-                      <button onClick={() => handleDelete(role)} disabled={!canCustomRoles}
-                        style={{ padding: "6px 14px", borderRadius: 8, border: "1.5px solid var(--color-error)", background: "none", cursor: canCustomRoles ? "pointer" : "not-allowed", opacity: canCustomRoles ? 1 : 0.5, fontSize: 13, fontWeight: 600, color: "var(--color-error)" }}>
-                        Delete
-                      </button>
+                    <div className="br-card-actions">
+                      <button type="button" className="br-icon-btn" onClick={() => setDialog(g)} disabled={!canCustomRoles} aria-label={`Edit ${g.name}`} title={canCustomRoles ? "Edit" : "Needs the enterprise plan"}><Pencil size={15} aria-hidden="true" /></button>
+                      <button type="button" className="br-icon-btn br-icon-btn--danger" onClick={() => setRemoving(g)} disabled={!canCustomRoles} aria-label={`Delete ${g.name}`} title={canCustomRoles ? "Delete" : "Needs the enterprise plan"}><Trash2 size={15} aria-hidden="true" /></button>
                     </div>
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                    {role.permission_codes.length === 0 ? (
-                      <span style={{ fontSize: 12, color: "var(--color-text-muted)", fontStyle: "italic" }}>Uses the default modules of its role.</span>
-                    ) : role.permission_codes.map(code => (
-                      <span key={code} style={{
-                        padding: "3px 10px", borderRadius: 20, fontSize: 12,
-                        background: "var(--color-bg)", border: "1px solid var(--color-border)",
-                      }}>{code}</span>
-                    ))}
-                  </div>
-                </div>
+                  </header>
+                  {g.permission_codes.length === 0 ? (
+                    <p className="br-muted rl-default">Uses the usual modules of its role.</p>
+                  ) : (
+                    <div className="br-tags">{g.permission_codes.map((c) => <span key={c} className="br-tag">{moduleName(c)}</span>)}</div>
+                  )}
+                </article>
               ))}
             </div>
-          </>
-        )}
+          )}
 
-        {modal === "create" && (
-          <Modal title="Add User Group" onClose={() => setModal(null)}>
-            <RoleForm permissions={catalog} onSave={handleCreate} onCancel={() => setModal(null)} saving={saving} />
-          </Modal>
-        )}
-        {modal === "edit" && editing && (
-          <Modal title={`Edit — ${editing.name}`} onClose={() => { setModal(null); setEditing(null); }}>
-            <RoleForm initial={editing} permissions={catalog} onSave={handleUpdate}
-              onCancel={() => { setModal(null); setEditing(null); }} saving={saving} />
-          </Modal>
-        )}
+          {dialog && <GroupDialog initial={dialog === "create" ? null : dialog} permissions={catalog} saving={saving} onSave={save} onClose={() => setDialog(null)} />}
+          {removing && (
+            <Dialog title="Delete this user group?" icon={Trash2} size="sm" busy={saving} onClose={() => setRemoving(null)}
+              subtitle={`"${removing.name}" will be deleted. People in it lose the modules it gave them.`}
+              footer={<>
+                <button type="button" className="btn-outline ad-btn" onClick={() => setRemoving(null)} disabled={saving}>Keep it</button>
+                <button type="button" className="ad-btn ad-btn--danger btn-primary" onClick={remove} disabled={saving}>{saving ? "Deleting…" : "Delete group"}</button>
+              </>}
+            ><p className="br-muted" style={{ margin: "0 0 12px" }}>This cannot be undone.</p></Dialog>
+          )}
+        </div>
       </PageShell>
     </AppShell>
   );

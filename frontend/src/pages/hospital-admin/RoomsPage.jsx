@@ -3,17 +3,22 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
+import { Dialog } from "../../components/common/Dialog";
 import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import { useApi }    from "../../hooks/useApi";
 import API_ENDPOINTS from "../../config/api.config";
+import "../../styles/compliance.css";
+import "../../styles/branches.css";
+import "../../styles/rooms.css";
 import { DropdownListEditor } from "../../components/hospital-admin/DropdownListEditor";
 import { KebabMenu } from "../../components/hospital-admin/KebabMenu";
 import {
   Building2, DoorOpen, BedDouble, Bed as BedIcon, Tag, HelpCircle,
   ChevronRight, ChevronDown, ChevronLeft, Search, Pencil, Download, ListChecks,
-  Check, X,
+  Check, X, Plus,
 } from "lucide-react";
+import "../../styles/admin-ui.css";
 
 const EMPTY_ROOM = { branch: "", floor_obj: "", name: "", room_type: "consultation", department: "" };
 const EMPTY_FLOOR = { branch: "", name: "", level: "0" };
@@ -44,27 +49,8 @@ function ordinal(n) {
   return `${n}th`;
 }
 
-function Modal({ title, children, onClose, width = 480 }) {
-  return (
-    <div style={{
-      position: "fixed", inset: 0, zIndex: 1000,
-      background: "rgba(0,0,0,0.45)",
-      display: "flex", alignItems: "center", justifyContent: "center", padding: 24,
-    }}>
-      <div style={{
-        background: "var(--color-surface)", borderRadius: 16,
-        width: "100%", maxWidth: width, padding: 32,
-        boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
-        maxHeight: "90vh", overflowY: "auto",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24 }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
-          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "var(--color-text-muted)" }}>✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
+function Modal({ title, children, onClose, width = 480, icon }) {
+  return <Dialog title={title} icon={icon || DoorOpen} size={width > 520 ? "lg" : "md"} onClose={onClose}>{children}</Dialog>;
 }
 
 function Field({ label, value, onChange, placeholder, required, type = "text", children, ...inputProps }) {
@@ -109,14 +95,9 @@ function Select({ label, value, onChange, options, required, hint }) {
 
 function ModalActions({ onCancel, saving, disabled, submitLabel }) {
   return (
-    <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
-      <button type="button" onClick={onCancel}
-        style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: "1.5px solid var(--color-border)", background: "none", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
-        Cancel
-      </button>
-      <button type="submit" disabled={saving || disabled} className="btn-primary" style={{ flex: 2 }}>
-        {saving ? "Saving…" : submitLabel}
-      </button>
+    <div className="ad-sticky-actions">
+      <button type="button" className="btn-outline ad-btn" onClick={onCancel} disabled={saving}>Cancel</button>
+      <button type="submit" disabled={saving || disabled} className="btn-primary ad-btn">{saving ? "Saving…" : submitLabel}</button>
     </div>
   );
 }
@@ -186,23 +167,6 @@ function Pagination({ page, pageCount, onChange }) {
         style={{ width: 28, height: 28, borderRadius: 7, border: "1.5px solid var(--color-border)", background: "none", cursor: page >= pageCount ? "default" : "pointer", opacity: page >= pageCount ? 0.4 : 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <ChevronRight size={14} />
       </button>
-    </div>
-  );
-}
-
-function StatCard({ icon: Icon, value, label, iconBg, iconColor }) {
-  return (
-    <div className="card" style={{ padding: "14px 18px", display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
-      <div style={{
-        width: 40, height: 40, borderRadius: 10, background: iconBg || "var(--color-primary-light)",
-        display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-      }}>
-        <Icon size={19} style={{ color: iconColor || "var(--color-primary)" }} />
-      </div>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
-        <div style={{ fontSize: 11.5, color: "var(--color-text-muted)", marginTop: 2, whiteSpace: "nowrap" }}>{label}</div>
-      </div>
     </div>
   );
 }
@@ -414,51 +378,27 @@ function RoomsTable({ rooms, roomTypes, onEdit, onDeactivate }) {
         </div>
       ) : (
         <>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr style={{ borderBottom: "1.5px solid var(--color-border)" }}>
-                  {["Room", "Room Type", "Actions"].map((h, i) => (
-                    <th key={h} style={{
-                      textAlign: i === 2 ? "right" : "left", padding: "0 8px 10px", fontSize: 11, fontWeight: 700,
-                      color: "var(--color-text-muted)", letterSpacing: "0.04em", textTransform: "uppercase",
-                    }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map(room => {
-                  const meta = roomTypeMeta(room.room_type, roomTypes);
-                  return (
-                    <tr key={room.room_id} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                      <td style={{ padding: "12px 8px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          <div style={{ width: 30, height: 30, borderRadius: 8, background: "var(--color-bg)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                            <DoorOpen size={14} style={{ color: "var(--color-text-muted)" }} />
-                          </div>
-                          <div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                              <span style={{ fontWeight: 700, fontSize: 13.5 }}>{room.name}</span>
-                            </div>
-                            {room.department_name && <div style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}>{room.department_name}</div>}
-                          </div>
-                        </div>
-                      </td>
-                      <td style={{ padding: "12px 8px" }}><Pill label={meta.label} bg={meta.bg} text={meta.text} /></td>
-                      <td style={{ padding: "12px 8px" }}>
-                        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4 }}>
-                          <button type="button" onClick={() => onEdit(room)} title="Edit"
-                            style={{ background: "none", border: "none", cursor: "pointer", padding: 6, color: "var(--color-text-muted)" }}>
-                            <Pencil size={14} />
-                          </button>
-                          <KebabMenu items={[{ label: "Remove Room", danger: true, onClick: () => onDeactivate(room) }]} />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="rm-grid">
+            {pageRows.map(room => {
+              const meta = roomTypeMeta(room.room_type, roomTypes);
+              return (
+                <article key={room.room_id} className={`rm-card${room.is_active ? "" : " rm-card--off"}`}>
+                  <span className="rm-icon"><DoorOpen size={18} aria-hidden="true" /></span>
+                  <div className="rm-main">
+                    <b>{room.name}</b>
+                    <div className="rm-meta">
+                      <Pill label={meta.label} bg={meta.bg} text={meta.text} />
+                      {room.department_name && <span>{room.department_name}</span>}
+                      {!room.is_active && <span className="rm-off">Inactive</span>}
+                    </div>
+                  </div>
+                  <div className="rm-actions">
+                    <button type="button" className="br-icon-btn" onClick={() => onEdit(room)} title="Edit" aria-label={`Edit ${room.name}`}><Pencil size={15} aria-hidden="true" /></button>
+                    <KebabMenu items={[{ label: "Remove Room", danger: true, onClick: () => onDeactivate(room) }]} />
+                  </div>
+                </article>
+              );
+            })}
           </div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 14 }}>
             <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
@@ -524,7 +464,7 @@ export default function RoomsPage() {
   }, [branchId]);
 
   const fetchRoomTypes = useCallback(() => {
-    apiClient.get(API_ENDPOINTS.BILLING.ROOM_TYPES)
+    apiClient.get(API_ENDPOINTS.ORG.ROOM_TYPES)
       .then(r => setRoomTypes(r.data?.data || []))
       .catch(() => setRoomTypes([]));
   }, []);
@@ -639,20 +579,14 @@ export default function RoomsPage() {
 
   return (
     <AppShell>
-      <PageShell title="Rooms & Floors">
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 4, gap: 16, flexWrap: "wrap" }}>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>Rooms & Floors</h1>
-            <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 4 }}>
-              Manage floors and rooms{branches.find(b => String(b.branch_id) === String(branchId)) ? ` for ${branches.find(b => String(b.branch_id) === String(branchId)).name}` : ""}
-            </div>
-          </div>
+      <PageShell
+        title="Rooms & Floors"
+        action={<button type="button" className="btn-primary ad-btn" disabled={!branchId} onClick={() => { setEditing(null); setModal("floor"); }}><Plus size={16} aria-hidden="true" /> Add floor</button>}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 14, margin: "-6px 0 20px", flexWrap: "wrap" }}>
           <BranchSelector branches={branches} value={branchId} onChange={handleBranchChange} />
-        </div>
-
-        <div style={{ display: "flex", gap: 16, margin: "20px 0", flexWrap: "wrap" }}>
-          <StatCard icon={Building2} value={floors.length} label="Total Floors" />
-          <StatCard icon={DoorOpen} value={rooms.length} label="Total Rooms" />
+          <span className="cp-chip" style={{ cursor: "default" }}>{floors.length} {floors.length === 1 ? "floor" : "floors"}</span>
+          <span className="cp-chip" style={{ cursor: "default" }}>{rooms.length} {rooms.length === 1 ? "room" : "rooms"}</span>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "340px 1fr", gap: 20, alignItems: "start" }}>
@@ -661,16 +595,12 @@ export default function RoomsPage() {
             <div className="card" style={{ padding: 18, marginBottom: 20 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
                 <h3 style={{ margin: 0, fontSize: 15.5 }}>Floors</h3>
-                <button onClick={() => { setEditing(null); setModal("floor"); }} disabled={!branchId}
-                  className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
-                  + Add Floor
-                </button>
               </div>
               {loadingFloors ? (
                 <div style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>Loading…</div>
               ) : floors.length === 0 ? (
                 <div style={{ fontSize: 12.5, color: "var(--color-text-muted)", fontStyle: "italic" }}>
-                  No floors set up yet — add one, or use Quick Setup to create several at once.
+                  No floors yet. Use Add floor at the top right, or Quick setup there to make several at once.
                 </div>
               ) : (
                 floors.map(f => (
@@ -697,8 +627,8 @@ export default function RoomsPage() {
               </div>
               <DropdownListEditor
                 title="" compact
-                listEndpoint={API_ENDPOINTS.BILLING.ROOM_TYPES}
-                itemEndpoint={API_ENDPOINTS.BILLING.ROOM_TYPE}
+                listEndpoint={API_ENDPOINTS.ORG.ROOM_TYPES}
+                itemEndpoint={API_ENDPOINTS.ORG.ROOM_TYPE}
                 identityField="value"
                 showAddForm={roomTypeAddOpen}
                 onAdded={() => setRoomTypeAddOpen(false)}

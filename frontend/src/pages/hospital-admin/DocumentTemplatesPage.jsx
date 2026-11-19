@@ -1,93 +1,101 @@
-/** pages/hospital-admin/DocumentTemplatesPage.jsx — the HTML templates the hospital's documents are printed from. */
-import { useState, useEffect, useCallback, useRef } from "react";
+/** pages/hospital-admin/DocumentTemplatesPage.jsx — the HTML templates the hospital's documents are printed from.
+ *  Every document is one row on the left with its status; the one picked opens on the right with what to do with it, its variables and a preview. */
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import API_ENDPOINTS from "../../config/api.config";
 import { downloadFile } from "../../utils/fileViewer";
-import { FileText, Eye, Download, Upload, RotateCcw, X, ChevronDown, ChevronUp, Power } from "lucide-react";
+import { BarChart3, Check, Copy, Download, Eye, EyeOff, FileText, Pill, PenLine, Power, Receipt, RotateCcw, Search, ShieldCheck, Stethoscope, Upload } from "lucide-react";
+import "../../styles/document-templates.css";
 
-const btn = { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, padding: "7px 12px" };
+const ICONS = { prescription: Pill, consultation_note: Stethoscope, invoice: Receipt, consent_form: ShieldCheck, report: BarChart3, handwritten_pages: PenLine };
 
 function formatDate(value) {
   if (!value) return "";
   return new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function PreviewModal({ title, url, onClose }) {
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 700, background: "rgba(15,23,20,0.55)", display: "grid", placeItems: "center", padding: 16 }}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} style={{ width: "100%", maxWidth: 860, height: "calc(100vh - 40px)", background: "var(--color-surface)", borderRadius: 16, display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.3)" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 20px", borderBottom: "1px solid var(--color-border)" }}>
-          <div>
-            <div style={{ fontWeight: 650, fontSize: 15 }}>{title}</div>
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>Printed with sample data, not a real patient.</div>
-          </div>
-          <button onClick={onClose} aria-label="Close" style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--color-text-muted)" }}><X size={20} /></button>
-        </div>
-        <iframe title={title} src={url} style={{ flex: 1, border: "none", width: "100%" }} />
-      </div>
-    </div>
-  );
-}
+const statusOf = (item) => (item.source === "custom" ? { key: "custom", label: "Your template" } : item.has_custom && item.is_active === false ? { key: "off", label: "Switched off" } : { key: "default", label: "Default" });
 
 function ConfirmRevert({ label, busy, onCancel, onConfirm }) {
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 700, background: "rgba(15,23,20,0.5)", display: "grid", placeItems: "center", padding: 16 }}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div role="alertdialog" aria-modal="true" style={{ width: "100%", maxWidth: 420, background: "var(--color-surface)", borderRadius: 16, padding: 22, boxShadow: "0 24px 60px rgba(0,0,0,0.28)" }}>
-        <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Go back to the default {label.toLowerCase()}?</h3>
-        <p style={{ margin: 0, fontSize: 13.5, color: "var(--color-text-secondary)", lineHeight: 1.55 }}>
-          Your uploaded template is deleted. New documents use the built-in design. Documents already made are not changed.
-        </p>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
-          <button className="btn-outline" onClick={onCancel} style={{ fontSize: 13, padding: "8px 16px" }}>Keep my template</button>
-          <button onClick={onConfirm} disabled={busy} style={{ fontSize: 13, padding: "8px 18px", borderRadius: 10, border: "none", cursor: "pointer", background: "var(--color-error)", color: "#fff", fontWeight: 600 }}>
-            {busy ? "Working…" : "Use the default"}
-          </button>
+    <div className="dt-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div role="alertdialog" aria-modal="true" aria-label="Go back to the default" className="dt-dialog">
+        <h3>Go back to the default {label.toLowerCase()}?</h3>
+        <p>Your uploaded template is deleted. New documents use the built-in design. Documents already made are not changed.</p>
+        <div className="dt-dialog-actions">
+          <button className="btn-outline" onClick={onCancel}>Keep my template</button>
+          <button className="dt-danger" onClick={onConfirm} disabled={busy}>{busy ? "Working…" : "Use the default"}</button>
         </div>
       </div>
     </div>
   );
 }
 
-function TemplateCard({ item, onChanged, onPreview }) {
+function Variables({ item }) {
+  const [q, setQ] = useState("");
+  const [copied, setCopied] = useState("");
+  const shown = useMemo(() => item.variables.filter((v) => `${v.name} ${v.description}`.toLowerCase().includes(q.trim().toLowerCase())), [item.variables, q]);
+  async function copy(name) {
+    try { await navigator.clipboard.writeText(`{{ ${name} }}`); setCopied(name); setTimeout(() => setCopied(""), 1400); } catch { /* the name is still shown to copy by hand */ }
+  }
+  return (
+    <section className="dt-panel" aria-label="Variables">
+      <div className="dt-panel-head">
+        <div>
+          <h3>Variables you can use <span className="dt-count">{item.variables.length}</span></h3>
+          <p>Write one in your HTML like <code>{"{{ patient.name }}"}</code>. For a list, use <code>{"{% for item in items %} … {% endfor %}"}</code>. Only embedded images work: no outside links or files.</p>
+        </div>
+        {item.variables.length > 8 && (
+          <label className="dt-search"><Search size={14} aria-hidden="true" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a variable" aria-label="Find a variable" /></label>
+        )}
+      </div>
+      <div className="dt-vars">
+        {shown.length === 0 && <div className="dt-none">No variable matches “{q}”.</div>}
+        {shown.map((v) => (
+          <div key={v.name} className="dt-var">
+            <button type="button" className="dt-var-name" onClick={() => copy(v.name)} title="Copy it, ready to paste into your template">
+              <code>{v.name}</code>{copied === v.name ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+            </button>
+            <span>{v.description}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Detail({ item, onChanged }) {
   const { toastSuccess, toastApiError, toastError } = useToast();
   const fileRef = useRef(null);
   const [busy, setBusy] = useState("");
-  const [showVars, setShowVars] = useState(false);
   const [confirmRevert, setConfirmRevert] = useState(false);
-  const custom = item.source === "custom";
-  const off = item.has_custom && item.is_active === false;
+  const [preview, setPreview] = useState("");
+  const status = statusOf(item);
+  const off = status.key === "off";
+  const Icon = ICONS[item.document_type] || FileText;
+
+  useEffect(() => { setPreview(""); }, [item.document_type]);
 
   async function run(key, fn) {
     setBusy(key);
     try { await fn(); } catch (err) { toastApiError(err, "That did not work."); } finally { setBusy(""); }
   }
-
-  const preview = () => run("preview", async () => {
+  const showPreview = () => run("preview", async () => {
     const { data } = await apiClient.post(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATE_PREVIEW(item.document_type), {});
-    onPreview({ title: `${item.label} preview`, url: data.data.file_data });
+    setPreview(data.data.file_data);
   });
-
   const download = () => run("download", async () => {
     const { data } = await apiClient.get(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATE(item.document_type));
     downloadFile(data.data.download_url, `${item.document_type}.html`);
   });
-
   const downloadDefault = () => run("default", async () => {
     const { data } = await apiClient.get(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATE_DEFAULT(item.document_type));
     downloadFile(data.data.download_url, data.data.file_name);
   });
-
-  async function upload(e) {
+  function upload(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -99,85 +107,81 @@ function TemplateCard({ item, onChanged, onPreview }) {
       // apiClient defaults to JSON; multipart makes axios send the file with its boundary
       await apiClient.put(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATE(item.document_type), form, { headers: { "Content-Type": "multipart/form-data" } });
       toastSuccess("Template saved. New documents use it.");
+      setPreview("");
       onChanged();
     });
   }
-
   const toggle = () => run("toggle", async () => {
     await apiClient.patch(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATE(item.document_type), { is_active: off });
     toastSuccess(off ? "Your template is on again." : "Switched to the default template.");
     onChanged();
   });
-
   const revert = () => run("revert", async () => {
     await apiClient.delete(API_ENDPOINTS.ORG.DOCUMENT_TEMPLATE(item.document_type));
     toastSuccess("Back to the default template.");
     setConfirmRevert(false);
+    setPreview("");
     onChanged();
   });
 
   return (
-    <section className="card" style={{ padding: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-      <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 14, flex: 1 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-          <div style={{ display: "flex", gap: 12, minWidth: 0 }}>
-            <span style={{ width: 36, height: 36, borderRadius: 10, background: "var(--color-primary-light)", color: "var(--color-primary)", display: "grid", placeItems: "center", flexShrink: 0 }}><FileText size={18} /></span>
-            <div style={{ minWidth: 0 }}>
-              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 650 }}>{item.label}</h2>
-              <div style={{ fontSize: 12.5, color: "var(--color-text-muted)", marginTop: 2 }}>{item.help}</div>
-            </div>
+    <div className="dt-detail">
+      <section className="dt-panel dt-hero">
+        <span className="dt-icon dt-icon--lg"><Icon size={24} aria-hidden="true" /></span>
+        <div className="dt-hero-text">
+          <div className="dt-hero-top">
+            <h2>{item.label}</h2>
+            <span className={`dt-badge dt-badge--${status.key}`}>{status.label}</span>
           </div>
-          <span className={`badge ${custom ? "badge--success" : off ? "badge--warning" : "badge--neutral"}`} style={{ flexShrink: 0 }}>
-            {custom ? "Your template" : off ? "Switched off" : "Default"}
-          </span>
-        </div>
-
-        <div style={{ fontSize: 13, color: "var(--color-text-secondary)", lineHeight: 1.5 }}>
-          {custom && <>Using <strong>{item.name}</strong>, updated {formatDate(item.updated_at)}.</>}
-          {off && <>Your template <strong>{item.name}</strong> is saved but switched off. The default design is in use.</>}
-          {!custom && !off && <>Using the built-in design. Download it, change it, and upload it to make it yours.</>}
-        </div>
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <button className="btn-primary" style={btn} disabled={!!busy} onClick={() => fileRef.current?.click()}><Upload size={14} /> {item.has_custom ? "Upload a new file" : "Upload HTML"}</button>
-          <input ref={fileRef} type="file" accept=".html,.htm,text/html" onChange={upload} style={{ display: "none" }} aria-label={`Upload a ${item.label} template`} />
-          <button className="btn-outline" style={btn} disabled={!!busy} onClick={preview}><Eye size={14} /> {busy === "preview" ? "Printing…" : "Preview"}</button>
-          <button className="btn-outline" style={btn} disabled={!!busy} onClick={item.has_custom ? download : downloadDefault}><Download size={14} /> {item.has_custom ? "Download mine" : "Download default"}</button>
-          {item.has_custom && (
-            <button className="btn-outline" style={btn} disabled={!!busy} onClick={downloadDefault}><Download size={14} /> Download default</button>
-          )}
-          {item.has_custom && (
-            <button className="btn-outline" style={btn} disabled={!!busy} onClick={toggle}><Power size={14} /> {off ? "Switch mine on" : "Switch mine off"}</button>
-          )}
-          {item.has_custom && (
-            <button className="btn-outline" style={{ ...btn, color: "var(--color-error)" }} disabled={!!busy} onClick={() => setConfirmRevert(true)}><RotateCcw size={14} /> Use default</button>
-          )}
-        </div>
-      </div>
-
-      <div style={{ borderTop: "1px solid var(--color-border)" }}>
-        <button type="button" onClick={() => setShowVars(v => !v)} aria-expanded={showVars}
-          style={{ all: "unset", cursor: "pointer", boxSizing: "border-box", width: "100%", padding: "12px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 13, fontWeight: 600, color: "var(--color-text-secondary)" }}>
-          <span>Variables your template can use ({item.variables.length})</span>
-          {showVars ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-        </button>
-        {showVars && (
-          <div style={{ padding: "0 20px 16px", display: "grid", gap: 6 }}>
-            <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 4 }}>
-              Write them in your HTML like <code>{"{{ patient.name }}"}</code>. For a list, use <code>{"{% for item in items %} … {% endfor %}"}</code>. Only embedded images work: no outside links or files.
-            </div>
-            {item.variables.map(v => (
-              <div key={v.name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 11em) 1fr", gap: 10, fontSize: 12.5 }}>
-                <code style={{ fontFamily: "ui-monospace, Consolas, monospace", overflowWrap: "anywhere" }}>{v.name}</code>
-                <span style={{ color: "var(--color-text-muted)" }}>{v.description}</span>
-              </div>
-            ))}
+          <p>{item.help}</p>
+          <div className={`dt-status dt-status--${status.key}`}>
+            {status.key === "custom" && <>Using <strong>{item.name}</strong>, updated {formatDate(item.updated_at)}.</>}
+            {status.key === "off" && <>Your template <strong>{item.name}</strong> is saved but switched off, so the default design is in use.</>}
+            {status.key === "default" && <>Using the built-in design. Want your own letterhead and layout? Follow the three steps below.</>}
           </div>
-        )}
-      </div>
+        </div>
+      </section>
 
+      {!item.has_custom && (
+        <ol className="dt-steps" aria-label="How to use your own template">
+          <li><span>1</span><div><b>Download</b><small>Get the built-in design as an HTML file.</small></div></li>
+          <li><span>2</span><div><b>Change it</b><small>Add your letterhead and layout in any editor.</small></div></li>
+          <li><span>3</span><div><b>Upload</b><small>New documents use it straight away.</small></div></li>
+        </ol>
+      )}
+
+      <section className="dt-panel" aria-label="Actions">
+        <div className="dt-actions">
+          <div className="dt-actions-group">
+            <button className="btn-primary dt-btn" disabled={!!busy} onClick={() => fileRef.current?.click()}><Upload size={15} aria-hidden="true" /> {item.has_custom ? "Upload a new file" : "Upload HTML"}</button>
+            <input ref={fileRef} type="file" accept=".html,.htm,text/html" onChange={upload} className="dt-file" aria-label={`Upload a ${item.label} template`} />
+            <button className="btn-outline dt-btn" disabled={!!busy} onClick={preview ? () => setPreview("") : showPreview}>
+              {preview ? <><EyeOff size={15} aria-hidden="true" /> Hide preview</> : <><Eye size={15} aria-hidden="true" /> {busy === "preview" ? "Printing…" : "Preview"}</>}
+            </button>
+          </div>
+          <div className="dt-actions-group">
+            {item.has_custom && <button className="btn-outline dt-btn" disabled={!!busy} onClick={download}><Download size={15} aria-hidden="true" /> Download mine</button>}
+            <button className="btn-outline dt-btn" disabled={!!busy} onClick={downloadDefault}><Download size={15} aria-hidden="true" /> Download default</button>
+          </div>
+          {item.has_custom && (
+            <div className="dt-actions-group">
+              <button className="btn-outline dt-btn" disabled={!!busy} onClick={toggle}><Power size={15} aria-hidden="true" /> {off ? "Switch mine on" : "Switch mine off"}</button>
+              <button className="btn-outline dt-btn dt-btn--danger" disabled={!!busy} onClick={() => setConfirmRevert(true)}><RotateCcw size={15} aria-hidden="true" /> Use default</button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {preview && (
+        <section className="dt-panel dt-preview" aria-label="Preview">
+          <div className="dt-panel-head"><div><h3>Preview</h3><p>Printed with sample data, not a real patient.</p></div></div>
+          <iframe title={`${item.label} preview`} src={preview} />
+        </section>
+      )}
+
+      <Variables item={item} />
       {confirmRevert && <ConfirmRevert label={item.label} busy={busy === "revert"} onCancel={() => setConfirmRevert(false)} onConfirm={revert} />}
-    </section>
+    </div>
   );
 }
 
@@ -185,7 +189,6 @@ export default function DocumentTemplatesPage() {
   const { toastApiError } = useToast();
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [preview, setPreview] = useState(null);
   const [selected, setSelected] = useState("");
 
   const load = useCallback(() => {
@@ -195,32 +198,49 @@ export default function DocumentTemplatesPage() {
   }, [toastApiError]);
   useEffect(() => { load(); }, [load]);
 
-  function closePreview() {
-    setPreview(null);
-  }
+  const current = items?.find((i) => i.document_type === selected) || items?.[0];
+  const mine = items ? items.filter((i) => i.source === "custom").length : 0;
 
   return (
     <AppShell>
       <PageShell title="Document Templates">
-        <p style={{ margin: "-8px 0 20px", fontSize: 13.5, color: "var(--color-text-muted)", maxWidth: 740, lineHeight: 1.55 }}>
-          Every document your hospital issues is printed from an HTML template. Use the built-in design, or download it, change it with your own letterhead and layout, and upload it. A template that cannot be printed never stops a document: the default is used instead.
-        </p>
+        <div className="dt-page">
+          <div className="dt-intro">
+            <p>Every document your hospital issues is printed from an HTML template. Use the built-in design, or download it, add your own letterhead and layout, and upload it. A template that cannot be printed never stops a document: the default is used instead.</p>
+            {items && (
+              <div className="dt-chips">
+                <span className="dt-chip">{items.length} documents</span>
+                <span className="dt-chip dt-chip--green">{mine} using your template</span>
+                <span className="dt-chip">{items.length - mine} using the default</span>
+              </div>
+            )}
+          </div>
 
-        {!items && !failed && <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>Loading…</div>}
-        {failed && !items && <button className="btn-outline" onClick={load} style={{ fontSize: 13, padding: "7px 16px" }}>Try again</button>}
-        {items && items.length > 0 && (() => {
-          const current = items.find(i => i.document_type === selected) || items[0];
-          return (
-            <div style={{ maxWidth: 640 }}>
-              <label htmlFor="template-type" style={{ display: "block", fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>Document</label>
-              <select id="template-type" className="form-input" value={current.document_type} onChange={e => setSelected(e.target.value)} style={{ width: "100%", marginBottom: 16 }}>
-                {items.map(i => <option key={i.document_type} value={i.document_type}>{i.label}{i.source === "custom" ? " (your template)" : ""}</option>)}
-              </select>
-              <TemplateCard key={current.document_type} item={current} onChanged={load} onPreview={setPreview} />
+          {!items && !failed && <div className="dt-loading">Loading…</div>}
+          {failed && !items && <button className="btn-outline" onClick={load}>Try again</button>}
+
+          {items && items.length > 0 && (
+            <div className="dt-layout">
+              <nav className="dt-list" aria-label="Documents">
+                {items.map((i) => {
+                  const Icon = ICONS[i.document_type] || FileText;
+                  const st = statusOf(i);
+                  return (
+                    <button key={i.document_type} type="button" className="dt-row" aria-current={current.document_type === i.document_type ? "true" : undefined} onClick={() => setSelected(i.document_type)}>
+                      <span className="dt-icon"><Icon size={18} aria-hidden="true" /></span>
+                      <span className="dt-row-text"><b>{i.label}</b><small>{i.help}</small></span>
+                      <span className={`dt-dot dt-dot--${st.key}`} title={st.label} aria-label={st.label} />
+                    </button>
+                  );
+                })}
+                <div className="dt-legend" aria-hidden="true">
+                  <span><i className="dt-dot dt-dot--custom" /> Your template</span><span><i className="dt-dot dt-dot--default" /> Default</span><span><i className="dt-dot dt-dot--off" /> Switched off</span>
+                </div>
+              </nav>
+              <Detail key={current.document_type} item={current} onChanged={load} />
             </div>
-          );
-        })()}
-        {preview && <PreviewModal title={preview.title} url={preview.url} onClose={closePreview} />}
+          )}
+        </div>
       </PageShell>
     </AppShell>
   );

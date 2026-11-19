@@ -24,6 +24,8 @@ export const API_ENDPOINTS = {
   RECORDS: {
     UPLOAD: `${API_V1}/records/upload/`,   // multipart, apps/records
     SUBMIT: `${API_V1}/records/submit/`,   // the patient confirms the type of each new upload
+    TYPES:  `${API_V1}/records/types/`,    // the report types a document can be filed under, with their names
+    BATCH:  (id) => `${API_V1}/records/batches/${id}/`,   // one upload batch: how many of its files are read so far
     HEALTH_TIMELINE:  (awpid) => `${API_V1}/peds/patients/${awpid}/health-timeline/`,
     GROWTH:           (awpid) => `${API_V1}/peds/patients/${awpid}/growth/`,
     IMMUNIZATION:     (awpid) => `${API_V1}/peds/patients/${awpid}/immunization/`,
@@ -70,6 +72,9 @@ export const API_ENDPOINTS = {
     STAFF_BRANCHES: (id) => `${API_V1}/org/staff/${id}/branches/`,
     MY_BRANCHES:       `${API_V1}/org/me/branches/`,
     SETTINGS:          `${API_V1}/org/settings/`,
+    DATABASE_ACCESS:   `${API_V1}/org/database-access/`,                       // the hospital's own database login: status, and set the password
+    CONSENT_FORM:                            `${API_V1}/org/consent-form/`,
+    CONSENT_FORM_PREVIEW:                    `${API_V1}/org/consent-form/preview/`,
     DOCUMENT_TEMPLATES:                      `${API_V1}/org/document-templates/`,
     DOCUMENT_TEMPLATE:         (type) => `${API_V1}/org/document-templates/${type}/`,
     DOCUMENT_TEMPLATE_DEFAULT: (type) => `${API_V1}/org/document-templates/${type}/default/`,
@@ -85,6 +90,8 @@ export const API_ENDPOINTS = {
     ROOMS:             `${API_V1}/org/rooms/`,
     ROOM:       (id) => `${API_V1}/org/rooms/${id}/`,
     ROOM_ASSIGNMENTS:  `${API_V1}/org/room-assignments/`,
+    ROOM_TYPES:        `${API_V1}/org/room-types/`,                 // the kinds of room (Consultation, Procedure, ...)
+    ROOM_TYPE:         (id) => `${API_V1}/org/room-types/${id}/`,
     ROOM_ASSIGNMENT: (id) => `${API_V1}/org/room-assignments/${id}/`,
     // Beds (IPD bed assignment) + front-desk triage availability — see
     DEPARTMENTS_AVAILABILITY: `${API_V1}/org/departments/availability/`,
@@ -143,6 +150,21 @@ export const API_ENDPOINTS = {
     APPOINTMENT_TYPE_ITEM: (id) => `${API_V1}/opd/appointment-types/${id}/`,
   },
 
+  // Consent at the front desk (staff) and the patient's own consent page (public, the signed link is the credential)
+  CONSENT: {
+    PATIENT:        (id)      => `${API_V1}/org/consent/patients/${id}/`,
+    SESSIONS:       (id)      => `${API_V1}/org/consent/patients/${id}/sessions/`,
+    SESSION:        (session) => `${API_V1}/org/consent/sessions/${session}/`,
+    ASSISTED_CODE:  (id)      => `${API_V1}/org/consent/patients/${id}/assisted/code/`,
+    ASSISTED:       (id)      => `${API_V1}/org/consent/patients/${id}/assisted/`,
+    RECORD_PDF:     (id)      => `${API_V1}/org/consent/records/${id}/pdf/`,
+  },
+  CONSENT_PAD: {
+    FORM:   (token) => `${API_V1}/consent-pad/${token}/`,
+    CODE:   (token) => `${API_V1}/consent-pad/${token}/code/`,
+    SUBMIT: (token) => `${API_V1}/consent-pad/${token}/submit/`,
+  },
+
   // Patient portal (patient JWT)
   PORTAL: {
     REGISTER:              `${API_V1}/portal/register/`,
@@ -153,17 +175,17 @@ export const API_ENDPOINTS = {
     DOCTORS:   (hospitalId) => `${API_V1}/portal/hospitals/${hospitalId}/doctors/`,
     DOCTOR_DETAIL: (hospitalId, doctorId) => `${API_V1}/portal/hospitals/${hospitalId}/doctors/${doctorId}/`,
     SLOTS: (hospitalId, doctorId) => `${API_V1}/portal/hospitals/${hospitalId}/doctors/${doctorId}/slots/`,
+    NEXT_TOKEN: (hospitalId, doctorId) => `${API_V1}/portal/hospitals/${hospitalId}/doctors/${doctorId}/next-token/`,
     BOOK:                  `${API_V1}/portal/book/`,
     MY_BOOKINGS:           `${API_V1}/portal/my-bookings/`,
     CANCEL_BOOKING:  (id) => `${API_V1}/portal/my-bookings/${id}/cancel/`,
     RESCHEDULE_BOOKING:(id) => `${API_V1}/portal/my-bookings/${id}/reschedule/`,
     MY_RECORDS:            `${API_V1}/portal/my-records/`,
-    INVOICES:              `${API_V1}/portal/invoices/`,
-    INVOICE_RECEIPT: (hospitalDb, id) => `${API_V1}/portal/invoices/${hospitalDb}/${id}/receipt/`,
     DOCUMENTS:             `${API_V1}/portal/documents/`,
     DOCUMENT: (id) =>       `${API_V1}/portal/documents/${id}/`,
     DOCUMENTS_ZIP:         `${API_V1}/portal/documents/zip/`,
     DOCUMENT_COUNTS:       `${API_V1}/portal/documents/counts/`,
+    DOCUMENT_DAYS:         `${API_V1}/portal/documents/days/`,
     PRESCRIPTIONS:         `${API_V1}/portal/prescriptions/`,
     PROFILE:                `${API_V1}/portal/profile/`,
     CHANGE_PASSWORD:        `${API_V1}/portal/profile/change-password/`,
@@ -229,9 +251,6 @@ export const API_ENDPOINTS = {
     SERVICE_CATEGORY: (id) => `${API_V1}/billing/service-categories/${id}/`,
     PAYMENT_MODES:      `${API_V1}/billing/payment-modes/`,
     PAYMENT_MODE: (id) => `${API_V1}/billing/payment-modes/${id}/`,
-    // Also carries what used to be the separate ward-types/ catalog
-    ROOM_TYPES:      `${API_V1}/org/room-types/`,
-    ROOM_TYPE: (id) => `${API_V1}/org/room-types/${id}/`,
     INVOICES:         `${API_V1}/billing/invoices/`,
     INVOICE:    (id) => `${API_V1}/billing/invoices/${id}/`,
     INVOICE_ITEMS: (id) => `${API_V1}/billing/invoices/${id}/items/`,
@@ -239,19 +258,13 @@ export const API_ENDPOINTS = {
     PAYMENTS:         `${API_V1}/billing/payments/`,
     SUMMARY:          `${API_V1}/billing/summary/`,
     REGISTRATION_FEE: `${API_V1}/billing/registration-fee/`,
-    REFUNDS:          `${API_V1}/billing/refunds/`,
-    ADVANCES:         `${API_V1}/billing/advances/`,
-    ADVANCE_APPLY:    `${API_V1}/billing/advances/apply/`,
-    ADVANCE_REFUND:   `${API_V1}/billing/advances/refund/`,
-    VISIT_SETTLE:     (id) => `${API_V1}/billing/visits/${id}/settle/`,
     CONSULTATION_CHARGE: `${API_V1}/billing/consultation-charge/`,
-    SHIFT_CURRENT:    `${API_V1}/billing/shifts/current/`,
-    SHIFT_OPEN:       `${API_V1}/billing/shifts/open/`,
-    SHIFT_CLOSE:      `${API_V1}/billing/shifts/close/`,
-    DAY_END_REPORT:   `${API_V1}/billing/reports/day-end/`,
     PACKAGES:         `${API_V1}/billing/packages/`,
     INVOICE_ITEM:     (id, itemId) => `${API_V1}/billing/invoices/${id}/items/${itemId}/`,
     REVENUE_REPORT:   `${API_V1}/billing/reports/revenue/`,
+    REPORTS:          `${API_V1}/billing/reports/`,                                  // the list of reports and the filter choices
+    REPORT:     (name) => `${API_V1}/billing/reports/${name}/`,                      // one report as a table
+    REPORT_EXPORT: (name) => `${API_V1}/billing/reports/${name}/export/`,             // the same report as an Excel or PDF file
   },
 
 

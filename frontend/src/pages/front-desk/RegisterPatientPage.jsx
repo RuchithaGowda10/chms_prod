@@ -6,6 +6,7 @@ import { AppShell }      from "../../components/layout/AppShell";
 import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { PageShell }     from "../../components/common/PageShell";
 import QuickRegisterModal from "../../components/front-desk/QuickRegisterModal";
+import ConsentCapture from "../../components/front-desk/ConsentCapture";
 import { useToast }      from "../../hooks/useToast";
 import { useApi }        from "../../hooks/useApi";
 import { useAuth }       from "../../hooks/useAuth";
@@ -127,10 +128,18 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
   // A family member the mobile lookup already knows everything about (name/
   const [quickRegisterMember, setQuickRegisterMember] = useState(null);
 
+  // A newly registered patient answers the hospital's consent form before front desk goes on to booking.
+  const [consentFor, setConsentFor] = useState(null);
+  function goToBooking(patient) {
+    setConsentFor(null);
+    navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { patient, justRegistered: true } });
+  }
+
   function handleQuickRegistered(created) {
     // QuickRegisterModal already toasts the "registered" confirmation —
     setQuickRegisterMember(null);
-    navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { patient: created, justRegistered: true } });
+    if (created?.patient_id) setConsentFor(created);
+    else goToBooking(created);
   }
 
   const [form, setForm] = useState({
@@ -364,8 +373,9 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
       }
 
       toastSuccess("Patient registered successfully.");
-      // Straight to booking, not the queue — a freshly registered patient
-      navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { patient, justRegistered: true } });
+      // Consent first, then straight to booking, not the queue — a freshly registered patient
+      if (patient?.patient_id) setConsentFor(patient);
+      else goToBooking(patient);
     } catch (err) {
       if (err?.errors) setErrors(err.errors);
       toastApiError(err, "Registration failed.");
@@ -376,6 +386,7 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
 
   const content = (
     <>
+        {consentFor && <ConsentCapture patient={consentFor} onDone={() => goToBooking(consentFor)} onSkip={() => goToBooking(consentFor)} />}
         <QuickRegisterModal
           key={quickRegisterMember?.awpid || "closed"}
           open={!!quickRegisterMember}

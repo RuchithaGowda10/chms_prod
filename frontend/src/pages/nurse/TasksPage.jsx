@@ -130,7 +130,7 @@ export default function NurseTasksPage() {
   const { toastSuccess, toastApiError } = useToast();
   const [page, setPage] = useState(1);
   const { data, isLoading, refetch } = useApi(API_ENDPOINTS.OPD.MONITORING, {
-    params: { date: TODAY, page, page_size: 20 },
+    params: { date: TODAY, page, page_size: 10 },
     pollMs: 15000,
   });
 

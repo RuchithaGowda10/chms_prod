@@ -1,0 +1,21 @@
+/* styles/roles.css — the User Groups page. Class names start with rl-. Cards, tags and icon buttons share the br- and ad- classes (branches.css, admin-ui.css). */
+.rl-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.rl-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-card); padding: 18px 20px; display: grid; gap: 14px; align-content: start; }
+.rl-head { display: flex; align-items: center; gap: 12px; }
+.rl-icon { width: 40px; height: 40px; border-radius: 12px; }
+.rl-title { flex: 1; min-width: 0; }
+.rl-title h3 { margin: 0; font-size: 15.5px; font-weight: 700; overflow-wrap: anywhere; }
+.rl-role { display: inline-block; margin-top: 4px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary-text, var(--color-primary)); }
+.rl-default { margin: 0; }
+.br-icon-btn:disabled { opacity: .45; cursor: not-allowed; }
+.br-icon-btn:disabled:hover { background: var(--color-surface); color: var(--color-text-secondary); border-color: var(--color-border); }
+
+.rl-modules-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.rl-quick { display: flex; gap: 6px; }
+.rl-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.rl-module { display: flex; gap: 11px; align-items: flex-start; padding: 12px 14px; border: 1.5px solid var(--color-border); border-radius: 12px; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.rl-module:hover { border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-border)); }
+.rl-module[data-on="true"] { border-color: var(--color-primary); background: var(--color-primary-light, #e9f1ec); }
+.rl-module input { margin-top: 3px; width: 17px; height: 17px; accent-color: var(--color-primary); flex-shrink: 0; }
+.rl-module b { display: block; font-size: 13.5px; font-weight: 650; }
+.rl-module small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--color-text-muted); }

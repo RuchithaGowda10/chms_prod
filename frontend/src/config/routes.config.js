@@ -11,6 +11,8 @@ export const ROUTES = {
   EMERGENCY_VIEW: (token) => `/emergency/${token}`,
   // Consultation scratchpad — opened by scanning a patient's permanent
   CONSULT_PAD: (token) => `/consult-pad/${token}`,
+  // The consent form a patient answers on their own phone (or the desk tablet) from the link front desk gives them
+  CONSENT_PAD: (token) => `/consent/${token}`,
   // What the QR printed on a prescription/lab report opens when scanned by
   VIEW_REPORT: (token) => `/view-report/${token}`,
   // "Share Records" break-glass — the doctor-has-a-laptop flow. The
@@ -40,13 +42,13 @@ export const ROUTES = {
     BRANCHES:           "/admin/branches",
     DEPARTMENTS:        "/admin/departments",
     SERVICES:           "/admin/services",
-    BILLING_REPORTS:    "/admin/billing-reports",
-    CASHIER:            "/admin/cashier",
+    PAYMENT_LEDGER:     "/admin/payment-ledger",
     COMPLIANCE:         "/admin/compliance",
     ROOMS:              "/admin/rooms",
     ROLES:              "/admin/roles",
     VACCINATION_SCHEDULE: "/admin/vaccination-schedule",
     DOCUMENT_TEMPLATES: "/admin/document-templates",
+    CONSENT_FORM:       "/admin/consent-form",
     SETTINGS:           "/admin/settings",
     MY_PROFILE:         "/admin/my-profile",
   },
@@ -83,7 +85,6 @@ export const ROUTES = {
     APPOINTMENTS:       "/front-desk/appointments",
     QUEUE:              "/front-desk/queue",
     BILLING:            "/front-desk/billing",
-    CASHIER:            "/front-desk/cashier",
     HISTORY:            "/front-desk/history",
     MY_PROFILE:         "/front-desk/my-profile",
   },

@@ -7,7 +7,7 @@ import { useState, useRef, useEffect } from "react";
 import { encounterApi } from "../../api";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
-import { Printer, Download, QrCode, X as XIcon, Sparkles } from "lucide-react";
+import { Download, HeartPulse, History, Printer, QrCode, Sparkles, Stethoscope, X as XIcon } from "lucide-react";
 import { FREQ_LABELS, HW_LOW_CONFIDENCE, HW_PENDING_STALE_MS, ICD10_CODE_SET, ROUTE_LABELS } from "./encounter/constants";
 import { icdCodeForDescription, matchICD } from "./encounter/diagnosis";
 import { parseDrugSpeech } from "./encounter/speech";
@@ -729,45 +729,12 @@ export default function EncounterPage() {
           </div>
         }
       >
-        <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--color-border)", marginBottom: 4 }}>
+        <div className="app-tabs" role="tablist" aria-label="Consultation sections" style={{ marginBottom: 4 }}>
           {isFollowUp && (
-            <button
-              type="button"
-              onClick={() => setActiveTab("past")}
-              style={{
-                padding: "10px 16px", fontSize: 13, fontWeight: 600, border: "none", background: "none", cursor: "pointer",
-                color: activeTab === "past" ? "var(--color-primary)" : "var(--color-text-muted)",
-                borderBottom: activeTab === "past" ? "2px solid var(--color-primary)" : "2px solid transparent",
-                marginBottom: -1,
-              }}
-            >
-              Past Consultation
-            </button>
+            <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "past"} onClick={() => setActiveTab("past")}><History size={15} aria-hidden="true" />Past Consultation</button>
           )}
-          <button
-            type="button"
-            onClick={() => setActiveTab("consultation")}
-            style={{
-              padding: "10px 16px", fontSize: 13, fontWeight: 600, border: "none", background: "none", cursor: "pointer",
-              color: activeTab === "consultation" ? "var(--color-primary)" : "var(--color-text-muted)",
-              borderBottom: activeTab === "consultation" ? "2px solid var(--color-primary)" : "2px solid transparent",
-              marginBottom: -1,
-            }}
-          >
-            {isFollowUp ? "Follow-up" : "Consultation"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("timeline")}
-            style={{
-              padding: "10px 16px", fontSize: 13, fontWeight: 600, border: "none", background: "none", cursor: "pointer",
-              color: activeTab === "timeline" ? "var(--color-primary)" : "var(--color-text-muted)",
-              borderBottom: activeTab === "timeline" ? "2px solid var(--color-primary)" : "2px solid transparent",
-              marginBottom: -1,
-            }}
-          >
-            Health Timeline
-          </button>
+          <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "consultation"} onClick={() => setActiveTab("consultation")}><Stethoscope size={15} aria-hidden="true" />{isFollowUp ? "Follow-up" : "Consultation"}</button>
+          <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "timeline"} onClick={() => setActiveTab("timeline")}><HeartPulse size={15} aria-hidden="true" />Health Timeline</button>
         </div>
 
         {activeTab === "consultation" && (

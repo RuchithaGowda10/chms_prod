@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckSquare, FileText, FolderUp, HelpCircle, Plus, Upload, X } from "lucide-react";
 import { useToast } from "../../../hooks/useToast";
+import { patientApi } from "../../../api/patient";
 import apiClient from "../../../services/api.client";
 import API_ENDPOINTS from "../../../config/api.config";
 import { chunkBySize, sizeText, LIMITS_LINE, MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES } from "../../../utils/files";
@@ -57,6 +58,8 @@ export default function AddReportsModal({ onClose, onDone, onUploaded, patientAw
   const [prog, setProg] = useState({ done: 0, total: 0, name: "" });
   const [result, setResult] = useState({ sent: 0, skipped: 0, skippedFiles: [], error: "" });
   const [dragOver, setDragOver] = useState(false);
+  const [batchIds, setBatchIds] = useState([]);       // the batches this upload made, followed until every file is read
+  const [reading, setReading] = useState(null);       // { done, total, failed } over those batches
   const filesRef = useRef(null);
   const folderRef = useRef(null);
   const camRef = useRef(null);
@@ -109,6 +112,7 @@ export default function AddReportsModal({ onClose, onDone, onUploaded, patientAw
     const chunks = chunkBySize(ready, CHUNK_FILES, CHUNK_BYTES);
 
     let sent = 0;
+    const madeBatches = [];
     let result_error = "";
     // Every file left out, with why: the ones set aside while choosing, then any the server itself refused.
     const leftOut = items.filter(i => i.skip).map(i => ({ name: i.name, reason: i.reason }));
@@ -125,9 +129,11 @@ export default function AddReportsModal({ onClose, onDone, onUploaded, patientAw
         });
         const body = res.data?.data || res.data;
         sent += (body?.documents || []).length;
+        if (body?.batch_id) madeBatches.push(body.batch_id);
         leftOut.push(...(body?.skipped || []));
       }
       setResult({ sent, skipped: leftOut.length, skippedFiles: leftOut, error: "" });
+      setBatchIds(madeBatches);
     } catch (e) {
       const errs = e?.response?.data?.errors?.files;
       // The web server in front of the API turns away a request that is too big with a plain page, before the API sees it.
@@ -135,10 +141,31 @@ export default function AddReportsModal({ onClose, onDone, onUploaded, patientAw
       const msg = (Array.isArray(errs) ? errs.join(" ") : "") || e?.response?.data?.message || tooLarge || "Upload failed — try again.";
       result_error = msg;
       setResult({ sent, skipped: leftOut.length, skippedFiles: leftOut, error: msg });
+      setBatchIds(madeBatches);
     }
     setPhase("done");
     onUploaded?.({ sent, error: alive.current ? "" : (result_error || ""), background: !alive.current });
   }
+
+  // Follow the upload's batches while the dialog shows the result: "3 of 5 read" until every file is done.
+  useEffect(() => {
+    if (phase !== "done" || !batchIds.length) return undefined;
+    let live = true;
+    let timer = null;
+    const poll = async () => {
+      try {
+        const batches = await Promise.all(batchIds.map(id => patientApi.uploadBatch(id, { patient: patientAwpid })));
+        if (!live || !alive.current) return;
+        const total = batches.reduce((n, b) => n + (b?.total_files || 0), 0);
+        const failed = batches.reduce((n, b) => n + (b?.counts?.failed || 0), 0);
+        const done = batches.reduce((n, b) => n + Object.entries(b?.counts || {}).filter(([k]) => ["completed", "review_required", "failed"].includes(k)).reduce((m, [, v]) => m + v, 0), 0);
+        setReading({ done, total, failed });
+        if (batches.some(b => b?.status === "processing")) timer = setTimeout(poll, 3000);
+      } catch { /* the list behind this dialog keeps its own progress; nothing to show here */ }
+    };
+    poll();
+    return () => { live = false; clearTimeout(timer); };
+  }, [phase, batchIds, patientAwpid]);
 
   const ready = items.filter(i => !i.skip);
   const skipped = items.length - ready.length;
@@ -260,6 +287,18 @@ export default function AddReportsModal({ onClose, onDone, onUploaded, patientAw
               <p key={i} style={{ ...sub, margin: "2px 0 0" }}><b>{f.name}</b> — {f.reason}</p>
             ))}
             {result.skippedFiles.length > 8 && <p style={{ ...sub, margin: "2px 0 0" }}>…and {result.skippedFiles.length - 8} more</p>}
+            {result.sent > 0 && reading && reading.total > 0 && (
+              <div style={{ margin: "10px 0 2px" }}>
+                <div style={{ height: 6, borderRadius: 6, background: "var(--color-border)", overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: `${(reading.done / reading.total) * 100}%`, background: "var(--color-primary)", transition: "width .3s" }} />
+                </div>
+                <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 5 }}>
+                  {reading.done < reading.total
+                    ? `Reading your files: ${reading.done} of ${reading.total} done…`
+                    : `All ${reading.total} file${reading.total === 1 ? "" : "s"} read${reading.failed ? ` — ${reading.failed} couldn’t be read` : ""}.`}
+                </div>
+              </div>
+            )}
             {result.sent > 0 && (
               <p style={sub}>
                 We’re reading each file now — you’ll see its type in your list in a few seconds. Anything we can’t read,

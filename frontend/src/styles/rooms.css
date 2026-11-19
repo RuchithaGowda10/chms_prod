@@ -1,0 +1,11 @@
+/* styles/rooms.css — the room cards on the Rooms & Floors page. Names start with rm-. */
+.rm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.rm-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--color-surface); border: 1.5px solid var(--color-border); border-radius: 14px; transition: border-color .15s, box-shadow .15s; }
+.rm-card:hover { border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border)); box-shadow: 0 4px 14px color-mix(in srgb, var(--color-text) 7%, transparent); }
+.rm-card--off { opacity: .6; }
+.rm-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; background: var(--color-primary-light, #e9f1ec); color: var(--color-primary); }
+.rm-main { flex: 1; min-width: 0; }
+.rm-main b { display: block; font-size: 14.5px; font-weight: 650; overflow-wrap: anywhere; }
+.rm-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; font-size: 12.5px; color: var(--color-text-muted); }
+.rm-off { padding: 1px 8px; border-radius: 999px; background: #fee2e2; color: #991b1b; font-weight: 600; font-size: 11.5px; }
+.rm-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }

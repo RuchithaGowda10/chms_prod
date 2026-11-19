@@ -94,13 +94,6 @@
 }
 
 /* ── tabs and segmented controls ──────────────────────────────────────── */
-.phj-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--phj-border); overflow-x: auto; }
-.phj-tabs button {
-  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 16px; cursor: pointer; font: inherit;
-  font-size: 14px; font-weight: 500; color: var(--phj-text-secondary); white-space: nowrap; transition: color var(--transition-fast);
-}
-.phj-tabs button:hover { color: var(--phj-text-primary); }
-.phj-tabs button.on { color: var(--color-primary); border-bottom-color: var(--color-primary); font-weight: 600; }
 .phj-seg {
   display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: color-mix(in srgb, var(--color-text) 6%, var(--phj-surface-1));
 }
@@ -179,7 +172,6 @@
   .phj-card { padding: 14px; }
   .phj-table { font-size: 14px; }
   .phj-tiles { grid-template-columns: repeat(2, 1fr); }
-  .phj-tabs button { padding: 10px 12px; }
 }
 
 /* adult panels: badge tints */
@@ -221,7 +213,7 @@
 .phj-btn-good { background: var(--phj-status-good); border-color: transparent; color: #fff; }
 .phj-btn-danger { border-color: var(--phj-status-critical); color: var(--phj-critical-text); }
 .phj-link-danger { color: var(--phj-critical-text); }
-.phj-btn:focus-visible, .phj-link:focus-visible, .phj-seg button:focus-visible, .phj-tabs button:focus-visible { outline: 2px solid var(--phj-chronic); outline-offset: 2px; }
+.phj-btn:focus-visible, .phj-link:focus-visible, .phj-seg button:focus-visible { outline: 2px solid var(--phj-chronic); outline-offset: 2px; }
 .phj-scroll { overflow-x: auto; }
 .phj-scroll .phj-table { min-width: 720px; }
 .phj-table .num { text-align: right; white-space: nowrap; }
@@ -258,17 +250,14 @@
 .phj-details summary { cursor: pointer; color: var(--phj-text-secondary); font-size: var(--font-size-base); padding: 4px 0; }
 .phj-field { display: grid; gap: 2px; font-size: var(--font-size-xs); color: var(--phj-text-muted); flex: 1 1 110px; }
 .phj-field input { flex: none; }
-.phj-tabs { flex-wrap: wrap; }
 @media (max-width: 600px) {
-  .phj-tabs { display: flex; overflow-x: auto; flex-wrap: nowrap; }
-  .phj-tabs button { white-space: nowrap; }
   .phj-cond-child { margin-left: 10px; }
 }
 .phj { min-width: 0; }
-.phj-seg, .phj-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.phj-seg button, .phj-tabs button { flex-shrink: 0; white-space: nowrap; }
+.phj-seg { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.phj-seg button { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 600px) {
-  .phj-seg button, .phj-tabs button { padding: 6px 9px; }
+  .phj-seg button { padding: 6px 9px; }
 }
 
 /* adult timeline: category toggles above the chart */

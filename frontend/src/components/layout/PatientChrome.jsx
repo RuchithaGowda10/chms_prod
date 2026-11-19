@@ -31,6 +31,9 @@ export function PatientBrand({ collapsed }) {
   );
 }
 
+/** "son" -> "Son", "grand_parent" -> "Grand Parent": how a relationship reads under a family member's name. */
+const titleCase = (text) => String(text || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
 /** Family members: Myself first, then each member, with the current one checked. */
 export function PatientFamilySwitcher({ collapsed }) {
   const ctx = useContext(PatientContext);
@@ -38,7 +41,7 @@ export function PatientFamilySwitcher({ collapsed }) {
   if (!ctx || collapsed) return null;
   const { familyMembers, isLoadingFamily, selectedPatient, selectPatient } = ctx;
   const people = [{ awpid: null, name: "Myself", rel: "Primary account", self: true },
-    ...familyMembers.map(m => ({ awpid: m.awpid, name: m.full_name, rel: m.relationship || "Family member", self: false }))];
+    ...familyMembers.map(m => ({ awpid: m.awpid, name: m.full_name, rel: titleCase(m.relationship) || "Family member", self: false }))];
   return (
     <div style={{ marginBottom: 2 }}>
       {isLoadingFamily && <div style={{ padding: "6px 12px", fontSize: "var(--font-size-xs)", opacity: 0.7 }}>Loading…</div>}

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import apiClient from "../services/api.client";
 
-export function usePaginatedList(url, { pageSize = 20, params = {}, pollMs = 0 } = {}) {
+export function usePaginatedList(url, { pageSize = 10, params = {}, pollMs = 0 } = {}) {
   const [items,         setItems]         = useState([]);
   const [page,          setPage]          = useState(1);
   const [pagination,    setPagination]    = useState(null);

@@ -1,7 +1,7 @@
 /** pages/platform-admin/HospitalDetailPage.jsx */
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Building2, Users, KeyRound, Ban, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Ban, Building2, CheckCircle2, CreditCard, FileSearch, KeyRound, LayoutDashboard, Users } from "lucide-react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
@@ -14,6 +14,7 @@ import {
 import { STAFF_ROLE_LABELS as ROLE_LABELS } from "../../constants/labels";
 
 const TABS = ["Overview", "Users & Roles", "Subscription", "Audit Log"];
+const TAB_ICONS = { "Overview": LayoutDashboard, "Users & Roles": Users, "Subscription": CreditCard, "Audit Log": FileSearch };
 
 
 function OverviewTab({ hospital, overview, onChanged }) {
@@ -416,19 +417,10 @@ export default function HospitalDetailPage() {
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: 4, marginBottom: 20, borderBottom: "1.5px solid var(--color-border)" }}>
-              {TABS.map(t => (
-                <button key={t} onClick={() => setTab(t)}
-                  style={{
-                    padding: "9px 16px", background: "none", border: "none", cursor: "pointer",
-                    fontSize: 13.5, fontWeight: 600,
-                    color: tab === t ? "var(--color-primary)" : "var(--color-text-muted)",
-                    borderBottom: tab === t ? "2.5px solid var(--color-primary)" : "2.5px solid transparent",
-                    marginBottom: -2,
-                  }}>
-                  {t}
-                </button>
-              ))}
+            <div className="app-tabs" role="tablist" aria-label="Hospital sections">
+              {TABS.map(t => { const Icon = TAB_ICONS[t]; return (
+                <button key={t} type="button" role="tab" className="app-tab" aria-selected={tab === t} onClick={() => setTab(t)}><Icon size={15} aria-hidden="true" />{t}</button>
+              ); })}
             </div>
 
             {tab === "Overview" && <OverviewTab hospital={hospital} overview={overview} onChanged={fetchHospital} />}

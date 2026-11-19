@@ -11,11 +11,14 @@ import { PermissionProvider } from "./context/PermissionContext";
 import { ThemeProvider }      from "./context/ThemeContext";
 
 import App from "./App";
+import { installSlidingTabs } from "./utils/slidingTabs";
 
 import "./styles/variables.css";
 import "./styles/global.css";
 import "./styles/intake-workspace.css";
 import "./styles/front-desk-command-centre.css";
+
+installSlidingTabs();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

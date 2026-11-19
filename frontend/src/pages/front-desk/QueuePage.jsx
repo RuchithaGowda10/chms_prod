@@ -18,7 +18,6 @@ import { APPOINTMENT_STATUS_BADGE as BADGE } from "../../constants/badges";
 import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
 import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
-import MissedVisitPayment from "../../components/front-desk/MissedVisitPayment";
 import { appointmentTiming, formatMinutes, NO_SHOW_GRACE_MINUTES } from "../../utils/appointmentTiming";
 import { useNow } from "../../hooks/useNow";
 import { formatDateLabel, addDays } from "../../utils/dates";
@@ -135,7 +134,7 @@ export function QueuePageContent({ embedded = false }) {
   const now = useNow();
   const [busy, setBusy] = useState(null);
   const [noShowTarget, setNoShowTarget] = useState(null);   // the visit the desk is about to mark No Show
-  const [settleNotice, setSettleNotice] = useState(null);   // money that was paid on a visit just marked No Show, for the desk to settle in Billing
+  const [paidNotice, setPaidNotice] = useState(null);       // money that was paid on a visit just marked No Show: it stays on the visit
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
@@ -208,9 +207,9 @@ export function QueuePageContent({ embedded = false }) {
     setBusy(a.appointment_id);
     try {
       const { data } = await apiClient.post(API_ENDPOINTS.OPD.APPT_STATUS(a.appointment_id), { status: "no_show" });
-      const owed = data?.billing_needs_decision ?? data?.data?.billing_needs_decision ?? [];
+      const kept = data?.bills_kept ?? data?.data?.bills_kept ?? [];
       toastSuccess(`${a.patient_name || "The patient"} marked No Show by the front desk.`);
-      setSettleNotice(owed.length ? { appt: a } : null);
+      setPaidNotice(kept.length ? { appt: a, paid: kept.reduce((t, b) => t + Number(b.paid || 0), 0) } : null);
       setNoShowTarget(null);
       refetch();
       refetchUpcoming();
@@ -219,22 +218,6 @@ export function QueuePageContent({ embedded = false }) {
     } finally {
       setBusy(null);
     }
-  }
-
-  // The missed visit stays as it is (No Show). The desk books a new visit for the same patient and doctor and picks a new slot.
-  function rescheduleAfterNoShow(a) {
-    navigate(`${ROUTES.FRONT_DESK.OPD}?tab=book`, {
-      state: {
-        patient: {
-          patient_id: a.patient_id, awpid: a.patient_awpid, uhid: a.patient_uhid, full_name: a.patient_name,
-          is_dependent: a.is_dependent, guardian_name: a.guardian_name, guardian_relation: a.guardian_relation,
-        },
-        rebook: {
-          appointment_id: a.appointment_id, patient_id: a.patient_id, patient_name: a.patient_name, doctor_id: a.doctor_id, doctor_name: a.doctor_name,
-          scheduled_date: a.scheduled_date, scheduled_time: a.scheduled_time, chief_complaint: a.chief_complaint || "", appointment_type: a.appointment_type,
-        },
-      },
-    });
   }
 
   // Filters changing invalidates the current page — jump back to page 1
@@ -260,11 +243,17 @@ export function QueuePageContent({ embedded = false }) {
             actions={<button className="btn-primary" style={{ fontSize: 12 }} onClick={() => navigate(ROUTES.FRONT_DESK.ARRIVAL)}>+ Patient arrival</button>} />
         )}
 
-        {settleNotice && (
-          <div style={{ marginBottom: 14 }}>
-            <MissedVisitPayment appointmentId={settleNotice.appt.appointment_id} patientId={settleNotice.appt.patient_id} patientName={settleNotice.appt.patient_name} />
-            <div style={{ textAlign: "right", marginTop: 6 }}>
-              <button type="button" className="btn-outline" style={{ fontSize: 11.5, padding: "5px 12px" }} onClick={() => setSettleNotice(null)}>Dismiss</button>
+        {paidNotice && (
+          <div className="callout" style={{ marginBottom: 14 }}>
+            <div style={{ flex: 1 }}>
+              <div className="callout-title">₹{paidNotice.paid.toLocaleString("en-IN", { maximumFractionDigits: 2 })} was already paid on this visit</div>
+              <div className="callout-body">
+                {paidNotice.appt.patient_name || "The patient"}'s payment stays on the visit. If they come, reschedule the same visit and the same payment counts for it.
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <button type="button" className="btn-primary" style={{ fontSize: 12, padding: "7px 14px" }} onClick={() => { setRescheduleTarget(paidNotice.appt); setPaidNotice(null); }}>Reschedule</button>
+              <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "7px 12px" }} onClick={() => setPaidNotice(null)}>Dismiss</button>
             </div>
           </div>
         )}
@@ -458,8 +447,8 @@ export function QueuePageContent({ embedded = false }) {
                         )}
                         {a.status === "no_show" && (
                           <button className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }}
-                            title="Books a new appointment for this patient and doctor. The missed visit stays as No Show."
-                            onClick={() => rescheduleAfterNoShow(a)}>
+                            title="Moves this visit to a new date. A payment already made on it counts for the new date."
+                            onClick={() => setRescheduleTarget(a)}>
                             Reschedule appointment
                           </button>
                         )}
@@ -583,8 +572,8 @@ export function QueuePageContent({ embedded = false }) {
             </p>
             <ul style={{ margin: 0, paddingLeft: 18 }}>
               <li>The visit is closed as No Show and leaves the active queue. This is recorded as a manual change by the front desk.</li>
-              <li>Bills with no payment on them are cancelled. Money already paid stays recorded, and you settle it in Billing.</li>
-              <li>To see the patient again, use <em>Reschedule appointment</em>, which books a new visit. This one stays as No Show.</li>
+              <li>Bills with no payment on them are cancelled. A bill that is already paid stays as it is, with its payment.</li>
+              <li>To see the patient again, use <em>Reschedule appointment</em>. It moves this same visit to a new date, and any payment already made counts for it.</li>
             </ul>
           </ConfirmDialog>
         )}
