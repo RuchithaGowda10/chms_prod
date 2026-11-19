@@ -89,3 +89,27 @@ frontend/.vite/
 
 # Audit write-ups and other local working notes, not part of the product
 /*_AUDIT.md
+
+# Seed / demo data exported from a running system: local copies, not part of the product
+seed_data/
+
+# Database backups and exports
+*.dump
+*.sql
+*.sqlite3
+backup*/
+backups/
+
+# Test and QA output
+e2e_*.xlsx
+frontend/test-results/
+frontend/playwright-report/
+frontend/coverage/
+.nyc_output/
+
+# Local process files and editor leftovers
+*.pid
+*.swp
+*.swo
+*~
+npm-debug.log*
