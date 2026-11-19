@@ -534,6 +534,8 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
   const [inv, setInv] = useState(invoice);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
+  const [invoiceEmailMode, setInvoiceEmailMode] = useState("off");
+  const [sendEmail, setSendEmail] = useState(false);
   const addRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -566,6 +568,9 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
       setRows(rs => rs.map(x => ({ ...x, mode: x.mode || l[0]?.name || "" })));
     }).catch(() => {});
     apiClient.get(API_ENDPOINTS.BILLING.SERVICES).then(r => setServices((r.data?.data || []).filter(s => s.is_active !== false && !(s.package_uses > 0) && !s.is_registration_fee))).catch(() => {});
+    apiClient.get(API_ENDPOINTS.ORG.EMAIL_SETTINGS)
+      .then(r => { const m = r.data?.data?.invoice_email_mode || "off"; setInvoiceEmailMode(m); setSendEmail(m === "automatic"); })
+      .catch(() => {});
   }, []);
 
   // What is on the bill, line by line.
@@ -655,6 +660,11 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
       }
       const { data: fresh } = await apiClient.get(API_ENDPOINTS.BILLING.INVOICE(bill.invoice_id));
       toastSuccess("Payment recorded.");
+      // Automatic mode is already handled server-side, unconditionally, the moment payment is recorded — this
+      // explicit call is only for on_demand (the desk's own checkbox), and only once per bill either way.
+      if (invoiceEmailMode === "on_demand" && sendEmail) {
+        apiClient.post(API_ENDPOINTS.BILLING.INVOICE_EMAIL(bill.invoice_id)).catch(err => toastApiError(err, "Saved, but queuing the invoice email failed."));
+      }
       onPaid(fresh?.data || bill);
     } catch (err) {
       setError(err?.message || "The payment could not be recorded.");
@@ -741,6 +751,13 @@ function BillStep({ patient, appointment, invoice, onInvoice, onPaid, onSkip }) 
           <p className="arv-sub">{inv?.invoice_number ? `Invoice: ${inv.invoice_number}` : "The invoice is created when you confirm."}</p>
           <div className="arv-label" style={{ marginTop: 16 }}>Amount due</div>
           <div className="arv-due">{rupees(due)}</div>
+
+          {invoiceEmailMode !== "off" && (
+            <label className="arv-note info" style={{ display: "flex", alignItems: "center", gap: 10, cursor: invoiceEmailMode === "automatic" ? "default" : "pointer" }}>
+              <input type="checkbox" checked={sendEmail} disabled={invoiceEmailMode === "automatic"} onChange={e => setSendEmail(e.target.checked)} style={{ width: 17, height: 17, flexShrink: 0 }} />
+              Send invoice to the patient by email{invoiceEmailMode === "automatic" ? " — sent automatically" : ""}
+            </label>
+          )}
 
           {canPay ? (
             <>

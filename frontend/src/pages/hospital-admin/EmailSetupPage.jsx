@@ -107,6 +107,47 @@ function EditConfirmModal({ onCancel, onConfirm }) {
   );
 }
 
+/** Same locked-summary-with-Edit pattern as the SMTP account above, so the two cards read consistently: the
+ * current choice is shown plainly, and changing it is a deliberate act, not a stray click. */
+function InvoiceModeSummary({ mode, onEdit }) {
+  const current = INVOICE_EMAIL_MODES.find(m => m.key === mode) || INVOICE_EMAIL_MODES[0];
+  return (
+    <div>
+      <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: 4 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "7px 0", fontSize: 13.5 }}>
+          <span style={{ color: "var(--color-text-muted)" }}>Current setting</span><span style={{ fontWeight: 650 }}>{current.label}</span>
+        </div>
+      </div>
+      <div style={{ ...hintStyle, marginTop: 8 }}>{current.hint}</div>
+      <button type="button" className="btn-outline" onClick={onEdit} style={{ marginTop: 14, fontSize: 13, padding: "8px 16px", display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <Pencil size={14} /> Edit
+      </button>
+    </div>
+  );
+}
+
+/** Confirms the specific change before it's applied — picking a radio only stages it; nothing is saved until
+ * this is accepted. */
+function InvoiceModeConfirmModal({ fromLabel, toLabel, saving, onCancel, onConfirm }) {
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 700, background: "rgba(15,23,20,0.5)", display: "grid", placeItems: "center", padding: 16 }}
+      onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) onCancel(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="invoice-mode-confirm-title" style={{ width: "100%", maxWidth: 400, background: "var(--color-surface)", borderRadius: 16, padding: 22, boxShadow: "0 24px 60px rgba(0,0,0,0.28)" }}>
+        <h3 id="invoice-mode-confirm-title" style={{ margin: "0 0 10px", fontSize: 16 }}>Change invoice emailing?</h3>
+        <p style={{ margin: "0 0 20px", fontSize: 13.5, color: "var(--color-text-secondary)", lineHeight: 1.55 }}>
+          Switch from <strong>{fromLabel}</strong> to <strong>{toLabel}</strong>. This applies to every invoice from now on.
+        </p>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+          <button type="button" className="btn-outline" onClick={onCancel} disabled={saving} style={{ fontSize: 13, padding: "8px 16px" }}>Cancel</button>
+          <button type="button" onClick={onConfirm} disabled={saving} className="btn-primary" style={{ fontSize: 13, padding: "8px 16px" }}>
+            {saving ? "Saving…" : "Confirm"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function EmailSetupPage() {
   const { toastSuccess, toastApiError } = useToast();
   const [settings, setSettings] = useState(null);
@@ -120,6 +161,8 @@ export default function EmailSetupPage() {
   const [editing, setEditing] = useState(false);
   const [showEditConfirm, setShowEditConfirm] = useState(false);
   const [savingMode, setSavingMode] = useState(false);
+  const [editingMode, setEditingMode] = useState(false);
+  const [pendingMode, setPendingMode] = useState(null);
   const locked = !!settings?.is_verified && !editing;
 
   const load = useCallback(() => {
@@ -203,13 +246,15 @@ export default function EmailSetupPage() {
     }
   }
 
-  async function setInvoiceEmailMode(mode) {
-    if (mode === settings?.invoice_email_mode || savingMode) return;
+  async function confirmInvoiceEmailMode() {
+    if (!pendingMode) return;
     setSavingMode(true);
     try {
-      const { data } = await apiClient.patch(API_ENDPOINTS.ORG.EMAIL_SETTINGS, { invoice_email_mode: mode });
+      const { data } = await apiClient.patch(API_ENDPOINTS.ORG.EMAIL_SETTINGS, { invoice_email_mode: pendingMode });
       setSettings(data?.data || {});
       toastSuccess("Invoice email setting saved.");
+      setPendingMode(null);
+      setEditingMode(false);
     } catch (err) {
       toastApiError(err, "Could not save the invoice email setting.");
     } finally {
@@ -230,7 +275,8 @@ export default function EmailSetupPage() {
         {failed && !form && <button className="btn-outline" onClick={load} style={{ fontSize: 13, padding: "7px 16px" }}>Try again</button>}
 
         {form && (
-          <div style={{ display: "grid", gap: 16, maxWidth: 640 }}>
+          <div style={{ display: "grid", gap: 16, maxWidth: 980 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, alignItems: "start" }}>
             <div style={cardStyle}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -296,6 +342,36 @@ export default function EmailSetupPage() {
             </div>
 
             <div style={cardStyle}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+                <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 9, background: "var(--color-primary-light)", color: "var(--color-primary)", display: "grid", placeItems: "center" }}><Receipt size={16} /></span>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 650 }}>Invoice emails</h3>
+              </div>
+              <div style={hintStyle}>
+                Whether a bill's PDF is emailed to the patient, from Generate Invoice and Record Payment. Uses the mailbox on the left, so it needs to be verified first.
+              </div>
+              <div style={{ marginTop: 14 }}>
+                {editingMode ? (
+                  <div style={{ display: "grid", gap: 10 }}>
+                    {INVOICE_EMAIL_MODES.map(m => (
+                      <label key={m.key} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--color-border)", cursor: "pointer", background: settings?.invoice_email_mode === m.key ? "var(--color-primary-light)" : "transparent" }}>
+                        <input type="radio" name="invoice_email_mode" checked={settings?.invoice_email_mode === m.key}
+                          onChange={() => { if (m.key !== settings?.invoice_email_mode) setPendingMode(m.key); }} style={{ marginTop: 2 }} />
+                        <span>
+                          <span style={{ display: "block", fontSize: 13.5, fontWeight: 600 }}>{m.label}</span>
+                          <span style={{ display: "block", fontSize: 12.5, color: "var(--color-text-muted)", marginTop: 2 }}>{m.hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                    <button type="button" className="btn-outline" onClick={() => setEditingMode(false)} style={{ fontSize: 13, padding: "8px 16px", justifySelf: "start" }}>Done</button>
+                  </div>
+                ) : (
+                  <InvoiceModeSummary mode={settings?.invoice_email_mode || "off"} onEdit={() => setEditingMode(true)} />
+                )}
+              </div>
+            </div>
+          </div>
+
+            <div style={cardStyle}>
               <h3 style={{ margin: "0 0 4px", fontSize: 15, fontWeight: 650 }}>Send a test email</h3>
               <div style={hintStyle}>
                 {settings?.is_verified
@@ -319,28 +395,6 @@ export default function EmailSetupPage() {
                 <div style={{ fontSize: 12.5, color: "var(--color-error)", marginTop: 8 }}>Last attempt failed: {settings.last_test_error}</div>
               )}
             </div>
-
-            <div style={cardStyle}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-                <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 9, background: "var(--color-primary-light)", color: "var(--color-primary)", display: "grid", placeItems: "center" }}><Receipt size={16} /></span>
-                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 650 }}>Invoice emails</h3>
-              </div>
-              <div style={hintStyle}>
-                Whether a bill's PDF is emailed to the patient, from Generate Invoice and Record Payment. Uses the mailbox above, so it needs to be verified first.
-              </div>
-              <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
-                {INVOICE_EMAIL_MODES.map(m => (
-                  <label key={m.key} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--color-border)", cursor: savingMode ? "default" : "pointer", background: settings?.invoice_email_mode === m.key ? "var(--color-primary-light)" : "transparent" }}>
-                    <input type="radio" name="invoice_email_mode" checked={settings?.invoice_email_mode === m.key} disabled={savingMode}
-                      onChange={() => setInvoiceEmailMode(m.key)} style={{ marginTop: 2 }} />
-                    <span>
-                      <span style={{ display: "block", fontSize: 13.5, fontWeight: 600 }}>{m.label}</span>
-                      <span style={{ display: "block", fontSize: 12.5, color: "var(--color-text-muted)", marginTop: 2 }}>{m.hint}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </div>
           </div>
         )}
 
@@ -348,6 +402,16 @@ export default function EmailSetupPage() {
           <EditConfirmModal
             onCancel={() => setShowEditConfirm(false)}
             onConfirm={() => { setEditing(true); setShowEditConfirm(false); }}
+          />
+        )}
+
+        {pendingMode && (
+          <InvoiceModeConfirmModal
+            fromLabel={INVOICE_EMAIL_MODES.find(m => m.key === settings?.invoice_email_mode)?.label || "Off"}
+            toLabel={INVOICE_EMAIL_MODES.find(m => m.key === pendingMode)?.label}
+            saving={savingMode}
+            onCancel={() => setPendingMode(null)}
+            onConfirm={confirmInvoiceEmailMode}
           />
         )}
       </PageShell>

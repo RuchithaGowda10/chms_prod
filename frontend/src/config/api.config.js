@@ -255,6 +255,7 @@ export const API_ENDPOINTS = {
     PAYMENT_MODE: (id) => `${API_V1}/billing/payment-modes/${id}/`,
     INVOICES:         `${API_V1}/billing/invoices/`,
     INVOICE:    (id) => `${API_V1}/billing/invoices/${id}/`,
+    INVOICE_EMAIL: (id) => `${API_V1}/billing/invoices/${id}/email/`,
     INVOICE_ITEMS: (id) => `${API_V1}/billing/invoices/${id}/items/`,
     INVOICE_PDF: (id) => `${API_V1}/billing/invoices/${id}/pdf/`,
     PAYMENTS:         `${API_V1}/billing/payments/`,

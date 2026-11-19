@@ -357,8 +357,8 @@ class InvoiceDetailView(APIView):
             if status_val == "issued" and not inv.issued_at:
                 inv.issued_at = timezone.now()
                 inv.save(using=db, update_fields=["status", "issued_at"])
-                key = InvoicePDFView.build_and_keep(db, request.hospital_id, inv)
-                maybe_email_invoice(inv, db, request.hospital_id, key, requested=bool(request.data.get("send_email")))
+                keep_patient_copy(db, request.hospital_id, inv)
+                _queue_invoice_email(db, request.hospital_id, inv)        # automatic mode acts on this; off/on_demand don't
             else:
                 inv.save(using=db, update_fields=["status"])
 
@@ -372,7 +372,8 @@ _copy_locks_guard = threading.Lock()
 
 def _make_patient_copy(db, hospital_id, invoice_id):
     """Runs on its own thread: makes the invoice's PDF and files it with the patient's bills. One run at a time per invoice, and each run reads the invoice afresh,
-    so quick changes in a row always end with a copy of the latest."""
+    so quick changes in a row always end with a copy of the latest. Purely local work (DB + file storage, no external network call), so a plain thread is fine
+    here — emailing the invoice is a separate concern, queued on Celery; see apps.billing.tasks.email_invoice_task."""
     from core.db_router import set_hospital_db
     from django.db import connections
 
@@ -396,6 +397,17 @@ def keep_patient_copy(db, hospital_id, inv):
     if inv.status == Invoice.STATUS_DRAFT:
         return
     threading.Thread(target=_make_patient_copy, args=(db, hospital_id, inv.pk), daemon=True, name=f"invoice-copy-{inv.pk}").start()
+
+
+def _queue_invoice_email(db, hospital_id, inv, *, requested=False):
+    """Queues apps.billing.tasks.email_invoice_task — never raises, same defensive wrapping as
+    apps.opd.views._email_visit_documents. `requested` is the front desk's own on-demand ask; automatic mode
+    sends regardless of it, off mode never does (see apps.billing.invoice_email.maybe_email_invoice)."""
+    try:
+        from apps.billing.tasks import email_invoice_task
+        email_invoice_task.delay(invoice_id=inv.pk, db=db, hospital_id=hospital_id, requested=requested)
+    except Exception:
+        logger.exception("could not queue invoice email for invoice=%s", inv.pk)
 
 
 class InvoicePDFView(APIView):
@@ -479,6 +491,34 @@ class InvoicePDFView(APIView):
             "file_name": f"{inv.invoice_number}.pdf",
             "mime_type": "application/pdf",
         })
+
+
+class InvoiceEmailView(APIView):
+    """POST /api/v1/billing/invoices/{id}/email/ — queue emailing this invoice to the patient right now, through
+    the hospital's own mailbox. This is what the on-demand checkbox on Generate Invoice / Record Payment actually
+    calls (as a follow-up request, not a flag on those actions), and it's also the only way to (re)send an
+    invoice's email later, outside the moment it was generated or paid. Works for on_demand mode (what it's for)
+    and automatic mode (redundant — it already gets emailed on its own — but harmless); off mode refuses outright,
+    since off means never, including on an explicit ask."""
+    permission_classes = [IsAuthenticated, IsHospitalStaff]
+
+    def post(self, request, pk):
+        db = request.hospital_db
+        try:
+            inv = Invoice.objects.using(db).get(pk=pk)
+        except Invoice.DoesNotExist:
+            return not_found("Invoice not found.")
+        if inv.status == Invoice.STATUS_DRAFT:
+            return error("Generate the invoice first — a draft bill isn't shown to the patient.")
+
+        from apps.hospital_setup.models import HospitalEmailSettings
+        settings_row = HospitalEmailSettings.objects.using(db).filter(pk=1).first()
+        mode = settings_row.invoice_email_mode if settings_row else HospitalEmailSettings.INVOICE_EMAIL_OFF
+        if mode == HospitalEmailSettings.INVOICE_EMAIL_OFF:
+            return error("Invoice emailing is turned off for this hospital. A hospital admin can turn it on in Email Setup.")
+
+        _queue_invoice_email(db, request.hospital_id, inv, requested=True)
+        return success(message="Queued — the invoice will be emailed to the patient shortly.")
 
 
 class InvoiceItemCreateView(APIView):
@@ -656,8 +696,7 @@ class PaymentCreateView(APIView):
                 return error("That payment reference is already recorded for this invoice.", errors={"transaction_ref": "Already used on this invoice."})
             first = add_payment(inv, db, amount, d["payment_mode"], ref, request.user.pk, is_third_party=third_party)
         keep_patient_copy(db, request.hospital_id, inv)
-        key = InvoicePDFView.build_and_keep(db, request.hospital_id, inv)
-        maybe_email_invoice(inv, db, request.hospital_id, key, requested=bool(request.data.get("send_email")))
+        _queue_invoice_email(db, request.hospital_id, inv)        # automatic mode acts on this; off/on_demand don't
         return created(data={"payment_id": first.pk, "amount": str(first.amount), "payment_mode": first.payment_mode,
                              "transaction_ref": first.transaction_ref, "recorded_by_id": first.recorded_by_id,
                              "paid_at": first.paid_at.isoformat(), "invoice": inv.pk})

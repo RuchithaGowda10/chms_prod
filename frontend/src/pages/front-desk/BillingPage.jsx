@@ -1,7 +1,7 @@
 /** pages/front-desk/BillingPage.jsx */
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FileText, Clock3, CheckCircle2 } from "lucide-react";
+import { FileText, Clock3, CheckCircle2, Mail } from "lucide-react";
 import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
@@ -29,6 +29,33 @@ const STATE_BADGE = { draft: "badge--neutral", issued: "badge--warning", partial
 const money = (v) => `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 const labelStyle = { display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 };
+
+/** Explicitly asks the backend to email this invoice now — only ever called for on_demand mode (the checkbox
+ * the desk ticked). Automatic mode needs no client-side call at all: the backend already queues it on its own,
+ * unconditionally, the moment the invoice is generated or paid — calling this too would just email it twice. */
+async function queueInvoiceEmail(invoiceId, toastApiError) {
+  try {
+    await apiClient.post(API_ENDPOINTS.BILLING.INVOICE_EMAIL(invoiceId));
+  } catch (err) {
+    toastApiError(err, "Saved, but queuing the invoice email failed.");
+  }
+}
+
+/** A clearly visible "email this to the patient" option — shown wherever the invoice is about to become final
+ * (Generate invoice) or get paid (Record Payment). Hidden entirely when the hospital has invoice emailing off. */
+function EmailSendOption({ mode, checked, onChange, style }) {
+  if (mode === "off") return null;
+  const automatic = mode === "automatic";
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderRadius: 10, background: "var(--color-info-light)", border: "1px solid var(--color-info)", marginBottom: 16, ...style }}>
+      <Mail size={18} style={{ color: "var(--color-info)", flexShrink: 0 }} aria-hidden="true" />
+      <label style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 13.5, fontWeight: 650, color: "var(--color-text)", cursor: automatic ? "default" : "pointer", flex: 1 }}>
+        <input type="checkbox" checked={checked} disabled={automatic} onChange={e => onChange(e.target.checked)} style={{ width: 17, height: 17 }} />
+        Send invoice to the patient by email{automatic ? " — sent automatically" : ""}
+      </label>
+    </div>
+  );
+}
 
 function BillModal({ appointment, replaces, services, onClose, onCreated }) {
   const { toastSuccess, toastApiError } = useToast();
@@ -268,10 +295,10 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
         amount: Number(amount),
         payment_mode: mode,
         transaction_ref: ref,
-        send_email: sendEmail,
         ...(thirdParty ? { is_third_party: true } : {}),
       });
       toastSuccess("Payment recorded.");
+      if (invoiceEmailMode === "on_demand" && sendEmail) queueInvoiceEmail(invoice.invoice_id, toastApiError);
       onRecorded();
       onClose();
     } catch (err) {
@@ -292,7 +319,8 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
           {invoice.invoice_number} · Outstanding: ₹{outstanding.toFixed(2)}
         </div>
         <form onSubmit={handleSubmit}>
-          <div style={{ display: "grid", gap: 14 }}>
+          <EmailSendOption mode={invoiceEmailMode} checked={sendEmail} onChange={setSendEmail} style={{ marginBottom: 0 }} />
+          <div style={{ display: "grid", gap: 14, marginTop: invoiceEmailMode !== "off" ? 14 : 0 }}>
             <div><label style={labelStyle}>Amount (₹)</label>
               <input style={inputStyle} type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required />
             </div>
@@ -312,12 +340,6 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
             {Number(invoice.payer_amount) > 0 && (
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer" }}>
                 <input type="checkbox" checked={thirdParty} onChange={e => setThirdParty(e.target.checked)} /> This is paid by {invoice.payer_name || "the payer"}, not the patient
-              </label>
-            )}
-            {invoiceEmailMode !== "off" && (
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: invoiceEmailMode === "automatic" ? "default" : "pointer" }}>
-                <input type="checkbox" checked={sendEmail} disabled={invoiceEmailMode === "automatic"} onChange={e => setSendEmail(e.target.checked)} />
-                Send invoice by email{invoiceEmailMode === "automatic" ? " (automatic)" : ""}
               </label>
             )}
           </div>
@@ -430,8 +452,9 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
   async function generateInvoice() {
     setMoneyBusy(true);
     try {
-      await apiClient.patch(API_ENDPOINTS.BILLING.INVOICE(invoiceId), { status: "issued", send_email: sendEmail });
+      await apiClient.patch(API_ENDPOINTS.BILLING.INVOICE(invoiceId), { status: "issued" });
       toastSuccess("Invoice generated.");
+      if (invoiceEmailMode === "on_demand" && sendEmail) queueInvoiceEmail(invoiceId, toastApiError);
       load();
       onChanged();
     } catch (err) {
@@ -625,6 +648,8 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
               </div>
             </div>
 
+            {invoice.status === "draft" && <EmailSendOption mode={invoiceEmailMode} checked={sendEmail} onChange={setSendEmail} />}
+
             {canEdit && (
               <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", padding: 10, borderRadius: 8, background: "var(--color-bg)", marginBottom: 14 }}>
                 <div style={{ flex: "1 1 160px" }}><label style={labelStyle}>Insurer or company covering part</label>
@@ -672,12 +697,6 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
               <div style={{ fontSize: 12.5, padding: "8px 12px", borderRadius: 8, background: "var(--color-info-light)", color: "var(--color-info)", marginBottom: 14 }}>
                 This bill is saved but not final. Add or change anything you need, then generate the invoice. Taking a payment also makes it final.
               </div>
-            )}
-            {invoice.status === "draft" && invoiceEmailMode !== "off" && (
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, marginBottom: 14, cursor: invoiceEmailMode === "automatic" ? "default" : "pointer" }}>
-                <input type="checkbox" checked={sendEmail} disabled={invoiceEmailMode === "automatic"} onChange={e => setSendEmail(e.target.checked)} />
-                Send invoice by email{invoiceEmailMode === "automatic" ? " (automatic)" : ""}
-              </label>
             )}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
               <button type="button" onClick={onClose} className="btn-outline" style={{ padding: "9px 18px" }}>Close</button>

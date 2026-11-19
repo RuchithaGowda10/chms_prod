@@ -1,6 +1,7 @@
 """OPD API Views"""
 
 import logging
+import threading
 from datetime import date, timedelta
 from django.db import transaction
 from django.db.models import Count, Q
@@ -1004,21 +1005,23 @@ def _store_prescription_pdf(enc, db, hospital_id):
     """After sign: mirror the prescription to a atomwalk"""
     rx = Prescription.objects.using(db).filter(encounter_id=enc.pk).first()
     if rx is None:
-        return
+        return None
     try:
         from apps.opd.archive import store_prescription_document
-        store_prescription_document(rx, db, hospital_id)
+        return store_prescription_document(rx, db, hospital_id)
     except Exception:
         logger.exception("prescription PDF store failed for encounter=%s", enc.pk)
+        return None
 
 
 def _store_consultation_note(enc, db, hospital_id):
     """After sign: the typed consultation note joins the patient's documents."""
     try:
         from apps.opd.archive import store_consultation_note_document
-        store_consultation_note_document(enc, db, hospital_id)
+        return store_consultation_note_document(enc, db, hospital_id)
     except Exception:
         logger.exception("consultation note store failed for encounter=%s", enc.pk)
+        return None
 
 
 def _store_handwriting_pdfs(enc, db, hospital_id, session_id):
@@ -1218,6 +1221,21 @@ class EncounterConsultSessionView(APIView):
         })
 
 
+def _email_visit_documents(enc, db, hospital_id, prescription_doc, note_doc):
+    """After sign: queue emailing whatever was just generated to the patient's registered email, through the
+    hospital's own mailbox. Off the request/response cycle (apps/opd/tasks.py) — even queuing it must never
+    break the sign response, so this is wrapped the same defensive way as its neighbors above."""
+    try:
+        from apps.opd.tasks import email_visit_documents_task
+        email_visit_documents_task.delay(
+            encounter_id=enc.pk, db=db, hospital_id=hospital_id,
+            prescription_doc_id=prescription_doc.pk if prescription_doc else None,
+            note_doc_id=note_doc.pk if note_doc else None,
+        )
+    except Exception:
+        logger.exception("could not queue visit-document email for encounter=%s", enc.pk)
+
+
 class EncounterSignView(APIView):
     """POST /api/v1/opd/encounters/<id>/sign/"""
     permission_classes = [IsDoctor]
@@ -1256,10 +1274,15 @@ class EncounterSignView(APIView):
         sync_encounter_to_hie(enc, db, patient, hospital_id=request.hospital_id)
 
         # Store the prescription as a PDF (doctor history + patient portal),
-        _store_prescription_pdf(enc, db, request.hospital_id)
-        _store_consultation_note(enc, db, request.hospital_id)
+        prescription_doc = _store_prescription_pdf(enc, db, request.hospital_id)
+        note_doc = _store_consultation_note(enc, db, request.hospital_id)
         if sess:
             _store_handwriting_pdfs(enc, db, request.hospital_id, sess.pk)
+
+        # Email the prescription/consultation note to the patient, if they have one on file and the hospital's
+        # mailbox is verified — always on, not a setting (unlike invoices). Queued on Celery, not inline: a real
+        # SMTP round trip should never hold up the sign response, and a failure should retry, not just vanish.
+        _email_visit_documents(enc, db, request.hospital_id, prescription_doc, note_doc)
 
         from apps.hospital_setup.compliance_services import log_action
         log_action(request, db, action="encounter.sign", resource_type="OPDEncounter",

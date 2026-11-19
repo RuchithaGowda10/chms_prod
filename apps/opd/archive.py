@@ -161,3 +161,76 @@ def store_consultation_note_document(enc, db, hospital_id):
         source_type=ref["source_type"], source_id=ref["source_id"], document_date=visit_date, read_facts=False)
     _log_document(db, patient.pk, "consultation", enc.signed_at, doc, hospital_key)
     return doc
+
+
+def email_visit_documents_to_patient(enc, db, hospital_id, prescription_doc, note_doc):
+    """After sign: emails whatever was just generated (prescription and/or consultation note) to the patient's
+    own registered email, through this hospital's own mailbox — if there's anything to send, an email on file,
+    and a verified mailbox. Any one of those missing just means nothing happens; nothing here is an error.
+    Unlike invoices, this is always on — there is no setting to turn it off or make it on-demand."""
+    # enc.appointment.patient is a HospitalPatient — this hospital's own row, keyed by awpid. It carries no
+    # email or name of its own: those live on the shared apps.patients.Patient in the atomwalk DB.
+    hospital_patient = enc.appointment.patient
+    from apps.patients.models import Patient
+
+    patient = Patient.objects.using("default").filter(awpid=hospital_patient.awpid).first()
+    if patient is None or not patient.email:
+        return
+
+    from apps.hospital_setup.email_services import get_hospital_mail_connection
+
+    connection = get_hospital_mail_connection(db)
+    if connection is None:
+        return
+
+    from core import storage as blob_storage
+
+    attachments = []
+    if prescription_doc is not None and prescription_doc.file_name:
+        attachments.append((f"{prescription_doc.document_ref_name or 'Prescription'}.pdf",
+                             blob_storage.get_bytes(prescription_doc.file_name.name), "application/pdf"))
+    if note_doc is not None and note_doc.file_name:
+        attachments.append((f"{note_doc.document_ref_name or 'Consultation Note'}.pdf",
+                             blob_storage.get_bytes(note_doc.file_name.name), "application/pdf"))
+    if not attachments:
+        return
+
+    from django.utils.html import escape
+    from apps.hospital_master.models import Hospital
+    from apps.hospital_setup.models import HospitalEmailSettings
+    from core.messaging import send_email_with_attachments
+
+    hospital = Hospital.objects.using("default").filter(pk=hospital_id).first()
+    hospital_name = hospital.name if hospital else "your hospital"
+    settings_row = HospitalEmailSettings.objects.using(db).filter(pk=1).first()
+    from_email = (f"{settings_row.from_name} <{settings_row.smtp_username}>"
+                  if settings_row and settings_row.from_name else (settings_row.smtp_username if settings_row else ""))
+
+    subject = f"Your prescription and visit summary from {hospital_name}"
+    body = (
+        f"Dear {patient.full_name},\n\n"
+        f"Thank you for visiting {hospital_name}. Please find attached your prescription and consultation "
+        f"summary from your recent visit.\n\n"
+        f"If you have any questions about your treatment, please contact {hospital_name} directly.\n\n"
+        f"Warm regards,\n{hospital_name}"
+    )
+    # Sent alongside the plain-text body (never HTML-only), so a client that can't render HTML still shows
+    # something readable. Patient/hospital names are user-entered data, so they're escaped before going into markup.
+    safe_name, safe_hospital = escape(patient.full_name), escape(hospital_name)
+    html_body = (
+        f'<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto">'
+        f'<div style="background:#e1f5ee;padding:20px;text-align:center">'
+        f'<p style="margin:0;font-size:20px;font-weight:bold;color:#085041">{safe_hospital}</p>'
+        f'</div>'
+        f'<div style="padding:20px;color:#1a1a1a;font-size:14px;line-height:1.7">'
+        f'<p style="margin:0 0 14px">Dear {safe_name},</p>'
+        f'<p style="margin:0 0 14px">Thank you for visiting <strong>{safe_hospital}</strong>. Please find '
+        f'attached your <strong>prescription</strong> and <strong>consultation summary</strong> from your '
+        f'recent visit.</p>'
+        f'<p style="margin:0 0 20px">If you have any questions about your treatment, please contact '
+        f'{safe_hospital} directly.</p>'
+        f'<p style="margin:0">Warm regards,<br><strong>{safe_hospital}</strong></p>'
+        f'</div>'
+        f'</div>'
+    )
+    send_email_with_attachments(patient.email, subject, body, attachments, connection=connection, from_email=from_email, html_body=html_body)
