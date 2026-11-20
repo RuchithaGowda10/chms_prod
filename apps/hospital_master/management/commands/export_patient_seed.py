@@ -22,22 +22,24 @@ class Command(BaseCommand):
     def add_arguments(self, p):
         p.add_argument("--mobile", required=True, help="the patient's mobile number, e.g. 9000030000")
         p.add_argument("--out", default="", help="file to write (default: seeds/patient_<mobile>.json)")
+        p.add_argument("--journey-only", action="store_true", help="only this person's own health journey (records and timeline): no family, visits, bills or bookings")
 
     def handle(self, *a, **o):
         identity = Patient.objects.using("default").filter(mobile=o["mobile"]).first()
         if identity is None:
             raise CommandError(f"No patient with mobile {o['mobile']}.")
-        people = [identity, *Patient.objects.using("default").filter(guardian_mobile=o["mobile"]).exclude(pk=identity.pk).order_by("date_of_birth")]
+        family = [] if o["journey_only"] else list(Patient.objects.using("default").filter(guardian_mobile=o["mobile"]).exclude(pk=identity.pk).order_by("date_of_birth"))
+        people = [identity, *family]
         awpids = [p.awpid for p in people]
         hospitals = list(Hospital.objects.using("default").filter(is_active=True).order_by("pk"))
         codes = {h.pk: h.hospital_code for h in hospitals}
 
         out = {"version": 1, "mobile": o["mobile"], "awpids": awpids, "shared": None, "hospitals": {}}
-        found = seed.collect("default", people, shared=True)
+        found = seed.collect("default", people, shared=True, exclude=seed.NOT_JOURNEY if o["journey_only"] else ())
         out["shared"] = seed.export_block("default", found, None, codes)
         counts = {"shared": Counter({m._meta.label: len(v) for m, v in found.items()})}
 
-        for h in hospitals:
+        for h in [] if o["journey_only"] else hospitals:
             ensure_hospital_db(h.db_name)
             roots = list(HospitalPatient.objects.using(h.db_name).filter(awpid__in=awpids))
             if not roots:

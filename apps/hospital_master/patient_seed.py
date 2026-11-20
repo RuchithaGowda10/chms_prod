@@ -70,6 +70,10 @@ class _Encoder(json.JSONEncoder):
         return super().default(o)
 
 
+# With --journey-only: the person's own health records and timeline, and nothing about their family, bookings, privacy settings or visits.
+NOT_JOURNEY = {"patients.PatientBooking", "patients.PatientRelationship", "patients.RecordsPrivacy", "patients.RecurrenceFlag"}
+
+
 def label(model):
     return model._meta.label
 
@@ -86,7 +90,7 @@ def _dig(obj, path):
 
 # ── export ───────────────────────────────────────────────────────────────────
 
-def collect(db, roots, shared):
+def collect(db, roots, shared, exclude=()):
     """Every row reachable from the roots through the relations that point at them, within the walked apps: {model: {pk: row}}.
     `shared` says whether the roots live in the shared database (patients, documents) or in a hospital's."""
     found = defaultdict(dict)
@@ -101,7 +105,7 @@ def collect(db, roots, shared):
             if not (rel.one_to_many or rel.one_to_one):
                 continue
             model = rel.related_model
-            if label(model) in EXCLUDE or model._meta.app_label not in WALK_APPS or (model._meta.app_label in SHARED_APPS) != shared:
+            if label(model) in EXCLUDE or label(model) in exclude or model._meta.app_label not in WALK_APPS or (model._meta.app_label in SHARED_APPS) != shared:
                 continue
             for child in model._default_manager.using(db).filter(**{rel.field.name: obj}):
                 if child.pk not in found[model]:
