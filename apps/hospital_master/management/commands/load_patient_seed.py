@@ -2,7 +2,7 @@
 
 Adds what `export_patient_seed` wrote to this server. A row that is already here is left alone; a row that is not is created, with the number counters moved on past
 the numbers that came in. The doctor, branch, department and price-list services the records point at must already exist here (found by name or phone): if one does
-not, nothing is written. Without --apply it only shows what it would do and changes nothing."""
+not, nothing is written, unless --allow-missing-hospitals is given: then a hospital that is missing only leaves the "came from hospital" label blank. Without --apply it only shows what it would do and changes nothing."""
 import json
 from collections import Counter, defaultdict
 from contextlib import ExitStack
@@ -23,6 +23,8 @@ class Command(BaseCommand):
     def add_arguments(self, p):
         p.add_argument("file")
         p.add_argument("--apply", action="store_true", help="write the changes (without it, nothing is changed)")
+        p.add_argument("--allow-missing-hospitals", action="store_true",
+                       help="a record that says which hospital it came from keeps that blank when the hospital is not on this server (and says which), instead of stopping")
 
     def handle(self, *a, **o):
         path = Path(o["file"])
@@ -42,11 +44,11 @@ class Command(BaseCommand):
             with ExitStack() as stack:
                 for alias in ["default", *[here[c].db_name for c in data["hospitals"]]]:
                     stack.enter_context(transaction.atomic(using=alias))
-                seed.load_block("default", None, data["shared"], codes_to_pk, stats)
+                seed.load_block("default", None, data["shared"], codes_to_pk, stats, o["allow_missing_hospitals"])
                 for code, block in data["hospitals"].items():
                     set_hospital_db(here[code].db_name)            # a model's own checks read related rows through the router, which needs to know the hospital
                     try:
-                        seed.load_block(here[code].db_name, here[code].db_name, block, codes_to_pk, stats)
+                        seed.load_block(here[code].db_name, here[code].db_name, block, codes_to_pk, stats, o["allow_missing_hospitals"])
                     finally:
                         set_hospital_db(None)
                 if not o["apply"]:
@@ -55,6 +57,8 @@ class Command(BaseCommand):
         except seed.SeedError as exc:
             raise CommandError(str(exc))
 
+        if stats.get("blank"):
+            self.stdout.write(self.style.WARNING("Hospitals not on this server, so \"came from hospital\" was left blank for: " + ", ".join(sorted(stats["blank"]))))
         for name in ("created", "existing", "skipped"):
             c = stats[name]
             self.stdout.write(f"{name:9}: " + (", ".join(f"{k.split('.')[-1]} {v}" for k, v in sorted(c.items())) or "none"))

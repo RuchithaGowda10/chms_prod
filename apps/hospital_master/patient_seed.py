@@ -155,6 +155,8 @@ def _kwargs(model, fields, remap, codes_to_pk):
         value = fields[f.name]
         if f.is_relation:
             out[f.attname] = None if value is None else remap(f, value)
+            if out[f.attname] is None and value is not None and not f.null:
+                raise SeedError(f"{label(model)}.{f.name} cannot be left blank, so the hospital it points at has to exist on this server.")
         elif label(model) == "patients.Patient" and f.name == "hospital_counts":
             out[f.name] = [codes_to_pk.get(c) for c in value if codes_to_pk.get(c)]
         else:
@@ -162,8 +164,9 @@ def _kwargs(model, fields, remap, codes_to_pk):
     return out
 
 
-def resolve_refs(refs, hospital_db):
-    """{(model label, exported pk): server pk}. Raises SeedError listing everything that is missing on this server."""
+def resolve_refs(refs, hospital_db, allow_missing_hospitals=False, left_blank=None):
+    """{(model label, exported pk): server pk}. Raises SeedError listing everything that is missing on this server.
+    With allow_missing_hospitals a hospital that is not here resolves to None (the field is left blank) and its code is added to `left_blank`."""
     resolved, missing = {}, []
     for lab, items in refs.items():
         model = apps.get_model(lab)
@@ -172,6 +175,10 @@ def resolve_refs(refs, hospital_db):
             hits = list(qs.filter(**natural)[:2])
             if len(hits) == 1:
                 resolved[(lab, old)] = hits[0].pk
+            elif allow_missing_hospitals and lab == "hospital_master.Hospital" and not hits:
+                resolved[(lab, old)] = None
+                if left_blank is not None:
+                    left_blank.add(natural["hospital_code"])
             else:
                 missing.append(f"{lab} {natural}: {'not found' if not hits else 'more than one match'}")
     if missing:
@@ -193,9 +200,9 @@ def _order(models):
     return ordered
 
 
-def load_block(db, hospital_db, block, codes_to_pk, stats):
+def load_block(db, hospital_db, block, codes_to_pk, stats, allow_missing_hospitals=False):
     """Add one database's rows. The caller holds a transaction on `db`."""
-    refs = resolve_refs(block["refs"], hospital_db)
+    refs = resolve_refs(block["refs"], hospital_db, allow_missing_hospitals, stats.setdefault("blank", set()))
     by_model = defaultdict(list)
     for row in block["rows"]:
         by_model[apps.get_model(row["model"])].append(row)
