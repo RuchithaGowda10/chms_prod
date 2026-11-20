@@ -131,6 +131,10 @@ export default function DoctorDashboardPage() {
   }
 
   const appointments = apptData?.results || [];
+  // What still needs the doctor comes first (in progress, vitals done, waiting, scheduled); completed and cancelled visits go to the end. Within a group: by time.
+  const ORDER = { in_progress: 0, vitals_done: 1, waiting: 2, scheduled: 3, done: 4, cancelled: 5, no_show: 5 };
+  const schedule = [...appointments].sort((x, y) => (ORDER[x.status] ?? 3) - (ORDER[y.status] ?? 3)
+    || String(x.scheduled_time || "").localeCompare(String(y.scheduled_time || "")) || (x.token_number || 0) - (y.token_number || 0));
   // Prefer server-computed whole-day counts (accurate even beyond 100/day);
   const serverCounts = apptData?.status_counts;
   const waiting     = serverCounts ? serverCounts.waiting     : appointments.filter(a => ["waiting", "scheduled"].includes(a.status)).length;
@@ -250,7 +254,7 @@ export default function DoctorDashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {appointments.map(a => (
+                {schedule.map(a => (
                   <tr key={a.appointment_id}>
                     <td>
                       <span style={{
@@ -270,7 +274,7 @@ export default function DoctorDashboardPage() {
                     <td style={{ fontSize: 12 }}>{a.chief_complaint || "—"}</td>
                     <td><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><Badge status={a.status} /><AppointmentTimingTag appt={a} /></div></td>
                     <td>
-                      {["waiting", "vitals_done"].includes(a.status) && (
+                      {["scheduled", "waiting", "vitals_done"].includes(a.status) && (
                         <button
                           className="btn-primary"
                           style={{ fontSize: 11, padding: "4px 12px" }}

@@ -12,6 +12,8 @@ import {
   StatusBadge, SubStatusBadge, TierBadge, UsageBar, AuditLogTrail, fetchAuditLog,
 } from "./shared";
 import { STAFF_ROLE_LABELS as ROLE_LABELS } from "../../constants/labels";
+import { CitySelect } from "../../components/common/CitySelect";
+import { INDIA_STATES } from "../../components/patient/DetailFields";
 
 const TABS = ["Overview", "Users & Roles", "Subscription", "Audit Log"];
 const TAB_ICONS = { "Overview": LayoutDashboard, "Users & Roles": Users, "Subscription": CreditCard, "Audit Log": FileSearch };
@@ -93,12 +95,16 @@ function OverviewTab({ hospital, overview, onChanged }) {
                 <input style={inputStyle} value={form.gstin} onChange={e => set("gstin", e.target.value)} />
               </div>
               <div>
-                <label style={labelStyle}>City</label>
-                <input style={inputStyle} value={form.city} onChange={e => set("city", e.target.value)} />
+                <label style={labelStyle}>State</label>
+                <select style={inputStyle} value={form.state} onChange={e => set("state", e.target.value)}>
+                  <option value="">Select state</option>
+                  {(!form.state || INDIA_STATES.includes(form.state) ? INDIA_STATES : [form.state, ...INDIA_STATES])
+                    .map(st => <option key={st} value={st}>{st}</option>)}
+                </select>
               </div>
               <div>
-                <label style={labelStyle}>State</label>
-                <input style={inputStyle} value={form.state} onChange={e => set("state", e.target.value)} />
+                <label style={labelStyle}>City</label>
+                <CitySelect style={inputStyle} state={form.state} value={form.city} onChange={v => set("city", v)} />
               </div>
             </div>
             <div>

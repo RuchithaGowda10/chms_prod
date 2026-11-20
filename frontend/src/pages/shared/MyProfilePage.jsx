@@ -1,6 +1,7 @@
 /** pages/shared/MyProfilePage.jsx — a staff member's own profile, the same page for every role: who they are at the top, the details their hospital admin entered (read only),
  *  and the few things they fill in themselves. A doctor has two extras: a digital signature for prescriptions, and, when the hospital lets each doctor set their own fee, the fees. */
 import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import { useAuth }   from "../../hooks/useAuth";
@@ -11,8 +12,11 @@ import API_ENDPOINTS from "../../config/api.config";
 import { ROLES } from "../../constants/roles";
 import ProfilePhotoUpload from "../../components/common/ProfilePhotoUpload";
 import ChangePasswordCard from "../../components/common/ChangePasswordCard";
+import ClinicProfilePanel from "../../components/hospital-admin/ClinicProfilePanel";
+import { SelectOrOther } from "../../components/common/SelectOrOther";
+import { QUALIFICATIONS_BY_ROLE, SPECIALISATIONS } from "../../components/hospital-admin/staffConfig";
 import { formatAgeYM } from "../../utils/age";
-import { Award, Briefcase, CalendarDays, Check, Landmark, Languages, Lock, Mail, Pencil, PenLine, ScrollText, ShieldCheck, Stethoscope, Upload, UserRound, Wallet, X } from "lucide-react";
+import { Award, Building2, KeyRound, Briefcase, CalendarDays, Check, Landmark, Languages, Lock, Mail, Pencil, PenLine, ScrollText, ShieldCheck, Stethoscope, Upload, UserRound, Wallet, X } from "lucide-react";
 import "../../styles/admin-ui.css";
 import "../../styles/branches.css";
 import "../../styles/my-profile.css";
@@ -52,18 +56,32 @@ function Detail({ icon: Icon, label, value }) {
   );
 }
 
+const BASE_TABS = [
+  { key: "about",        label: "About you",            icon: UserRound },
+  { key: "professional", label: "Professional details", icon: Lock },
+  { key: "security",     label: "Password & security",  icon: KeyRound },
+];
+// A solo practitioner has no admin, so their clinic's own profile sits here too (before the password tab)
+const SOLO_TABS = [BASE_TABS[0], BASE_TABS[1], { key: "clinic", label: "Clinic profile", icon: Building2 }, BASE_TABS[2]];
+
 export default function MyProfilePage() {
+  const [tabParams, setTabParams] = useSearchParams();
   const { user, refreshUser } = useAuth();
   const { toastSuccess, toastApiError } = useToast();
-  const isDoctor = user?.role === ROLES.DOCTOR;
+  const isSolo = user?.role === "all";                       // one login that is the doctor, the front desk and the admin
+  const isDoctor = user?.role === ROLES.DOCTOR || isSolo;
+  const TABS = isSolo ? SOLO_TABS : BASE_TABS;
+  const tab = TABS.some((t) => t.key === tabParams.get("tab")) ? tabParams.get("tab") : "about";
   const [photo, setPhoto] = useState("");
   const [dob, setDob] = useState("");
-  const [form, setForm] = useState({ registration_no: "", council_name: "", registration_expiry: "", specialisation: "", qualification: "", experience_years: "", gender: "", bio: "", languages: "", digital_signature: "", consultation_fee: "", followup_fee: "", followup_free_days: "" });
+  const [form, setForm] = useState({ first_name: "", last_name: "", registration_no: "", council_name: "", registration_expiry: "", specialisation: "", qualification: "", experience_years: "", gender: "", bio: "", languages: "", digital_signature: "", consultation_fee: "", followup_fee: "", followup_free_days: "" });
   const [feeEditable, setFeeEditable] = useState(false);          // the hospital lets each doctor set their own fee
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [sigBusy, setSigBusy] = useState(false);
+  const [proEditing, setProEditing] = useState(false);            // solo practitioner: editing the professional details
+  const [proSaving, setProSaving] = useState(false);
   const snapshotRef = useRef(null);
   const sigRef = useRef(null);
 
@@ -82,7 +100,7 @@ export default function MyProfilePage() {
         }
         if (meRes.data?.data?.photo) setPhoto(meRes.data.data.photo);
         if (meRes.data?.data?.date_of_birth) setDob(meRes.data.data.date_of_birth);
-        if (settingsRes) setFeeEditable((settingsRes.data?.data ?? settingsRes.data)?.fee_ownership === "doctor");
+        if (settingsRes) setFeeEditable(user?.role === "all" || (settingsRes.data?.data ?? settingsRes.data)?.fee_ownership === "doctor");   // a solo practitioner always sets their own
       })
       .catch((err) => toastApiError(err, "Could not load your profile."))
       .finally(() => setLoading(false));
@@ -111,7 +129,7 @@ export default function MyProfilePage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const about = { gender: form.gender, bio: form.bio, languages: form.languages };
+      const about = { gender: form.gender, bio: form.bio, languages: form.languages, ...(isSolo && { first_name: form.first_name, last_name: form.last_name }) };
       const payload = isDoctor
         ? {
           ...about,
@@ -128,8 +146,23 @@ export default function MyProfilePage() {
       ]);
       if (res?.data) setForm((f) => ({ ...f, ...res.data }));
       setEditing(false);
+      if (isSolo) refreshUser();                                  // the name in the top bar and sidebar
       toastSuccess("Profile updated.");
     } catch (err) { toastApiError(err, "Failed to update profile."); } finally { setSaving(false); }
+  }
+
+  async function saveProfessional(e) {
+    e.preventDefault();
+    setProSaving(true);
+    try {
+      const { data: res } = await apiClient.patch(API_ENDPOINTS.ORG.MY_DOCTOR_PROFILE, {
+        specialisation: form.specialisation || "", qualification: form.qualification || "", registration_no: form.registration_no || "",
+        experience_years: form.experience_years === "" || form.experience_years == null ? null : Number(form.experience_years),
+      });
+      if (res?.data) setForm((f) => ({ ...f, ...res.data }));
+      setProEditing(false);
+      toastSuccess("Professional details saved.");
+    } catch (err) { toastApiError(err, "Could not save your professional details."); } finally { setProSaving(false); }
   }
 
   const name = user?.full_name || user?.email?.split("@")[0] || "";
@@ -156,14 +189,59 @@ export default function MyProfilePage() {
             <div className="mp-hero-text">
               <h2>{name}</h2>
               <div className="mp-hero-chips">
-                {user?.role && <span className="mp-chip mp-chip--green"><ShieldCheck size={13} aria-hidden="true" /> {ROLE_NAMES[user.role] || user.role}</span>}
+                {user?.role && <span className="mp-chip mp-chip--green"><ShieldCheck size={13} aria-hidden="true" /> {isSolo ? "Solo practitioner" : (ROLE_NAMES[user.role] || user.role)}</span>}
                 {user?.email && <span className="mp-chip"><Mail size={13} aria-hidden="true" /> {user.email}</span>}
               </div>
             </div>
           </section>
 
-          <div className="mp-grid">
-            <div className="mp-col">
+          <div className="app-tabs" role="tablist" aria-label="My Profile sections">
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              return (
+                <button key={t.key} type="button" role="tab" id={`mp-tab-${t.key}`} className="app-tab" aria-selected={tab === t.key} aria-controls={`mp-panel-${t.key}`}
+                  tabIndex={tab === t.key ? 0 : -1} onClick={() => setTabParams({ tab: t.key }, { replace: true })}>
+                  <Icon size={15} aria-hidden="true" />{t.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mp-grid" role="tabpanel" id={`mp-panel-${tab}`} aria-labelledby={`mp-tab-${tab}`} style={{ gridTemplateColumns: "minmax(0, 760px)" }}>
+            {tab === "professional" && isSolo && (
+              <section className="mp-card">
+                <header>
+                  <span className="mp-card-icon"><Stethoscope size={17} aria-hidden="true" /></span>
+                  <div><h3>Professional details</h3><p>Patients see your specialisation and qualification when they book. Prescriptions carry your registration number.</p></div>
+                  {!proEditing && <button type="button" className="btn-outline mp-edit" onClick={() => { snapshotRef.current = form; setProEditing(true); }}><Pencil size={14} aria-hidden="true" /> Edit</button>}
+                </header>
+                {proEditing ? (
+                  <form onSubmit={saveProfessional} className="mp-form">
+                    <div className="ad-field"><label>Specialisation</label>
+                      <SelectOrOther options={SPECIALISATIONS} value={form.specialisation || ""} onChange={(v) => setForm((f) => ({ ...f, specialisation: v }))}
+                        placeholder="Select specialisation" otherLabel="Other specialisation…" otherPlaceholder="Type the specialisation" /></div>
+                    <div className="ad-field"><label>Qualification</label>
+                      <SelectOrOther options={QUALIFICATIONS_BY_ROLE.doctor || []} value={form.qualification || ""} onChange={(v) => setForm((f) => ({ ...f, qualification: v }))}
+                        placeholder="Select qualification" otherLabel="Other qualification…" otherPlaceholder="e.g. MBBS, MD (Cardiology)" /></div>
+                    <div className="ad-field"><label htmlFor="mp-exp">Experience (years)</label><input id="mp-exp" type="number" min="0" value={form.experience_years ?? ""} onChange={set("experience_years")} placeholder="e.g. 10" /></div>
+                    <div className="ad-field"><label htmlFor="mp-reg">MCI / NMC registration number</label><input id="mp-reg" value={form.registration_no || ""} onChange={set("registration_no")} placeholder="e.g. MH-12345" /></div>
+                    <div className="mp-actions">
+                      <button type="button" className="btn-outline ad-btn" onClick={() => { if (snapshotRef.current) setForm(snapshotRef.current); setProEditing(false); }} disabled={proSaving}><X size={15} aria-hidden="true" /> Cancel</button>
+                      <button type="submit" className="btn-primary ad-btn" disabled={proSaving}><Check size={15} aria-hidden="true" /> {proSaving ? "Saving…" : "Save"}</button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="mp-details">
+                    <Detail icon={Stethoscope} label="Specialisation" value={form.specialisation} />
+                    <Detail icon={Award} label="Qualification" value={form.qualification} />
+                    <Detail icon={Briefcase} label="Experience" value={form.experience_years ? `${form.experience_years} years` : ""} />
+                    <Detail icon={ScrollText} label="MCI / NMC registration number" value={form.registration_no} />
+                  </div>
+                )}
+              </section>
+            )}
+            {tab === "clinic" && isSolo && <ClinicProfilePanel />}
+            {tab === "professional" && !isSolo && (
               <section className="mp-card">
                 <header>
                   <span className="mp-card-icon"><Lock size={17} aria-hidden="true" /></span>
@@ -186,9 +264,10 @@ export default function MyProfilePage() {
                   </>}
                 </div>
               </section>
-              <ChangePasswordCard flush />
-            </div>
+            )}
+            {tab === "security" && <ChangePasswordCard flush />}
 
+            {tab === "about" && (
             <section className="mp-card">
               <header>
                 <span className="mp-card-icon"><UserRound size={17} aria-hidden="true" /></span>
@@ -198,6 +277,12 @@ export default function MyProfilePage() {
 
               {editing ? (
                 <form onSubmit={handleSubmit} className="mp-form">
+                  {isSolo && (
+                    <div className="mp-fees">
+                      <div className="ad-field"><label htmlFor="mp-fn">First name</label><input id="mp-fn" value={form.first_name || ""} onChange={set("first_name")} maxLength={100} required /></div>
+                      <div className="ad-field"><label htmlFor="mp-ln">Last name</label><input id="mp-ln" value={form.last_name || ""} onChange={set("last_name")} maxLength={100} /></div>
+                    </div>
+                  )}
                   <div className="ad-field">
                     <label>Gender</label>
                     <div className="mp-segment" role="radiogroup" aria-label="Gender">
@@ -237,6 +322,7 @@ export default function MyProfilePage() {
                 </form>
               ) : (
                 <div className="mp-details">
+                  {isSolo && <Detail icon={UserRound} label="Name" value={`${form.first_name || ""} ${form.last_name || ""}`.trim()} />}
                   <Detail icon={UserRound} label="Gender" value={{ M: "Male", F: "Female", O: "Other" }[form.gender]} />
                   <Detail icon={CalendarDays} label="Date of birth" value={dob ? `${dob}${age ? ` · ${age}` : ""}` : ""} />
                   <Detail icon={Languages} label="Languages spoken" value={form.languages} />
@@ -250,6 +336,7 @@ export default function MyProfilePage() {
                 </div>
               )}
             </section>
+            )}
           </div>
         </div>
       </PageShell>

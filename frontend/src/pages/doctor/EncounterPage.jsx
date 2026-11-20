@@ -7,7 +7,8 @@ import { useState, useRef, useEffect } from "react";
 import { encounterApi } from "../../api";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
-import { Download, HeartPulse, History, Printer, QrCode, Sparkles, Stethoscope, X as XIcon } from "lucide-react";
+import VitalsEntryForm from "../../components/vitals/VitalsEntryForm";
+import { Activity, Download, HeartPulse, History, Printer, QrCode, Sparkles, Stethoscope, X as XIcon } from "lucide-react";
 import { FREQ_LABELS, HW_LOW_CONFIDENCE, HW_PENDING_STALE_MS, ICD10_CODE_SET, ROUTE_LABELS } from "./encounter/constants";
 import { icdCodeForDescription, matchICD } from "./encounter/diagnosis";
 import { parseDrugSpeech } from "./encounter/speech";
@@ -73,7 +74,7 @@ export default function EncounterPage() {
   // Patient history sidebar — collapsed by default so it never crowds the
   const [historyOpen, setHistoryOpen] = useState(false);
   const [viewerDoc, setViewerDoc] = useState(null); // document currently open in the resizable viewer
-  const [activeTab, setActiveTab] = useState("consultation"); // "past" | "consultation" | "timeline"
+  const [activeTab, setActiveTab] = useState("consultation"); // "past" | "consultation" | "vitals" | "timeline"
   const [followUpModalOpen, setFollowUpModalOpen] = useState(false);
   const [chargesOpen, setChargesOpen] = useState(false);
 
@@ -734,8 +735,34 @@ export default function EncounterPage() {
             <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "past"} onClick={() => setActiveTab("past")}><History size={15} aria-hidden="true" />Past Consultation</button>
           )}
           <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "consultation"} onClick={() => setActiveTab("consultation")}><Stethoscope size={15} aria-hidden="true" />{isFollowUp ? "Follow-up" : "Consultation"}</button>
+          <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "vitals"} onClick={() => setActiveTab("vitals")}><Activity size={15} aria-hidden="true" />Vitals</button>
           <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "timeline"} onClick={() => setActiveTab("timeline")}><HeartPulse size={15} aria-hidden="true" />Health Timeline</button>
         </div>
+
+        {activeTab === "vitals" && (
+          <div style={{ marginTop: 16, maxWidth: 820 }}>
+            <SectionCard id="vitals-now" title={vitals ? "Recorded for this visit" : "Not recorded yet"}>
+              <VitalsDisplay vitals={vitals} />
+            </SectionCard>
+            {isClosed ? (
+              <p style={{ color: "var(--color-text-muted)", fontSize: 13 }}>This consultation is signed and closed, so vitals can no longer be changed.</p>
+            ) : (
+              <div style={{ marginTop: 16 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>{vitals ? "Update vitals" : "Record vitals"}</div>
+                <VitalsEntryForm
+                  key={vitals?.updated_at || vitals?.vitals_id || "new"}
+                  appointmentId={enc.appointment_id}
+                  initial={{ ...(vitals || {}), chief_complaint: enc.chief_complaint || "" }}
+                  isMinor={enc.patient_age != null && enc.patient_age < 18}
+                  notesLabel="Notes"
+                  notesPlaceholder="Any observations (optional)…"
+                  submitLabel={vitals ? "Update vitals" : "Save vitals"}
+                  onSaved={() => { refetch(); setActiveTab("consultation"); }}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {activeTab === "consultation" && (
         <>
@@ -758,7 +785,8 @@ export default function EncounterPage() {
           />
 
           {/* ── Vitals (read-only) ──────────────────────────────────────────── */}
-          <SectionCard id="vitals" title="Vitals (recorded by nurse)">
+          <SectionCard id="vitals" title="Vitals"
+            extra={!isClosed && <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "4px 12px" }} onClick={() => setActiveTab("vitals")}>{vitals ? "Update" : "Record vitals"}</button>}>
             <VitalsDisplay vitals={vitals} />
           </SectionCard>
 

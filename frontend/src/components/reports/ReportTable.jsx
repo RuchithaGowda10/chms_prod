@@ -1,6 +1,7 @@
 /** components/reports/ReportTable.jsx — the ledger's table: click a heading to sort, the totals pinned at the bottom. */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import PaginationControls from "../common/PaginationControls";
 import { formatCell } from "./reportFormat";
 
 /** One cell, written the way the ledger reads best: the date over the time, the patient over their UHID, the bill and the mode as small tags. */
@@ -23,6 +24,8 @@ function Cell({ column, row }) {
 
 export default function ReportTable({ table, title = "Payments", noun = "payment", empty }) {
   const [sort, setSort] = useState(null);                 // { key, dir }
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const columns = table.columns;
 
   const rows = useMemo(() => {
@@ -37,7 +40,14 @@ export default function ReportTable({ table, title = "Payments", noun = "payment
     });
   }, [table.rows, columns, sort]);
 
-  const toggle = (key) => setSort((s) => (s?.key === key ? (s.dir === "asc" ? { key, dir: "desc" } : null) : { key, dir: "asc" }));
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.min(page, totalPages);
+  const shown = rows.slice((current - 1) * pageSize, current * pageSize);
+  const pagination = { total_pages: totalPages, total_count: rows.length, has_next: current < totalPages, has_previous: current > 1 };
+  // a new search, filter or time range gives a new table: back to the first page
+  useEffect(() => { setPage(1); }, [table.rows]);
+
+  const toggle = (key) => { setPage(1); setSort((s) => (s?.key === key ? (s.dir === "asc" ? { key, dir: "desc" } : null) : { key, dir: "asc" })); };
 
   return (
     <section className="rp-card" aria-label={title}>
@@ -58,7 +68,7 @@ export default function ReportTable({ table, title = "Payments", noun = "payment
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {shown.map((r, i) => (
                 <tr key={i}>
                   {columns.map((c) => (
                     <td key={c.key} className={`${c.kind === "text" ? "" : "num"} rp-c-${c.key}`}>
@@ -74,6 +84,7 @@ export default function ReportTable({ table, title = "Payments", noun = "payment
               </tfoot>
             )}
           </table>
+          <PaginationControls pagination={pagination} page={current} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
         </div>
       )}
     </section>

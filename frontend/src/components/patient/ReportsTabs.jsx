@@ -13,9 +13,9 @@ const TABS = [
   { label: "Emergency QR",  to: ROUTES.PATIENT.EMERGENCY_QR, icon: QrCode },
 ];
 
-export default function ReportsTabs() {
-  return (
-    <nav className="app-tabs" aria-label="My Reports sections" role="tablist">
+export default function ReportsTabs({ action }) {
+  const tabs = (
+    <nav className="app-tabs" aria-label="My Reports sections" role="tablist" style={action ? { flex: 1, minWidth: 0, marginBottom: 0 } : undefined}>
       {TABS.map(t => (
         <NavLink key={t.to} to={t.to} end role="tab" className="app-tab">
           <t.icon size={15} aria-hidden="true" />{t.label}
@@ -23,4 +23,7 @@ export default function ReportsTabs() {
       ))}
     </nav>
   );
+  if (!action) return tabs;
+  // the page's main button sits at the right end of the tab row
+  return <div style={{ display: "flex", alignItems: "flex-end", gap: 12, marginBottom: 20 }}>{tabs}<div style={{ flexShrink: 0, paddingBottom: 4 }}>{action}</div></div>;
 }

@@ -52,11 +52,19 @@ class DoctorSelfProfileSerializer(PkModelSerializer):
             fields["consultation_fee"].read_only = True
             fields["followup_fee"].read_only = True
             fields["followup_free_days"].read_only = True
+        # A solo practitioner has no admin to enter these for them, so their name and professional details are theirs to edit.
+        if not self.context.get("solo", False):
+            for name in ("first_name", "last_name"):
+                fields[name].read_only = True
+        else:
+            for name in ("registration_no", "specialisation", "qualification", "experience_years"):
+                fields[name].read_only = False
+                fields[name].required = False
         return fields
 
     class Meta:
         model  = StaffUser
-        fields = ["registration_no", "specialisation", "qualification",
+        fields = ["first_name", "last_name", "registration_no", "specialisation", "qualification",
                   "gender", "experience_years", "consultation_fee", "followup_fee", "followup_free_days",
                   "digital_signature", "bio", "languages", "known_for"]
         read_only_fields = ["registration_no", "specialisation",

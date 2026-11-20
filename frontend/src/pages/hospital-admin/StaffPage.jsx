@@ -82,6 +82,10 @@ export default function StaffPage() {
   const [busy, setBusy] = useState(false);
   const [roleFilter, setRoleFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [f, setF] = useState({ branch_id: "", department_id: "", gender: "", signed_in: "", specialisation: "", active: "true" });
+  const [departments, setDepartments] = useState([]);
+  const setFilter = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, ...(k === "branch_id" ? { department_id: "" } : {}) }));
+  const extraActive = Object.entries(f).some(([k, v]) => v !== "" && !(k === "active" && v === "true"));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [pagination, setPagination] = useState(null);
@@ -92,18 +96,23 @@ export default function StaffPage() {
       const params = new URLSearchParams({ page: String(targetPage), page_size: String(pageSize) });
       if (roleFilter !== "all") params.set("role", roleFilter);
       if (search) params.set("search", search);
+      Object.entries(f).forEach(([k, v]) => { if (v !== "") params.set(k, v.trim ? v.trim() : v); });
       const [staffRes, branchRes] = await Promise.all([apiClient.get(`${API_ENDPOINTS.ORG.STAFF}?${params}`), apiClient.get(API_ENDPOINTS.ORG.BRANCHES)]);
       setStaff(staffRes.data?.data?.results || []);
       setPagination(staffRes.data?.data?.pagination || null);
       setBranches(branchRes.data?.data || []);
     } catch { setStaff([]); setPagination(null); } finally { setLoading(false); }
-  }, [roleFilter, search, pageSize]);
+  }, [roleFilter, search, pageSize, f]);
 
   // back to page 1 when a filter changes (the search waits a moment after typing)
   useEffect(() => {
     const t = setTimeout(() => { setPage(1); fetchData(1); }, 300);
     return () => clearTimeout(t);
   }, [search, roleFilter, pageSize, fetchData]);
+  useEffect(() => {
+    if (!f.branch_id) { setDepartments([]); return; }
+    apiClient.get(`${API_ENDPOINTS.ORG.DEPARTMENTS}?branch_id=${f.branch_id}`).then((r) => setDepartments(r.data?.data || [])).catch(() => setDepartments([]));
+  }, [f.branch_id]);
   useEffect(() => { if (page !== 1) fetchData(page); }, [page]);            // eslint-disable-line react-hooks/exhaustive-deps
   const refetch = useCallback(() => fetchData(page), [fetchData, page]);
 
@@ -153,7 +162,8 @@ export default function StaffPage() {
             </div>
           )}
 
-          <FeeRuleSwitch key={dialog ? "open" : "closed"} />
+          {/* A solo practitioner is the only doctor and the admin, so "who sets the fee" has no meaning until another doctor joins. */}
+          {!(user?.role === "all" && (permissions?.usage?.doctors ?? 0) <= 1) && <FeeRuleSwitch key={dialog ? "open" : "closed"} />}
 
           <div className="sp-toolbar">
             <label className="sp-search"><Search size={15} aria-hidden="true" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or mobile" aria-label="Search staff" /></label>
@@ -164,14 +174,38 @@ export default function StaffPage() {
             </div>
           </div>
 
+          <div className="sp-toolbar sp-filters">
+            <select aria-label="Branch" value={f.branch_id} onChange={setFilter("branch_id")}>
+              <option value="">All branches</option>
+              {branches.map((b) => <option key={b.branch_id ?? b.id} value={b.branch_id ?? b.id}>{b.name}</option>)}
+            </select>
+            {f.branch_id && departments.length > 0 && (
+              <select aria-label="Department" value={f.department_id} onChange={setFilter("department_id")}>
+                <option value="">All departments</option>
+                {departments.map((d) => <option key={d.department_id ?? d.id} value={d.department_id ?? d.id}>{d.name ?? d.department_name}</option>)}
+              </select>
+            )}
+            <select aria-label="Gender" value={f.gender} onChange={setFilter("gender")}>
+              <option value="">Any gender</option><option value="F">Female</option><option value="M">Male</option><option value="O">Other</option>
+            </select>
+            <input aria-label="Specialisation" value={f.specialisation} onChange={setFilter("specialisation")} placeholder="Specialisation" maxLength={60} />
+            <select aria-label="Sign-in" value={f.signed_in} onChange={setFilter("signed_in")}>
+              <option value="">Signed in or not</option><option value="yes">Has signed in</option><option value="no">Has not signed in yet</option>
+            </select>
+            <select aria-label="Status" value={f.active} onChange={setFilter("active")}>
+              <option value="true">Current staff</option><option value="false">Include removed</option>
+            </select>
+            {extraActive && <button type="button" className="rp-link" onClick={() => setF({ branch_id: "", department_id: "", gender: "", signed_in: "", specialisation: "", active: "true" })}>Clear filters</button>}
+          </div>
+
           {loading ? (
             <div className="br-muted" style={{ padding: 50, textAlign: "center" }}>Loading…</div>
           ) : staff.length === 0 ? (
             <div className="ad-empty">
               <Users size={42} aria-hidden="true" />
-              <h3>{!search && roleFilter === "all" ? "No staff yet" : "No one matches"}</h3>
-              <p>{!search && roleFilter === "all" ? "Invite your first staff member to get started." : "Try a different search or role."}</p>
-              {!search && roleFilter === "all" && <button type="button" className="btn-primary ad-btn" onClick={() => setDialog("invite")} disabled={allCapped}><UserPlus size={16} aria-hidden="true" /> Invite the first person</button>}
+              <h3>{!search && roleFilter === "all" && !extraActive ? "No staff yet" : "No one matches"}</h3>
+              <p>{!search && roleFilter === "all" && !extraActive ? "Invite your first staff member to get started." : "Try a different search or filter."}</p>
+              {!search && roleFilter === "all" && !extraActive && <button type="button" className="btn-primary ad-btn" onClick={() => setDialog("invite")} disabled={allCapped}><UserPlus size={16} aria-hidden="true" /> Invite the first person</button>}
             </div>
           ) : (
             <section className="sp-list">

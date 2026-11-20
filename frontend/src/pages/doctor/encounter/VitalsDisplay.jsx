@@ -5,7 +5,7 @@ export function VitalsDisplay({ vitals }) {
   if (!vitals) {
     return (
       <p style={{ color: "var(--color-text-muted)", fontSize: 13, margin: 0 }}>
-        No vitals recorded by nursing staff.
+        No vitals recorded yet.
       </p>
     );
   }

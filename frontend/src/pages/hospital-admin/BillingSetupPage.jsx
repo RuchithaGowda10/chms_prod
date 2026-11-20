@@ -9,7 +9,8 @@ import apiClient     from "../../services/api.client";
 import { orgApi } from "../../api";
 import { useToast }  from "../../hooks/useToast";
 import API_ENDPOINTS from "../../config/api.config";
-import { Receipt, Tag, ListChecks, Search, Plus, Pencil, Trash2, Copy, X, ChevronUp, ChevronDown, Info, Check, RefreshCw, Lock } from "lucide-react";
+import PaymentLedgerPanel from "../../components/reports/PaymentLedgerPanel";
+import { BarChart3, Receipt, Tag, ListChecks, Search, Plus, Pencil, Trash2, Copy, X, ChevronUp, ChevronDown, Info, Check, RefreshCw, Lock } from "lucide-react";
 import { editorInputStyle as inputStyle } from "../../styles/formStyles";
 
 
@@ -1081,6 +1082,7 @@ const TABS = [
   { key: "prices",    label: "Price list",                  icon: Tag },
   { key: "fees",      label: "Consultation tax",             icon: Receipt },
   { key: "lists",     label: "Categories, modes & visit types", icon: ListChecks },
+  { key: "reports",   label: "Billing reports",             icon: BarChart3 },
 ];
 
 export default function BillingSetupPage() {
@@ -1153,6 +1155,9 @@ export default function BillingSetupPage() {
         </div>
         <div role="tabpanel" id="bs-panel-lists" aria-labelledby="bs-tab-lists" hidden={tab !== "lists"}>
           <ListsTab onCategoriesChanged={loadCategories} announce={announce} />
+        </div>
+        <div role="tabpanel" id="bs-panel-reports" aria-labelledby="bs-tab-reports" hidden={tab !== "reports"}>
+          {tab === "reports" && <PaymentLedgerPanel />}
         </div>
       </PageShell>
     </AppShell>

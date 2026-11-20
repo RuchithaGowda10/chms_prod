@@ -8,50 +8,9 @@ import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import { usePermissions } from "../../hooks/usePermissions";
 import API_ENDPOINTS from "../../config/api.config";
-import { sanitizeMobileInput, mobileError } from "../../utils/validation";
 import { Building2, Layers, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import BranchDialog from "../../components/hospital-admin/BranchDialog";
 import "../../styles/branches.css";
-
-const EMPTY_BRANCH = { name: "", address: "", city: "", state: "", pincode: "", phone: "" };
-
-function BranchDialog({ initial, onSave, onClose, saving }) {
-  const [form, setForm] = useState(initial ? { ...EMPTY_BRANCH, ...initial } : EMPTY_BRANCH);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const phoneErr = mobileError(form.phone);
-  const formId = "branch-form";
-
-  function submit(e) {
-    e.preventDefault();
-    if (phoneErr) return;
-    onSave(form);
-  }
-
-  return (
-    <Dialog
-      title={initial ? "Edit branch" : "Add a branch"} icon={Building2} size="md" busy={saving} onClose={onClose}
-      subtitle={initial ? "Change where this branch is or how to reach it." : "A branch is a place where patients are seen. You can add its departments after."}
-      footer={<>
-        <button type="button" className="btn-outline ad-btn" onClick={onClose} disabled={saving}>Cancel</button>
-        <button type="submit" form={formId} className="btn-primary ad-btn" disabled={saving || !!phoneErr}>{saving ? "Saving…" : initial ? "Save changes" : "Create branch"}</button>
-      </>}
-    >
-      <form id={formId} onSubmit={submit}>
-        <Section title="Branch">
-          <Field label="Branch name" required wide>{(id) => <input id={id} value={form.name} onChange={set("name")} placeholder="e.g. Main Hospital" required maxLength={150} />}</Field>
-        </Section>
-        <Section title="Location" hint="Printed on documents such as prescriptions and bills.">
-          <Field label="Address" wide>{(id) => <input id={id} value={form.address} onChange={set("address")} placeholder="Street and area" />}</Field>
-          <Field label="City">{(id) => <input id={id} value={form.city} onChange={set("city")} placeholder="e.g. Bengaluru" />}</Field>
-          <Field label="State">{(id) => <input id={id} value={form.state} onChange={set("state")} placeholder="e.g. Karnataka" />}</Field>
-          <Field label="Pincode">{(id) => <input id={id} value={form.pincode} onChange={set("pincode")} placeholder="6 digits" inputMode="numeric" maxLength={6} />}</Field>
-          <Field label="Phone" error={phoneErr} hint="10-digit mobile number">{(id) => (
-            <input id={id} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: sanitizeMobileInput(e.target.value) }))} placeholder="98xxxxxxxx" maxLength={10} inputMode="numeric" />
-          )}</Field>
-        </Section>
-      </form>
-    </Dialog>
-  );
-}
 
 function Departments({ branchId, branchName }) {
   const { toastSuccess, toastApiError } = useToast();

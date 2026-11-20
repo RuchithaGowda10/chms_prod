@@ -37,3 +37,6 @@
 .sp-toggle[aria-checked="true"] { background: var(--color-primary); }
 .sp-toggle[aria-checked="true"] span { left: 23px; }
 .sp-toggle:disabled { opacity: .6; cursor: wait; }
+
+.sp-filters select, .sp-filters input { height: 34px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); font: inherit; font-size: 13px; color: var(--color-text-secondary); }
+.sp-filters input { width: 160px; }

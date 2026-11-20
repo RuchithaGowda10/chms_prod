@@ -405,6 +405,7 @@ class PatientService:
             "full_name": identity.full_name,
             "date_of_birth": identity.date_of_birth,
             "gender": identity.gender,
+            "email": identity.email or "",
             "already_registered_here": bool(local),
             "existing_patient_id": local.pk if local else None,
             "existing_uhid": local.uhid if local else None,

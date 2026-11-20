@@ -6,7 +6,7 @@ import { ROUTES } from "../config/routes.config";
 export const MODULE_ADMIN_PAGES = {
   staff:      [ROUTES.ADMIN.STAFF, ROUTES.ADMIN.ROLES],
   facility:   [ROUTES.ADMIN.BRANCHES, ROUTES.ADMIN.DEPARTMENTS, ROUTES.ADMIN.ROOMS],
-  billing:    [ROUTES.ADMIN.SERVICES, ROUTES.ADMIN.PAYMENT_LEDGER],
+  billing:    [ROUTES.ADMIN.SERVICES],
   compliance: [ROUTES.ADMIN.COMPLIANCE],
 };
 

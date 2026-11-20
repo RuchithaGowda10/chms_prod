@@ -38,11 +38,20 @@ const STEPS = [
 ];
 const DRAFT_KEY = ARRIVAL_DRAFT_KEY;
 const FORM_KEY  = "atomwalk_arrival_register_form";
+
+/** The Gender box only knows "female", "male" and "other"; the network and search results say "F", "M", "O" or "Female". Anything else is left blank. */
+function normalizeGender(g) {
+  const v = String(g || "").trim().toLowerCase();
+  if (!v) return "";
+  if (v === "f" || v === "female") return "female";
+  if (v === "m" || v === "male") return "male";
+  return "other";
+}
 const RELATIONS = ["Spouse", "Parent", "Child", "Sibling", "Friend", "Other"];
 
 const EMPTY_FORM = {
   full_name: "", mobile: "", date_of_birth: "", gender: "", email: "", address_line1: "", city: "", pincode: "",
-  emergency_name: "", emergency_phone: "", emergency_relation: "",
+  emergency_name: "", emergency_phone: "", emergency_relation: "", relationship: "child",
 };
 
 const money = (v) => Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -148,6 +157,25 @@ function SearchStep({ initialQuery, nudge, onSelect, onRegister }) {
     if (!prefillMobile) { setError("Enter the patient's 10-digit mobile number to register a new patient."); inputRef.current?.focus(); return; }
     onRegister({ mobile: prefillMobile, ...extra });
   };
+  // Family: the person found may be booking for someone in their family (a child, a parent, a spouse who shares the number).
+  const [fam, setFam] = useState(null);                 // { awpid, full_name, members } once opened
+  const [famBusy, setFamBusy] = useState(false);
+  useEffect(() => { setFam(null); }, [result?.query]);
+  const showFamily = Boolean(prefillMobile) && fresh && (Boolean(result?.network_match) || matches.some(m => !m.is_dependent));
+  async function openFamily() {
+    setFamBusy(true);
+    try {
+      const { data: res } = await apiClient.get(API_ENDPOINTS.PATIENTS.LOOKUP, { params: { mobile: prefillMobile } });
+      const d = res?.data || {};
+      if (!d.awpid) { setError("Could not find this person's record to add a family member to."); return; }
+      setFam({ awpid: d.awpid, full_name: d.full_name, members: d.family_members || [] });
+    } catch (err) { toastApiError(err, "Could not load the family."); } finally { setFamBusy(false); }
+  }
+  const addFamily = (member) => register({
+    guardian_awpid: fam.awpid, guardian_name: fam.full_name, guardian_mobile: prefillMobile, mobile: "",
+    relationship: String(member?.relationship || "child").toLowerCase(),
+    full_name: member?.full_name || "", date_of_birth: member?.date_of_birth ? String(member.date_of_birth).slice(0, 10) : "", gender: member?.gender || "",
+  });
   const choose = (i) => {
     if (i < shownMatches.length) onSelect(shownMatches[i]);
     else if (result?.network_match) register(result.network_match);
@@ -216,6 +244,39 @@ function SearchStep({ initialQuery, nudge, onSelect, onRegister }) {
         </section>
       )}
 
+      {showFamily && (
+        <section className="arv-card" aria-labelledby="arv-fam-h">
+          <h2 id="arv-fam-h">Booking for a family member?</h2>
+          <p className="arv-sub">A child, parent or spouse can be registered under this number, so they get their own record and ID.</p>
+          {!fam ? (
+            <button type="button" className="btn-outline arv-btn" onClick={openFamily} disabled={famBusy} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <UserRoundPlus size={16} aria-hidden="true" /> {famBusy ? "Loading…" : "Family members"}
+            </button>
+          ) : (
+            <>
+              {fam.members.length === 0 && <div className="arv-hint" style={{ marginBottom: 10 }}>No family members are linked to {fam.full_name} yet.</div>}
+              {fam.members.map(m => (
+                <div className="arv-match" key={m.awpid}>
+                  <span className="arv-avatar" aria-hidden="true">{initialsOf(m.full_name)}</span>
+                  <div className="arv-match-main">
+                    <div className="arv-match-name">{m.full_name}</div>
+                    <div className="arv-match-meta" style={{ textTransform: "capitalize" }}>{[m.relationship, m.date_of_birth ? `DOB ${m.date_of_birth}` : ""].filter(Boolean).join(" · ")}</div>
+                  </div>
+                  {m.already_registered_here ? (
+                    <button type="button" className="btn-primary arv-btn" onClick={() => setQ(m.full_name)}>Already here: find</button>
+                  ) : (
+                    <button type="button" className="btn-primary arv-btn" onClick={() => addFamily(m)}>Register here</button>
+                  )}
+                </div>
+              ))}
+              <button type="button" className="btn-outline arv-btn" onClick={() => addFamily(null)} style={{ marginTop: 10, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <UserRoundPlus size={16} aria-hidden="true" /> Add a new family member
+              </button>
+            </>
+          )}
+        </section>
+      )}
+
       {result && (
         <section className="arv-card" aria-labelledby="arv-new-h" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
           <div>
@@ -235,7 +296,12 @@ function SearchStep({ initialQuery, nudge, onSelect, onRegister }) {
 function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting }) {
   const { user } = useAuth();
   const { toastSuccess, toastApiError } = useToast();
-  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, ...(loadJson(FORM_KEY) || {}), ...Object.fromEntries(Object.entries(prefill || {}).filter(([k, v]) => k in EMPTY_FORM && v)) }));
+  // Registering a family member: the person is registered under the guardian's record and number, with their own name, date of birth and ID
+  const [dep] = useState(() => (prefill?.guardian_awpid ? { awpid: prefill.guardian_awpid, name: prefill.guardian_name || "", mobile: prefill.guardian_mobile || "" } : null));
+  const [form, setForm] = useState(() => {
+    const f = { ...EMPTY_FORM, ...(loadJson(FORM_KEY) || {}), ...Object.fromEntries(Object.entries(prefill || {}).filter(([k, v]) => k in EMPTY_FORM && v)) };
+    return { ...f, gender: normalizeGender(f.gender), ...(prefill?.guardian_awpid ? { mobile: "" } : {}) };    // a saved draft or a search result may carry "F" instead of "female"
+  });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [branchId, setBranchId] = useState(user?.branch_id || "");
@@ -271,10 +337,23 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
   const alreadyHere = Boolean(lookup?.already_registered_here);
   const onNetwork = Boolean(lookup?.exists_in_network && !lookup?.already_registered_here);
 
+  // A person already on the network: fill in what the network knows (name, date of birth, gender) so the desk only confirms it, never re-types it
+  useEffect(() => {
+    if (!onNetwork) return;
+    setForm(f => ({
+      ...f,
+      full_name: f.full_name || lookup.full_name || "",
+      date_of_birth: f.date_of_birth || (lookup.date_of_birth ? String(lookup.date_of_birth).slice(0, 10) : ""),
+      gender: normalizeGender(f.gender) || normalizeGender(lookup.gender),
+      email: f.email || lookup.email || "",
+    }));
+  }, [onNetwork, lookup]);
+
   function validate() {
     const er = {};
     if (!form.full_name.trim()) er.full_name = "Enter the patient's full name.";
-    if (!form.mobile.trim()) er.mobile = "Enter the mobile number.";
+    if (dep) { if (!form.relationship) er.relationship = "Choose how they are related."; }
+    else if (!form.mobile.trim()) er.mobile = "Enter the mobile number.";
     else if (!isValidMobile(form.mobile)) er.mobile = "Enter a valid 10-digit mobile number.";
     if (!form.date_of_birth) er.date_of_birth = "Enter the date of birth.";
     if (!form.gender) er.gender = "Choose the gender.";
@@ -292,7 +371,10 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
     try {
       const { data: envelope } = await apiClient.post(API_ENDPOINTS.PATIENTS.REGISTER, {
         ...form, full_name: form.full_name.trim(), blood_group: "", marital_status: "", nationality: "Indian", occupation: "", alternate_mobile: "", state: "",
-        branch_id: branchId, referring_doctor: "", is_dependent: false, guardian_awpid: "", guardian_name: "", guardian_mobile: "", relationship: "child",
+        branch_id: branchId, referring_doctor: "",
+        ...(dep
+          ? { mobile: "", is_dependent: true, guardian_awpid: dep.awpid, guardian_name: dep.name, guardian_mobile: dep.mobile, relationship: form.relationship || "child" }
+          : { is_dependent: false, guardian_awpid: "", guardian_name: "", guardian_mobile: "", relationship: "child" }),
       });
       const patient = envelope?.data;
       saveJson(FORM_KEY, null);
@@ -310,18 +392,30 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
 
   return (
     <form className="arv-wrap" onSubmit={submit} onKeyDown={submitOnEnter} noValidate>
-      <div className="arv-note info" style={{ marginTop: 0 }}>Not sure this patient is new? <button type="button" className="arv-link" style={{ color: "inherit" }} onClick={onBackToSearch}>Search first</button> to avoid a duplicate record. The mobile number is also checked as you type.</div>
+      {dep ? (
+        <div className="arv-note info" style={{ marginTop: 0 }}>Adding a family member of <b>{dep.name || "this patient"}</b>{dep.mobile ? ` (${dep.mobile})` : ""}. They get their own record and ID, linked to this number. <button type="button" className="arv-link" style={{ color: "inherit" }} onClick={onBackToSearch}>Back to search</button></div>
+      ) : (
+        <div className="arv-note info" style={{ marginTop: 0 }}>Not sure this patient is new? <button type="button" className="arv-link" style={{ color: "inherit" }} onClick={onBackToSearch}>Search first</button> to avoid a duplicate record. The mobile number is also checked as you type.</div>
+      )}
       <section className="arv-card" aria-labelledby="arv-reg-h">
-        <h2 id="arv-reg-h">Basic patient information</h2>
+        <h2 id="arv-reg-h">{dep ? "Family member's information" : "Basic patient information"}</h2>
         <p className="arv-sub">Fields marked * are required. Progress is saved as you type.</p>
 
         <div className="arv-grid cols-2">
           <Field label="Full name *" htmlFor="arv-full_name" error={errors.full_name}>
             <input id="arv-full_name" ref={firstRef} className="arv-input" value={form.full_name} onChange={set("full_name")} autoComplete="off" {...err("full_name")} />
           </Field>
-          <Field label="Mobile number *" htmlFor="arv-mobile" error={errors.mobile} hint={lookingUp ? "Checking for an existing patient…" : ""}>
-            <input id="arv-mobile" className="arv-input" inputMode="numeric" value={form.mobile} onChange={set("mobile")} placeholder="10 digits" {...err("mobile")} />
-          </Field>
+          {dep ? (
+            <Field label={`Relationship to ${dep.name || "the patient"} *`} htmlFor="arv-relationship" error={errors.relationship}>
+              <select id="arv-relationship" className="arv-select" value={form.relationship || "child"} onChange={set("relationship")} {...err("relationship")}>
+                {RELATIONS.map(r => <option key={r} value={r.toLowerCase()}>{r}</option>)}
+              </select>
+            </Field>
+          ) : (
+            <Field label="Mobile number *" htmlFor="arv-mobile" error={errors.mobile} hint={lookingUp ? "Checking for an existing patient…" : ""}>
+              <input id="arv-mobile" className="arv-input" inputMode="numeric" value={form.mobile} onChange={set("mobile")} placeholder="10 digits" {...err("mobile")} />
+            </Field>
+          )}
         </div>
 
         {alreadyHere && (
@@ -349,16 +443,19 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
           </Field>
         </div>
 
-        <div className="arv-sec-title">Address</div>
-        <div className="arv-grid cols-3" style={{ marginTop: 10 }}>
-          <div style={{ gridColumn: "span 1" }}>
-            <Field label="Address" htmlFor="arv-address_line1" error={errors.address_line1}>
-              <input id="arv-address_line1" className="arv-input" value={form.address_line1} onChange={set("address_line1")} placeholder="Flat / street, locality" />
-            </Field>
+        {/* A patient already on the network has an address on file; the desk does not ask for it again */}
+        {!onNetwork && <>
+          <div className="arv-sec-title">Address</div>
+          <div className="arv-grid cols-3" style={{ marginTop: 10 }}>
+            <div style={{ gridColumn: "span 1" }}>
+              <Field label="Address" htmlFor="arv-address_line1" error={errors.address_line1}>
+                <input id="arv-address_line1" className="arv-input" value={form.address_line1} onChange={set("address_line1")} placeholder="Flat / street, locality" />
+              </Field>
+            </div>
+            <Field label="City" htmlFor="arv-city" error={errors.city}><input id="arv-city" className="arv-input" value={form.city} onChange={set("city")} /></Field>
+            <Field label="PIN code" htmlFor="arv-pincode" error={errors.pincode}><input id="arv-pincode" className="arv-input" inputMode="numeric" maxLength={6} value={form.pincode} onChange={set("pincode")} /></Field>
           </div>
-          <Field label="City" htmlFor="arv-city" error={errors.city}><input id="arv-city" className="arv-input" value={form.city} onChange={set("city")} /></Field>
-          <Field label="PIN code" htmlFor="arv-pincode" error={errors.pincode}><input id="arv-pincode" className="arv-input" inputMode="numeric" maxLength={6} value={form.pincode} onChange={set("pincode")} /></Field>
-        </div>
+        </>}
 
         <div className="arv-sec-title">Emergency contact (optional)</div>
         <div className="arv-grid cols-3" style={{ marginTop: 10 }}>

@@ -158,7 +158,6 @@ const NAV_BY_ROLE = {
       { label: "Vaccination Schedule", iconKey: "vaccination", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
     ]},
     { type: "link",    label: "Billing Setup", iconKey: "billing", to: ROUTES.ADMIN.SERVICES },
-    { type: "link",    label: "Payment Ledger", iconKey: "reports", to: ROUTES.ADMIN.PAYMENT_LEDGER },
     { type: "link",    label: "Compliance",   iconKey: "compliance", to: ROUTES.ADMIN.COMPLIANCE },
     { type: "section", label: "System" },
     { type: "link",    label: "Document Templates", iconKey: "billing", to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
@@ -220,6 +219,30 @@ const NAV_BY_ROLE = {
     { type: "link",  label: "Request a Correction", iconKey: "compliance", to: ROUTES.PATIENT.CORRECTION_REQUESTS },
   ],
 };
+
+/** A solo practitioner is the doctor, the front desk and the admin in one login, and the only staff member. Their menu is the day's work first, then every
+ *  setup page under one "Setup" group, then My Profile (which also holds the clinic's own profile). No Staff, Branches, Rooms or User Groups: there is
+ *  nobody else to set up. */
+const SOLO_NAV = [
+  { type: "link",    label: "Dashboard",       iconKey: "dashboard",   to: ROUTES.DOCTOR.DASHBOARD },
+  { type: "section", label: "Today" },
+  { type: "link",    label: "Patient arrival", iconKey: "fd_register", to: ROUTES.FRONT_DESK.ARRIVAL },
+  { type: "link",    label: "My Queue",        iconKey: "queue",       to: ROUTES.DOCTOR.QUEUE },
+  { type: "link",    label: "Billing",         iconKey: "fd_billing",  to: ROUTES.FRONT_DESK.BILLING },
+  { type: "section", label: "Patients" },
+  { type: "link",    label: "Patients",        iconKey: "patient",     to: ROUTES.DOCTOR.PATIENTS },
+  { type: "link",    label: "Patient history", iconKey: "history",     to: ROUTES.DOCTOR.HISTORY },
+  { type: "section", label: "Clinic" },
+  { type: "group",   label: "Setup", iconKey: "settings", children: [
+    { label: "Billing Setup",        iconKey: "billing",     to: ROUTES.ADMIN.SERVICES },
+    { label: "Document Templates",   iconKey: "billing",     to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
+    { label: "Consent Form",         iconKey: "compliance",  to: ROUTES.ADMIN.CONSENT_FORM },
+    { label: "Email Setup",          iconKey: "settings",    to: ROUTES.ADMIN.EMAIL_SETUP },
+    { label: "Vaccination Schedule", iconKey: "vaccination", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
+    { label: "Compliance",           iconKey: "compliance",  to: ROUTES.ADMIN.COMPLIANCE },
+  ]},
+  { type: "link",    label: "My Profile",      iconKey: "settings",    to: ROUTES.DOCTOR.MY_PROFILE },
+];
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 /** Given a group's children, return true if any child path matches current location */
@@ -408,7 +431,9 @@ export function AppShell({ children }) {
   const topSearchRef = useRef(null);
 
   // role="custom" staff (a hospital-defined Role — see apps/org/rbac.py)
-  const baseNav = (user?.role === "custom" || user?.role === "all")
+  const baseNav = user?.role === "all"
+    ? SOLO_NAV
+    : user?.role === "custom"
     ? buildCustomNav(user?.acts_as)
     : (NAV_BY_ROLE[user?.role] || []);
   const navItems = [...baseNav, ...buildModuleNav(user?.granted_modules, baseNav)];

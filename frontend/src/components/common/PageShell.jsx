@@ -11,7 +11,7 @@ export function PageShell({ title, action, children }) {
       {(showTitle || action) && (
         <div className="page-header">
           {showTitle && <h1 className="page-title">{title}</h1>}
-          {action && <div>{action}</div>}
+          {action && <div style={{ marginLeft: "auto" }}>{action}</div>}
         </div>
       )}
       {children}

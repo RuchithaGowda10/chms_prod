@@ -104,6 +104,22 @@ class StaffListView(APIView):
         search = (request.query_params.get("search") or "").strip()
         if search:
             qs = qs.filter(Q(phone__icontains=search) | name_or_email_q(search))
+        params = request.query_params
+        if params.get("branch_id", "").isdigit():
+            qs = qs.filter(u_branch_assignments__branch_id=int(params["branch_id"]))
+        if params.get("department_id", "").isdigit():
+            dept = int(params["department_id"])
+            qs = qs.filter(Q(department_id=dept) | Q(u_branch_assignments__department_id=dept))
+        if params.get("gender") in ("M", "F", "O"):
+            qs = qs.filter(gender=params["gender"])
+        specialisation = (params.get("specialisation") or "").strip()
+        if specialisation:
+            qs = qs.filter(specialisation__icontains=specialisation)
+        if params.get("signed_in") == "no":
+            qs = qs.filter(must_change_password=True)
+        elif params.get("signed_in") == "yes":
+            qs = qs.filter(must_change_password=False)
+        qs = qs.distinct()
         page_items, meta = paginate_list(request, by_name(qs))
         return success(data={
             "results": StaffSerializer(page_items, many=True, context={"logins": last_logins(page_items)}).data,
@@ -116,6 +132,8 @@ class StaffInviteView(APIView):
     permission_classes = [IsAuthenticated, IsHospitalAdmin]
 
     def post(self, request):
+        if getattr(request.user, "role", "") == "all":
+            return error("A solo practitioner clinic has one login, yours. It does not take other staff.", status=403)
         s = StaffInviteSerializer(data=request.data)
         if not s.is_valid():
             return error("Validation error.", errors=s.errors)
@@ -384,7 +402,8 @@ class StaffDetailView(APIView):
                 # Fees are the hospital's to set only when the hospital's rule says so; otherwise each doctor sets their own, and an edit here leaves them alone.
                 from apps.hospital_master.models import Hospital as _Hospital
                 _h = _Hospital.objects.using("default").filter(pk=request.hospital_id).first()
-                if _h is None or parameters_of(_h).fee_ownership != "hospital":
+                # A solo practitioner is the hospital, so their fee is always theirs to set.
+                if role_after != ROLE_ALL and (_h is None or parameters_of(_h).fee_ownership != "hospital"):
                     profile = {k: v for k, v in profile.items() if k not in ("consultation_fee", "followup_fee", "followup_free_days")}
             ps = serializer_class(staff, data=profile, partial=True)
             if not ps.is_valid():
@@ -620,7 +639,9 @@ class MyDoctorProfileView(APIView):
     permission_classes = [IsAuthenticated, IsDoctor]
 
     def _fee_editable(self, request):
-        """Returns True when this hospital delegates fee-setting to the doctor."""
+        """Returns True when this hospital delegates fee-setting to the doctor (always, for a solo practitioner)."""
+        if StaffUser.objects.using(request.hospital_db).get(pk=request.user.pk).get_role() == ROLE_ALL:
+            return True
         from apps.hospital_master.models import Hospital as _Hospital
         try:
             t = _Hospital.objects.using("default").get(pk=request.hospital_id)
@@ -631,12 +652,12 @@ class MyDoctorProfileView(APIView):
 
     def get(self, request):
         profile = StaffUser.objects.using(request.hospital_db).get(pk=request.user.pk)
-        ctx = {"fee_editable": self._fee_editable(request)}
+        ctx = {"fee_editable": self._fee_editable(request), "solo": profile.get_role() == ROLE_ALL}
         return success(data=DoctorSelfProfileSerializer(profile, context=ctx).data)
 
     def patch(self, request):
         profile = StaffUser.objects.using(request.hospital_db).get(pk=request.user.pk)
-        ctx = {"fee_editable": self._fee_editable(request)}
+        ctx = {"fee_editable": self._fee_editable(request), "solo": profile.get_role() == ROLE_ALL}
 
         # digital_signature is handled separately from the generic serializer
         old_sig_key = profile.digital_signature

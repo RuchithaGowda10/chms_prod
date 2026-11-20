@@ -68,11 +68,14 @@ export default function FilterBar({ options, filters, update, clearAll, maxDays 
           </button>
           {menu && (
             <div className={`rp-pop rp-pop--menu${fit.up ? " rp-pop--up" : ""}`} role="menu" style={{ maxHeight: fit.maxHeight }}>
-              {!showAmount && (
-                <button type="button" role="menuitem" className="rp-opt" onClick={() => { setAmountAdded(true); setMenu(false); }}><span className="rp-label">Amount range</span></button>
-              )}
-              {addable.map((d) => (
-                <button key={d.key} type="button" role="menuitem" className="rp-opt" onClick={() => { setPending((p) => [...p, d.key]); setJustAdded(d.key); setMenu(false); }}>
+              {[
+                ...(showAmount ? [] : [{ key: "__amount", label: "Amount range" }]),
+                ...addable,
+              ].sort((a, b) => a.label.localeCompare(b.label)).map((d) => (
+                <button key={d.key} type="button" role="menuitem" className="rp-opt" onClick={() => {
+                  if (d.key === "__amount") { setAmountAdded(true); setMenu(false); return; }
+                  setPending((p) => [...p, d.key]); setJustAdded(d.key); setMenu(false);
+                }}>
                   <span className="rp-label">{d.label}</span>
                 </button>
               ))}

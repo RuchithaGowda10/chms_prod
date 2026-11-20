@@ -10,7 +10,9 @@ import apiClient from "../../services/api.client";
 import { orgApi } from "../../api";
 import API_ENDPOINTS from "../../config/api.config";
 import { useToast } from "../../hooks/useToast";
+import { useAuth } from "../../hooks/useAuth";
 import { sanitizeMobileInput, isValidMobile } from "../../utils/validation";
+import { SelectOrOther } from "../common/SelectOrOther";
 import { DAYS, QUALIFICATIONS_BY_ROLE, ROLES, ROLE_BASICS, ROLE_LABELS, SPECIALISATIONS, actsAsDoctor, defaultSchedule, roleDisplay } from "./staffConfig";
 import "../../styles/staff-dialog.css";
 
@@ -25,6 +27,7 @@ const numberOrNull = (v) => (v === "" || v === null || v === undefined ? null : 
 
 export default function StaffDialog({ staff, branches, onClose, onDone, atCapacity, permissions }) {
   const editing = Boolean(staff);
+  const { user } = useAuth();
   const { toastSuccess, toastApiError, toastError } = useToast();
   const [form, setForm] = useState(() => {
     if (!editing) return BLANK;
@@ -80,6 +83,18 @@ export default function StaffDialog({ staff, branches, onClose, onDone, atCapaci
   const [assignments, setAssignments] = useState([]);       // edit: rooms already saved for this doctor
   const [pendingRooms, setPendingRooms] = useState([]);     // invite: rooms to save once the doctor exists
   const [roomBusy, setRoomBusy] = useState(false);
+
+  // A solo practitioner is the hospital: their own fee and details are always theirs to set, whatever the hospital-wide rule says.
+  const soloTarget = editing && staff?.role === "all";
+  const feesHere = hospitalSetsFee || soloTarget;
+  const [feeSaving, setFeeSaving] = useState(false);
+  async function flipFeeOwner() {
+    setFeeSaving(true);
+    try {
+      const r = await orgApi.updateSettings({ fee_ownership: hospitalSetsFee ? "doctor" : "hospital" });
+      setHospitalSetsFee((r.data?.data ?? r.data)?.fee_ownership === "hospital");
+    } catch { /* the switch stays where it was */ } finally { setFeeSaving(false); }
+  }
 
   useEffect(() => {
     orgApi.getSettings().then((r) => setHospitalSetsFee((r.data?.data ?? r.data)?.fee_ownership === "hospital")).catch(() => {});
@@ -154,7 +169,7 @@ export default function StaffDialog({ staff, branches, onClose, onDone, atCapaci
     setSaving(true);
     try {
       const primary = form.branch_id ? parseInt(form.branch_id, 10) : null;
-      const feeFields = isDoctor && hospitalSetsFee
+      const feeFields = isDoctor && feesHere
         ? { consultation_fee: numberOrNull(form.consultation_fee), followup_fee: numberOrNull(form.followup_fee), followup_free_days: form.followup_free_days === "" ? 0 : Number(form.followup_free_days) }
         : {};
       const professional = isDoctor
@@ -290,9 +305,9 @@ export default function StaffDialog({ staff, branches, onClose, onDone, atCapaci
           {(isDoctor || ROLE_BASICS[basicsRole]) && (
             <Section title="Professional details" hint={isDoctor ? "Patients see the specialisation and qualification when they book." : undefined}>
               {isDoctor && (
-                <Field label="Specialisation" wide hint="The doctor's own field of medicine, shown to patients when they book. It can match the department, or differ from it.">{(id) => <><input id={id} list="sd-spec" value={form.specialisation} onChange={set("specialisation")} placeholder="e.g. Cardiology, General Physician" /><datalist id="sd-spec">{[...new Set([...departments.map((d) => d.name), ...SPECIALISATIONS])].map((s) => <option key={s} value={s} />)}</datalist></>}</Field>
+                <Field label="Specialisation" wide hint="The doctor's own field of medicine, shown to patients when they book. It can match the department, or differ from it.">{(id) => <SelectOrOther id={id} options={[...new Set([...departments.map((d) => d.name), ...SPECIALISATIONS])]} value={form.specialisation} onChange={(v) => set("specialisation")({ target: { value: v } })} placeholder="Select specialisation" otherLabel="Other specialisation…" otherPlaceholder="Type the specialisation" />}</Field>
               )}
-              <Field label="Qualification" wide={isDoctor}>{(id) => <><input id={id} list="sd-qual" value={form.qualification} onChange={set("qualification")} placeholder={isDoctor ? "e.g. MBBS, MD (Cardiology)" : "e.g. BSc Nursing"} /><datalist id="sd-qual">{qualificationOptions.map((q) => <option key={q} value={q} />)}</datalist></>}</Field>
+              <Field label="Qualification" wide={isDoctor}>{(id) => <SelectOrOther id={id} options={qualificationOptions} value={form.qualification} onChange={(v) => set("qualification")({ target: { value: v } })} placeholder="Select qualification" otherLabel="Other qualification…" otherPlaceholder={isDoctor ? "e.g. MBBS, MD (Cardiology)" : "e.g. BSc Nursing"} />}</Field>
               <Field label="Experience (years)">{(id) => <input id={id} type="number" min="0" value={form.experience_years} onChange={set("experience_years")} placeholder="e.g. 10" />}</Field>
               {(isDoctor || license) && (
                 <Field label={isDoctor ? "MCI / NMC registration number" : ROLE_BASICS[basicsRole].licenseLabel}>{(id) => <input id={id} value={form.registration_no} onChange={set("registration_no")} placeholder={isDoctor ? "e.g. MH-12345" : "e.g. KSNC-45678"} />}</Field>
@@ -310,13 +325,17 @@ export default function StaffDialog({ staff, branches, onClose, onDone, atCapaci
           </Section>
 
           {isDoctor && (
-            <Section title="Consultation fees" hint={hospitalSetsFee ? "What a patient is charged for this doctor." : undefined}>
-              {hospitalSetsFee ? <>
+            <Section title="Consultation fees" hint={feesHere ? "What a patient is charged for this doctor." : undefined}>
+              {!(user?.role === "all" && (permissions?.usage?.doctors ?? 0) <= 1) && <div className="ad-field--wide" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, marginBottom: 6 }}>
+                <div><b style={{ fontSize: 13.5 }}>The hospital sets the fee</b><small style={{ display: "block", color: "var(--color-text-muted)", marginTop: 2 }}>Applies to every doctor. Off: each doctor sets their own from their profile.</small></div>
+                <button type="button" role="switch" aria-checked={hospitalSetsFee} aria-label="The hospital sets doctors' consultation fees" className="sp-toggle" disabled={feeSaving} onClick={flipFeeOwner}><span /></button>
+              </div>}
+              {feesHere ? <>
                 <Field label="New consultation (₹)">{(id) => <input id={id} type="number" min="0" step="0.01" value={form.consultation_fee ?? ""} onChange={set("consultation_fee")} placeholder="e.g. 500" />}</Field>
                 <Field label="Follow-up (₹)" hint="Leave empty to charge the same.">{(id) => <input id={id} type="number" min="0" step="0.01" value={form.followup_fee ?? ""} onChange={set("followup_fee")} placeholder="Same as above" />}</Field>
                 <Field label="Free follow-up (days)" hint="0 means a follow-up is never free.">{(id) => <input id={id} type="number" min="0" step="1" value={form.followup_free_days ?? ""} onChange={set("followup_free_days")} placeholder="0" />}</Field>
               </> : (
-                <div className="sd-note ad-field--wide">This hospital lets each doctor set their own consultation fee, from their own profile.{editing && form.consultation_fee ? ` Their fee now: ₹${form.consultation_fee}.` : ""} To set fees here instead, use the switch at the top of the Staff page.</div>
+                <div className="sd-note ad-field--wide">This hospital lets each doctor set their own consultation fee, from their own profile.{editing && form.consultation_fee ? ` Their fee now: ₹${form.consultation_fee}.` : ""}</div>
               )}
             </Section>
           )}

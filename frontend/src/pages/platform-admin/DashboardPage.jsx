@@ -8,6 +8,8 @@ import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import API_ENDPOINTS from "../../config/api.config";
 import ROUTES        from "../../config/routes.config";
+import { CitySelect } from "../../components/common/CitySelect";
+import { INDIA_STATES } from "../../components/patient/DetailFields";
 import {
   TIERS, TIER_LABEL, TIER_LIMITS, SUB_STATUS_META, ATTENTION_STATUSES,
   StatusBadge, SubStatusBadge, TierBadge, UsageBar, AuditLogTrail, fetchAuditLog,
@@ -34,7 +36,8 @@ function ProvisionModal({ onClose, onProvisioned }) {
     setErrors({});
     setLoading(true);
     try {
-      const { data: res } = await api.post(API_ENDPOINTS.PLATFORM.HOSPITALS, form);
+      // Creating the database and running every migration takes a while — far more than the usual 15 s.
+      const { data: res } = await api.post(API_ENDPOINTS.PLATFORM.HOSPITALS, form, { timeout: 300_000 });
       setResult(res.data);
       toastSuccess(`${form.name} provisioned!`);
       onProvisioned();
@@ -152,16 +155,17 @@ function ProvisionModal({ onClose, onProvisioned }) {
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
-                  <label style={labelStyle}>City</label>
-                  <input style={inputStyle(false)}
-                    value={form.city} onChange={e => set("city", e.target.value)}
-                    placeholder="New Delhi" />
+                  <label style={labelStyle}>State</label>
+                  <select style={inputStyle(false)}
+                    value={form.state} onChange={e => set("state", e.target.value)}>
+                    <option value="">Select state</option>
+                    {INDIA_STATES.map(st => <option key={st} value={st}>{st}</option>)}
+                  </select>
                 </div>
                 <div>
-                  <label style={labelStyle}>State</label>
-                  <input style={inputStyle(false)}
-                    value={form.state} onChange={e => set("state", e.target.value)}
-                    placeholder="Delhi" />
+                  <label style={labelStyle}>City</label>
+                  <CitySelect style={inputStyle(false)} state={form.state}
+                    value={form.city} onChange={v => set("city", v)} />
                 </div>
               </div>
 

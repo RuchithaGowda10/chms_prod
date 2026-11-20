@@ -1,18 +1,16 @@
-/** pages/hospital-admin/PaymentLedgerPage.jsx — the Payment Ledger: every payment the hospital took, newest first. Choose the time range, search, narrow it down, read it,
+/** components/reports/PaymentLedgerPanel.jsx — the Billing reports tab of Billing Setup (the payment ledger): every payment the hospital took, newest first. Choose the time range, search, narrow it down, read it,
  *  or download it as Excel or PDF. The choices live in the page address, so a link opens the same view; the download uses exactly what is on screen.
  *  Nothing is stored: a file is built when asked for. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FilterX, Info, Wallet } from "lucide-react";
-import { AppShell }  from "../../components/layout/AppShell";
-import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import { useToast }  from "../../hooks/useToast";
-import FilterBar     from "../../components/reports/FilterBar";
-import ExportMenu    from "../../components/reports/ExportMenu";
-import ReportTable   from "../../components/reports/ReportTable";
-import { CLEARED, FILTER_DEFS, daysBetween, filtersFromParams, formatCell, rangeLabel, toQuery } from "../../components/reports/reportFormat";
+import FilterBar     from "./FilterBar";
+import ExportMenu    from "./ExportMenu";
+import ReportTable   from "./ReportTable";
+import { CLEARED, FILTER_DEFS, daysBetween, filtersFromParams, formatCell, rangeLabel, toQuery } from "./reportFormat";
 import "../../styles/reports.css";
 
 const LEDGER = "ledger";
@@ -34,7 +32,7 @@ function Skeleton() {
   );
 }
 
-export default function PaymentLedgerPage() {
+export default function PaymentLedgerPanel() {
   const { toastApiError, toastError } = useToast();
   const [params, setParams] = useSearchParams();
   const [options, setOptions] = useState(null);                  // the choices the filter bar offers
@@ -63,7 +61,7 @@ export default function PaymentLedgerPage() {
     return () => { live = false; };
   }, [query]);
 
-  const commit = useCallback((next) => setParams(toQuery(next)), [setParams]);
+  const commit = useCallback((next) => { const q = toQuery(next); q.set("tab", "reports"); setParams(q); }, [setParams]);   // keep the Billing Setup tab in the address
   const update = useCallback((patch) => commit({ ...applied, ...patch }), [commit, applied]);
   const clearAll = () => commit({ ...applied, ...CLEARED });
   const anyFilter = !!applied.q.trim() || String(applied.amount_min).trim() !== "" || String(applied.amount_max).trim() !== "" || FILTER_DEFS.some((d) => (d.single ? applied[d.key] !== "all" : applied[d.key].length > 0));
@@ -83,7 +81,7 @@ export default function PaymentLedgerPage() {
   }
 
   if (!options) {
-    return <AppShell><PageShell title="Payment Ledger"><div className="rp-page"><Skeleton /></div></PageShell></AppShell>;
+    return <div className="rp-page"><Skeleton /></div>;
   }
 
   const empty = (
@@ -99,8 +97,7 @@ export default function PaymentLedgerPage() {
   const cards = table?.cards || [];
 
   return (
-    <AppShell>
-      <PageShell title="Payment Ledger">
+    <>
         <div className="rp-page">
           <p className="rp-sub">Every payment taken, newest first · {rangeLabel(applied.date_from, applied.date_to)} ({days} {days === 1 ? "day" : "days"})</p>
 
@@ -145,7 +142,6 @@ export default function PaymentLedgerPage() {
           {/* Rule for the whole application: Download sits at the bottom right; any "Add" button sits at the top right. */}
           <div className="rp-foot"><ExportMenu disabled={!table || table.rows.length === 0} busy={busy} onPick={download} /></div>
         </div>
-      </PageShell>
-    </AppShell>
+    </>
   );
 }

@@ -851,7 +851,8 @@ class EncounterCreateView(APIView):
         # Move appointment to IN_PROGRESS
         try:
             appt = Appointment.objects.using(db).get(pk=encounter.appointment_id)
-            if appt.status in (Appointment.STATUS_WAITING, Appointment.STATUS_VITALS_DONE):
+            # The doctor can start whenever they like: before check-in or before the nurse has taken vitals too
+            if appt.status in (Appointment.STATUS_SCHEDULED, Appointment.STATUS_WAITING, Appointment.STATUS_VITALS_DONE):
                 appt.status = Appointment.STATUS_IN_PROGRESS
                 appt.started_at = timezone.now()
                 appt.save(using=db, update_fields=["status", "started_at"])

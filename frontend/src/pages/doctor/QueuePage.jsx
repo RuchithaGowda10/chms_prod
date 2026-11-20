@@ -315,7 +315,7 @@ export default function DoctorQueuePage() {
                       <td><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><StatusBadge status={appt.status} /><AppointmentTimingTag appt={appt} /></div></td>
                       <td>
                         <div style={{ display: "flex", gap: 6 }}>
-                          {(appt.status === "waiting" || appt.status === "vitals_done") && (
+                          {["scheduled", "waiting", "vitals_done"].includes(appt.status) && (
                             <button
                               className="btn-primary"
                               style={{ fontSize: 11, padding: "5px 12px" }}

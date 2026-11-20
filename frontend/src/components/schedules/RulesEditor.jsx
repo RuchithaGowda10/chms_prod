@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { RuleRow } from "./RuleRow";
+import PaginationControls from "../common/PaginationControls";
 
 /** The rule list of one schedule or template: add, edit, reorder, remove, and the payload the PATCH endpoint takes. */
 export function useRules(kind, saved, resetKey) {
@@ -38,6 +39,20 @@ export function useRules(kind, saved, resetKey) {
 export function RulesEditor({ kind, list }) {
   const sorted = [...list.rules].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const t = kind.text;
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const current = Math.min(page, totalPages);                    // a removed last row can leave the page past the end
+  const start = (current - 1) * pageSize;
+  const pagination = { total_pages: totalPages, total_count: sorted.length, has_next: current < totalPages, has_previous: current > 1 };
+
+  // a new rule is added at the end: show it
+  const before = useRef(sorted.length);
+  useEffect(() => {
+    if (sorted.length > before.current) setPage(Math.max(1, Math.ceil(sorted.length / pageSize)));
+    before.current = sorted.length;
+  }, [sorted.length, pageSize]);
+
   return (
     <section className="vr-list" aria-label={t.rules}>
       <div className="vr-list-head">
@@ -48,21 +63,30 @@ export function RulesEditor({ kind, list }) {
       {sorted.length === 0 ? (
         <div className="vr-empty">{t.noRules}</div>
       ) : (
-        <div className="vr-rows">
-          {sorted.map((rule, idx) => (
-            <RuleRow
-              key={rule._key}
-              kind={kind}
-              rule={rule}
-              index={idx}
-              onChange={(next) => list.update(rule._key, next)}
-              onRemove={() => list.remove(rule._key)}
-              onMove={(dir) => list.move(idx, dir)}
-              isFirst={idx === 0}
-              isLast={idx === sorted.length - 1}
-            />
-          ))}
-        </div>
+        <>
+          <div className="vr-rows">
+            {sorted.slice(start, start + pageSize).map((rule, i) => {
+              const idx = start + i;
+              return (
+                <RuleRow
+                  key={rule._key}
+                  kind={kind}
+                  rule={rule}
+                  index={idx}
+                  onChange={(next) => list.update(rule._key, next)}
+                  onRemove={() => list.remove(rule._key)}
+                  onMove={(dir) => list.move(idx, dir)}
+                  isFirst={idx === 0}
+                  isLast={idx === sorted.length - 1}
+                />
+              );
+            })}
+          </div>
+          {sorted.length > 5 && (
+            <PaginationControls pagination={pagination} page={current} pageSize={pageSize}
+              onPageChange={setPage} onPageSizeChange={setPageSize} pageSizeOptions={[5, 10, 15, 20, 25]} />
+          )}
+        </>
       )}
     </section>
   );

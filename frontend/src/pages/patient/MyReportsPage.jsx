@@ -247,9 +247,8 @@ export default function MyReportsPage() {
     <AppShell>
       <PageShell
         title={selectedPatient?.isSelf ? "My Reports" : `${selectedPatient?.name || "Family member"}'s Reports`}
-        action={<button className="btn-primary" onClick={() => setAddOpen(true)}><Plus size={16} /> Add Report</button>}
       >
-        <ReportsTabs />
+        <ReportsTabs action={<button className="btn-primary" onClick={() => setAddOpen(true)}><Plus size={16} /> Add Report</button>} />
         <p style={{ fontSize: "var(--font-size-base)", color: "var(--color-text-muted)", margin: "-6px 0 14px" }}>
           View and manage your medical documents securely. These are private and only visible to you unless shared with a doctor.
         </p>
