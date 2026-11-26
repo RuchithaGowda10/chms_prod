@@ -167,6 +167,7 @@ export default function ConsentPadPage() {
                     );
                   })}
                   <span style={{ ...small, fontSize: 12.5 }}>{q.required ? L.tag_required : L.tag_optional}</span>
+                  {q.locked && <span style={{ ...small, fontSize: 12, fontWeight: 700, color: "#166534" }}>Required by the Digital Personal Data Protection Act, 2023</span>}
                 </div>
               ) : <div style={{ ...small, fontStyle: "italic" }}>{L.info_hint}</div>}
             </div>

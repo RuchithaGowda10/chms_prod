@@ -47,6 +47,13 @@ export const API_ENDPOINTS = {
     HOSPITAL_STAFF_RESET_PASSWORD: (id, staffId) => `${API_V1}/platform/hospitals/${id}/staff/${staffId}/reset-password/`,
     STATS:            `${API_V1}/platform/stats/`,
     PLANS:            `${API_V1}/platform/plans/`,
+    PRIVACY_CONTACT:  `${API_V1}/platform/settings/privacy-contact/`,
+    RETENTION:        `${API_V1}/platform/settings/retention/`,
+    BREACHES:         `${API_V1}/platform/breaches/`,
+    BREACH:           (id) => `${API_V1}/platform/breaches/${id}/`,
+    BREACH_DRAFTS:    (id) => `${API_V1}/platform/breaches/${id}/drafts/`,
+    RIGHTS_REQUESTS:  `${API_V1}/platform/rights-requests/`,
+    RIGHTS_REQUEST:   (id) => `${API_V1}/platform/rights-requests/${id}/`,
     USERS:            `${API_V1}/platform/users/`,
     PATIENT_DELETION_REQUESTS:        `${API_V1}/platform/patient-deletion-requests/`,
     PATIENT_DELETION_ACCEPT:    (id) => `${API_V1}/platform/patient-deletion-requests/${id}/accept/`,
@@ -101,6 +108,7 @@ export const API_ENDPOINTS = {
 
   PATIENTS: {
     REGISTER:         `${API_V1}/patients/register/`,
+    GUARDIAN_CODE:    `${API_V1}/patients/guardian-code/`,
     // Provisional/unidentified-patient registration (Emergency path) — no
     LOOKUP:           `${API_V1}/patients/lookup/`,
     ATTACH_NETWORK:   `${API_V1}/patients/attach-network/`,
@@ -168,6 +176,17 @@ export const API_ENDPOINTS = {
   },
 
   // Patient portal (patient JWT)
+  LAB: {
+    CATALOG:            `${API_V1}/lab/catalog/`,
+    CATALOG_ITEM: (id) => `${API_V1}/lab/catalog/${id}/`,
+    CATALOG_SERVICES:   `${API_V1}/lab/catalog/services/`,
+    SAMPLE_TYPES:       `${API_V1}/lab/sample-types/`,
+    SAMPLE_TYPE:  (id) => `${API_V1}/lab/sample-types/${id}/`,
+    REQUESTS:           `${API_V1}/lab/requests/`,
+    REQUEST_STATUS: (id) => `${API_V1}/lab/requests/${id}/status/`,
+    REQUEST_REPORT: (id) => `${API_V1}/lab/requests/${id}/report/`,
+  },
+
   PORTAL: {
     REGISTER:              `${API_V1}/portal/register/`,
     HOSPITALS:             `${API_V1}/portal/hospitals/`,
@@ -185,6 +204,7 @@ export const API_ENDPOINTS = {
     MY_RECORDS:            `${API_V1}/portal/my-records/`,
     DOCUMENTS:             `${API_V1}/portal/documents/`,
     DOCUMENT: (id) =>       `${API_V1}/portal/documents/${id}/`,
+    DOCUMENT_PREVIEW: (id) => `${API_V1}/portal/documents/${id}/preview/`,        // a small JPEG of the first page, for the grid view
     DOCUMENTS_ZIP:         `${API_V1}/portal/documents/zip/`,
     DOCUMENT_COUNTS:       `${API_V1}/portal/documents/counts/`,
     DOCUMENT_DAYS:         `${API_V1}/portal/documents/days/`,
@@ -204,6 +224,15 @@ export const API_ENDPOINTS = {
     NOTIFICATIONS:          `${API_V1}/portal/notifications/`,
     NOTIFICATION_READ: (hospitalDb, id) => `${API_V1}/portal/notifications/${hospitalDb}/${id}/read/`,
     EMERGENCY_TOKEN:        `${API_V1}/portal/emergency/token/`,
+    CONSENT_STATUS:         `${API_V1}/portal/consent/status/`,
+    CONSENT_SEND_CODE:      `${API_V1}/portal/consent/send-code/`,
+    CONSENT_SIGN:           `${API_V1}/portal/consent/sign/`,
+    CONSENTS:               `${API_V1}/portal/consents/`,
+    ACCESS_HISTORY:         `${API_V1}/portal/access-history/`,
+    MY_DATA:                `${API_V1}/portal/my-data/`,
+    PRIVACY_CONTACT:        `${API_V1}/portal/privacy-contact/`,
+    RIGHTS_REQUESTS:        `${API_V1}/portal/rights-requests/`,
+    SHARED_WITH:            `${API_V1}/portal/shared-with/`,
     // "Share Records" — patient-authenticated half: the patient CREATES the
     RECORDS_SHARE_CREATE:           `${API_V1}/portal/records-share/`,
     RECORDS_SHARE_MINE:             `${API_V1}/portal/records-share/mine/`,

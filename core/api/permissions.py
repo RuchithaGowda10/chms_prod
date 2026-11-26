@@ -12,6 +12,7 @@ ROLE_ALL            = "all"
 ROLE_DOCTOR         = "doctor"
 ROLE_NURSE          = "nurse"
 ROLE_FRONT_DESK     = "front_desk"
+ROLE_LAB_TECH       = "lab_tech"
 ROLE_PATIENT        = "patient"
 
 
@@ -52,6 +53,12 @@ class IsFrontDesk(BasePermission):
         return request.user.is_authenticated and _acts_as(request.user, ROLE_FRONT_DESK)
 
 
+class IsLabTech(BasePermission):
+    message = "Access restricted to lab technicians."
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and _acts_as(request.user, ROLE_LAB_TECH)
+
+
 class IsPatient(BasePermission):
     message = "Access restricted to patients."
     def has_permission(self, request, view):
@@ -61,7 +68,7 @@ class IsPatient(BasePermission):
 class IsHospitalStaff(BasePermission):
     """Any authenticated hospital staff member (not platform admin, not patient)."""
     message = "Access restricted to hospital staff."
-    STAFF_ROLES = {ROLE_HOSPITAL_ADMIN, ROLE_ALL, ROLE_DOCTOR, ROLE_NURSE, ROLE_FRONT_DESK}
+    STAFF_ROLES = {ROLE_HOSPITAL_ADMIN, ROLE_ALL, ROLE_DOCTOR, ROLE_NURSE, ROLE_FRONT_DESK, ROLE_LAB_TECH}
 
     def has_permission(self, request, view):
         if not request.user.is_authenticated:

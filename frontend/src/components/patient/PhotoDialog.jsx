@@ -65,7 +65,7 @@ export default function PhotoDialog({ photo, initials, endpoint, onClose, onSave
           <span className="icon-chip icon-chip--green" style={{ width: 38, height: 38, flexShrink: 0 }}><Camera size={18} /></span>
           <div style={{ flex: 1 }}>
             <h3 id="photo-title" style={{ margin: 0, fontSize: "var(--font-size-lg)" }}>{photo || preview ? "Change profile photo" : "Add a profile photo"}</h3>
-            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 2 }}>A clear photo of your face helps hospital staff recognise you.</div>
+            <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 2 }}>A clear photo of your face helps the hospital recognise you.</div>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} disabled={busy} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--color-text-muted)", padding: 4 }}><X size={18} /></button>
         </div>

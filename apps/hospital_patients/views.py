@@ -295,8 +295,8 @@ class PatientDocumentDetailView(APIView):
 
         # Rows written before object storage (and the consult-pad's no-S3
         want_download = (request.query_params.get("download") or "").lower() in ("1", "true", "yes")
-        from apps.documents.lib_documents import display_name, mime_of
-        dl_name = display_name(doc) or "document.pdf"
+        from apps.documents.lib_documents import display_name, download_name, mime_of
+        dl_name = download_name(doc)
         file_data = blob_storage.signed_url(doc.file_name.name, download_name=dl_name if want_download else None)
 
         return success(data={
@@ -329,3 +329,31 @@ class PatientLabResultDetailView(APIView):
             "file_data": blob_storage.signed_url(r.document.file_name.name) if r.document_id else "", "delivered_at": r.delivered_at,
         })
 
+
+
+class GuardianCodeView(APIView):
+    """POST /api/v1/patients/guardian-code/ — {guardian_awpid}: email a one-time code to the guardian so the front desk can confirm they are the one linking a child
+    to their account (DPDP Act section 9(1)). The desk enters the code when registering the child."""
+    permission_classes = [IsAuthenticated, IsFrontDesk | IsHospitalStaff]
+
+    def post(self, request):
+        from apps.patients.models import Patient
+        from core.auth import otp
+        from core.messaging import send_otp_email
+
+        awpid = str(request.data.get("guardian_awpid", "")).strip()
+        guardian = Patient.objects.using("default").filter(awpid=awpid).first() if awpid else None
+        if guardian is None:
+            return error("Find the guardian first.")
+        email = (guardian.email or "").strip().lower()
+        if not email:
+            return error("The guardian has no email on file, so a code cannot be sent. If the guardian is here with you, confirm that instead.")
+        try:
+            code, _channel = otp.create_otp(otp.Purpose.GUARDIAN_LINK, f"guardian-link:{guardian.awpid}")
+        except otp.OTPError as exc:
+            return error(exc.message)
+        except Exception:
+            return error("The code service is not running, so a code cannot be sent right now.")
+        if not send_otp_email(email, code, "linking a family member to your Atomwalk account"):
+            return error("The code could not be emailed just now. Please try again in a minute.")
+        return success(data={"sent_to": otp.mask_identifier(email)}, message="Code sent to the guardian.")

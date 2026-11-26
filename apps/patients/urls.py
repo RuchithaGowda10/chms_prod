@@ -4,6 +4,8 @@ from apps.documents.views_timeline import (
     EmergencyClinicalSummaryView, EmergencyGrowthView, EmergencyHealthTimelineView, EmergencyImmunizationView,
 )
 from apps.patients.pincode import PortalPincodeLookupView
+from apps.patients.consent_signing import ConsentSendCodeView, ConsentSignView, ConsentStatusView
+from apps.patients.privacy_views import PortalAccessHistoryView, PortalConsentView, PortalDataExportView, PortalPrivacyContactView, PortalRightsRequestView, PortalSharedWithView
 from apps.patients.views import (
     PortalRegisterView,
     PortalHospitalListView,
@@ -104,6 +106,15 @@ portal_urlpatterns = [
     path("notifications/",                  PortalNotificationsView.as_view(), name="portal-notifications"),
     path("notifications/<str:hospital_db>/<int:pk>/read/", PortalNotificationMarkReadView.as_view(), name="portal-notifications-read"),
     path("emergency/token/",                PortalEmergencyTokenView.as_view(), name="portal-emergency-token"),
+    path("consent/status/",                 ConsentStatusView.as_view(),        name="portal-consent-status"),
+    path("consent/send-code/",              ConsentSendCodeView.as_view(),      name="portal-consent-send-code"),
+    path("consent/sign/",                   ConsentSignView.as_view(),          name="portal-consent-sign"),
+    path("consents/",                       PortalConsentView.as_view(),        name="portal-consents"),
+    path("access-history/",                 PortalAccessHistoryView.as_view(),  name="portal-access-history"),
+    path("rights-requests/",                PortalRightsRequestView.as_view(),  name="portal-rights-requests"),
+    path("my-data/",                        PortalDataExportView.as_view(),     name="portal-my-data"),
+    path("shared-with/",                    PortalSharedWithView.as_view(),     name="portal-shared-with"),
+    path("privacy-contact/",                PortalPrivacyContactView.as_view(), name="portal-privacy-contact"),
 
     # "Share Records" — patient-authenticated half: create the session, then
     path("records-share/",                            RecordsShareCreateView.as_view(),           name="portal-records-share-create"),

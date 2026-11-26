@@ -15,7 +15,6 @@ import {
 const STATUS_ORDER = ["frozen", "suspended", "read_only", "grace", "trial", "active"];
 
 const FEATURE_ROWS = [
-  { key: "feat_lab",          label: "Lab" },
   { key: "feat_pharmacy",     label: "Pharmacy" },
   { key: "feat_whatsapp",     label: "WhatsApp" },
   { key: "feat_multi_branch", label: "Multi-branch" },

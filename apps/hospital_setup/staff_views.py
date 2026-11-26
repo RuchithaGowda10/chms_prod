@@ -77,14 +77,14 @@ def _group_for(db, role, group_id):
 
 
 def _send_new_account_email(staff, temp_password):
-    """Best-effort — a delivery failure must not fail the invite/reset itself."""
+    """Best-effort — a delivery failure must not fail the invite/reset itself. The mail server takes several seconds to answer, so the email is sent in the
+    background and the invite returns at once (the temporary password is also shown on screen)."""
     if not staff.email:
         return
+    import threading
     from core.messaging import send_temp_password_email
-    send_temp_password_email(
-        to=staff.email, full_name=staff.get_full_name() or staff.phone,
-        temp_password=temp_password, login_hint=staff.phone,
-    )
+    kwargs = dict(to=staff.email, full_name=staff.get_full_name() or staff.phone, temp_password=temp_password, login_hint=staff.phone)   # read now: the thread must not touch the database
+    threading.Thread(target=send_temp_password_email, kwargs=kwargs, daemon=True, name="new-account-email").start()
 
 
 # ── Staff ─────────────────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ from django.urls import path
 from core.api.permissions import in_module
 from apps.hospital_patients.views import (
     PatientRegisterView,
+    GuardianCodeView,
     PatientLookupView,
     PatientAttachNetworkView,
     PatientSearchView,
@@ -22,6 +23,7 @@ from apps.documents.views import (
 from apps.documents.views import BirthHistoryView
 
 urlpatterns = [
+    path("guardian-code/",     in_module(GuardianCodeView, "patients").as_view(),         name="patient-guardian-code"),
     path("register/",          in_module(PatientRegisterView, "patients").as_view(),       name="patient-register"),
     path("lookup/",            in_module(PatientLookupView, "patients").as_view(),          name="patient-lookup"),
     path("attach-network/",    in_module(PatientAttachNetworkView, "patients").as_view(),   name="patient-attach-network"),

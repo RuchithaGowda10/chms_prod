@@ -1391,7 +1391,7 @@ def _my_documents_qs(awpid, review="confirmed"):
     hw_by_base, linked_hw_ids = _handwritten_siblings(awpid)
     qs = (records.with_report_day(MedicalDocument.objects.using("default").filter(patient__awpid=awpid))
           .exclude(pk__in=linked_hw_ids)
-          .select_related("d_classification")
+          .select_related("d_classification", "source_hospital")
           .order_by("-report_day", "-created_at", "-pk"))
     if review == "pending":
         qs = qs.filter(records.awaiting_review_q())
@@ -1408,7 +1408,7 @@ def _document_row(d, handwritten_doc_id=None, deletable=None):
         "file_name": records.display_name(d), "mime_type": records.mime_of(d), "size": None,
         "uploaded_by": records.uploaded_by_of(d), "created_at": d.created_at,
         "document_date": d.document_date, "public_document_id": d.document_ref_name,
-        "source_hospital_id": d.source_hospital_id,
+        "source_hospital_id": d.source_hospital_id, "source_hospital_name": d.source_hospital.name if d.source_hospital_id else "",
         "processing_status": d.status, "score": classification.score_of(d), "method": classification.method_of(d),
         "suggested_type": classification.suggested_type_of(d), "confirmed": classification.is_confirmed(d),
         "error": d.error_message if d.status == "failed" else "",
@@ -1576,7 +1576,7 @@ class PortalDocumentDetailView(APIView):
         if err:
             return err
         want_download = (request.query_params.get("download") or "").lower() in ("1", "true", "yes")
-        dl_name = records.display_name(doc) or "document.pdf"
+        dl_name = records.download_name(doc)
         hw_id = None
         if doc.doc_classification == "prescription" and doc.source_type == MedicalDocument.Source.ENCOUNTER:
             hw_id = (MedicalDocument.objects.using("default")
@@ -2296,6 +2296,10 @@ class PortalEmergencyTokenView(APIView):
 
         from apps.patients.emergency_access import make_emergency_token, EMERGENCY_TOKEN_TTL_MINUTES
         from apps.patients.models import EmergencyAccessLog
+        from apps.patients import consent
+
+        if not consent.allows(target_awpid, "emergency_qr"):
+            return error("Emergency QR is switched off. Turn it on in Privacy & consent to make a code.", status=403)
 
         token = make_emergency_token(target_awpid)
         view_url = f"{settings.FRONTEND_URL.rstrip('/')}/emergency/{token}"

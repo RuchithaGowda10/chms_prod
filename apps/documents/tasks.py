@@ -61,6 +61,12 @@ def process_document_task(self, document_id, queue=records.BULK_QUEUE, force=Fal
         return
     if records.is_awaiting_review(document):
         return                              # not confirmed by the patient yet: it is queued again the moment they confirm it
+    from apps.patients import consent
+    if not consent.allows(document.patient.awpid, "ai_reading"):
+        # the patient switched automatic reading off: keep the file, skip the reading step, leave a note that says why
+        DocumentExtraction.objects.filter(document_id=document_id).update(
+            status=DocumentExtraction.Status.SKIPPED, normalised={"skipped": "The patient switched off automatic reading."})
+        return
     try:
         result = lib_processing.process_document(document, force=force)
     except Exception as exc:

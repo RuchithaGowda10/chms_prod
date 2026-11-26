@@ -20,14 +20,14 @@ from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.hospital_setup.consent_defaults import CHANNELS, GROUNDS, LABELS, ConsentProblem, default_config, with_defaults
+from apps.hospital_setup.consent_defaults import APP_SYNC, CHANNELS, FIXED_CODES, GROUNDS, LABELS, ConsentProblem, default_config, fixed_questions, with_defaults
 from apps.hospital_setup.models import Branch, ConsentForm, ConsentRecord
 
 logger = logging.getLogger(__name__)
 
 _SALT = "consent-session"
 _CODE_RE = re.compile(r"^[a-z0-9_]{2,40}$")
-_MAX_QUESTIONS = 20
+_MAX_QUESTIONS = 14          # the hospital's own questions, after the fixed ones
 _MAX_SIGNATURE_CHARS = 400_000          # a finger-drawn signature as a PNG is far smaller than this
 _CHANNEL_LABEL = {"phone": "the patient's own phone", "tablet": "a tablet at the front desk", "assisted": "front desk staff"}
 
@@ -88,20 +88,20 @@ def clean_config(raw):
     out["signature_required"] = bool(raw.get("signature_required"))
     out["require_before_continue"] = bool(raw.get("require_before_continue"))
 
-    questions, seen = [], set()
-    raw_questions = raw.get("questions") if isinstance(raw.get("questions"), list) else []
-    if not raw_questions:
-        problems.append("Add at least one question.")
-    if len(raw_questions) > _MAX_QUESTIONS:
-        problems.append(f"A form can have at most {_MAX_QUESTIONS} questions.")
-    for number, q in enumerate(raw_questions[:_MAX_QUESTIONS], start=1):
+    # The fixed questions are the platform's: whatever the screen sent for them is ignored and they are put back as they are. Only the hospital's own are read.
+    questions, seen = [], set(FIXED_CODES)
+    sent = raw.get("questions") if isinstance(raw.get("questions"), list) else []
+    own = [q for q in sent if not (isinstance(q, dict) and q.get("locked") is True and q.get("code") in FIXED_CODES)]
+    if len(own) > _MAX_QUESTIONS:
+        problems.append(f"A form can have at most {_MAX_QUESTIONS} questions of your own.")
+    for number, q in enumerate(own[:_MAX_QUESTIONS], start=len(FIXED_CODES) + 1):
         q = q if isinstance(q, dict) else {}
         label = f"Question {number}"
         code = (q.get("code") or "").strip().lower() if isinstance(q.get("code"), str) else ""
         if not _CODE_RE.match(code):
             problems.append(f"{label}: the short name must be 2 to 40 letters, digits or _.")
         elif code in seen:
-            problems.append(f"{label}: the short name '{code}' is used twice.")
+            problems.append(f"{label}: the short name '{code}' is already used" + (" by a fixed question." if code in FIXED_CODES else " twice."))
         seen.add(code)
         ground = q.get("ground") if q.get("ground") in GROUNDS else "consent"
         item = {
@@ -112,13 +112,12 @@ def clean_config(raw):
             "service": _text(q.get("service"), f"{label}: what it makes possible", problems, maximum=600),
             "enabled": bool(q.get("enabled", True)),
             "required": bool(q.get("required")),
+            "locked": False,
         }
         if item["required"] and ground != "consent":
             problems.append(f"{label}: a question that is only shown for information cannot be required.")
         questions.append(item)
-    out["questions"] = questions
-    if questions and not any(q["enabled"] for q in questions):
-        problems.append("Switch on at least one question.")
+    out["questions"] = fixed_questions() + questions
     if problems:
         raise ConsentProblem(problems)
     return out
@@ -166,7 +165,7 @@ def public_form(config, hospital_name):
     return {
         "title": config["title"], "notice_paragraphs": _paragraphs(config["notice"], hospital_name), "rights_paragraphs": _paragraphs(config["rights"], hospital_name),
         "grievance": config["grievance"], "age_of_majority": config["age_of_majority"], "labels": config["labels"],
-        "questions": [{k: q[k] for k in ("code", "text", "data", "purpose", "service", "ground", "required")} for q in shown_questions(config)],
+        "questions": [{**{k: q[k] for k in ("code", "text", "data", "purpose", "service", "ground", "required")}, "locked": bool(q.get("locked"))} for q in shown_questions(config)],
     }
 
 
@@ -386,7 +385,28 @@ def record_answers(db, hospital, patient, nonce, channel, answers, *, signature=
     except IntegrityError:
         raise ConsentProblem("This form has already been completed.", code="done")
     share_with_patient(db, hospital, patient, record, pdf)
+    _sync_patient_app(patient, rows)
     return record
+
+
+def _sync_patient_app(patient, rows):
+    """The three choices the patient also has in the Atomwalk app (reminders, report reading, emergency QR) are set to what they just answered here, so the
+    two never disagree. A patient with no app account has nothing to set. Never raises: the consent is already kept."""
+    awpid = getattr(patient, "awpid", "")
+    if not awpid:
+        return
+    try:
+        from apps.patients import consent as app_consent
+        from apps.patients.models import Patient
+        registry = Patient.objects.using("default").filter(awpid=awpid).first()
+        if registry is None:
+            return
+        for row in rows:
+            purpose = APP_SYNC.get(row["code"])
+            if purpose and isinstance(row.get("answer"), bool):
+                app_consent.record_choice(registry, purpose, row["answer"], by_awpid="hospital-form")
+    except Exception:
+        logger.exception("consent: could not update the app's choices for %s", awpid)
 
 
 def share_with_patient(db, hospital, patient, record, pdf=None):

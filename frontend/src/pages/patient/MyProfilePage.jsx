@@ -385,7 +385,7 @@ export default function MyProfilePage() {
     const labels = { emergency_contact_name: "Name", emergency_contact_relation: "Relationship", emergency_contact_phone: "Phone" };
     const changes = Object.keys(labels).filter(k => (emergency[k] || "") !== (before[k] || ""));
     if (!changes.length) { setEmergencyEditing(false); return; }
-    askConfirm({ title: "Save this emergency contact?", subtitle: "Hospital staff will see it during any visit, at any hospital.",
+    askConfirm({ title: "Save this emergency contact?", subtitle: "Doctors and nurses will see it during any visit, at any hospital.",
       rows: changes.map(k => ({ label: labels[k], from: before[k] || "—", to: emergency[k] || "—" })) }, saveEmergency);
   }
 
@@ -610,7 +610,7 @@ export default function MyProfilePage() {
           />
           <div style={{ padding: "14px 20px" }}>
             <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginBottom: 12 }}>
-              Who hospital staff should reach if you can't be — shown to staff during any visit, at any hospital.
+              Who the hospital should call if they can't reach you. Doctors and nurses see this during any visit, at any hospital.
             </div>
 
             {emergency.emergency_contact_name ? (
@@ -624,14 +624,14 @@ export default function MyProfilePage() {
                 fontSize: "var(--font-size-base)", color: "var(--color-warning)", background: "var(--color-warning-light)",
                 padding: "10px 14px", borderRadius: 8, borderLeft: "3px solid var(--color-warning)",
               }}>
-                No emergency contact on file yet — add one so staff know who to call if needed.
+                No emergency contact on file yet — add one so the hospital knows who to call if needed.
               </div>
             )}
           </div>
         </div>
 
         {emergencyEditing && (
-          <Modal title={emergency.emergency_contact_name ? "Edit emergency contact" : "Add an emergency contact"} subtitle="Who hospital staff should reach if you can’t be" icon={HeartPulse} width={520} busy={emergencySaving} closeOnBackdrop={false} onClose={cancelEmergencyEditing}>
+          <Modal title={emergency.emergency_contact_name ? "Edit emergency contact" : "Add an emergency contact"} subtitle="Who the hospital should call if they can’t reach you" icon={HeartPulse} width={520} busy={emergencySaving} closeOnBackdrop={false} onClose={cancelEmergencyEditing}>
             <form onSubmit={handleEmergencySubmit}>
                 <div style={{ display: "grid", gap: 14 }}>
                   <div><label style={labelStyle}>Contact Name</label>
@@ -752,7 +752,7 @@ export default function MyProfilePage() {
                   <Avatar photo={member?.photo} initials={initialsOf || "?"} size={64} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="stat-label">Profile photo</div>
-                    <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 2 }}>Helps hospital staff recognise them when they arrive.</div>
+                    <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", marginTop: 2 }}>Helps the hospital recognise them when they arrive.</div>
                   </div>
                   <button type="button" className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "6px 14px", flexShrink: 0 }} onClick={() => setPhotoFor(editingMemberAwpid)}>
                     {member?.photo ? "Change photo" : "Upload photo"}

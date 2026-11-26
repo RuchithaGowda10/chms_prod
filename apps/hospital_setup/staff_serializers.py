@@ -241,7 +241,7 @@ class StaffInviteSerializer(serializers.Serializer):
     first_name    = serializers.CharField(max_length=150)
     last_name     = serializers.CharField(max_length=150, required=False, allow_blank=True)
     role          = serializers.ChoiceField(choices=[
-        "hospital_admin", "doctor", "nurse", "front_desk", "custom"
+        "hospital_admin", "doctor", "nurse", "front_desk", "lab_tech", "custom"
     ])
     # Required (and validated further in the view, which needs request.hospital_db
     custom_role_id = serializers.IntegerField(required=False, allow_null=True)

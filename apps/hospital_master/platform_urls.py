@@ -1,4 +1,5 @@
 from django.urls import path
+from apps.hospital_master.breach_views import BreachDetailView, BreachDraftsView, BreachListCreateView
 from apps.hospital_master.platform_views import (
     HospitalListCreateView,
     HospitalDetailView,
@@ -10,6 +11,10 @@ from apps.hospital_master.platform_views import (
     HospitalStaffResetPasswordView,
     PlatformUserListView,
     PlanListView,
+    PrivacyContactSettingsView,
+    RightsRequestDetailView,
+    RightsRequestListView,
+    RetentionSettingsView,
 )
 from apps.documents.views import (
     VaccinationTemplateListCreateView,
@@ -26,6 +31,13 @@ urlpatterns = [
     path("patient-deletion-requests/<int:pk>/accept/", DeletionRequestAcceptView.as_view(), name="platform-patient-deletion-accept"),
     path("patient-lifecycle-batches/", LifecycleBatchListView.as_view(), name="platform-patient-lifecycle-batches"),
     path("stats/",          PlatformStatsView.as_view(), name="platform-stats"),
+    path("settings/privacy-contact/", PrivacyContactSettingsView.as_view(), name="platform-privacy-contact"),
+    path("settings/retention/", RetentionSettingsView.as_view(), name="platform-retention"),
+    path("breaches/", BreachListCreateView.as_view(), name="platform-breaches"),
+    path("breaches/<int:pk>/", BreachDetailView.as_view(), name="platform-breach-detail"),
+    path("breaches/<int:pk>/drafts/", BreachDraftsView.as_view(), name="platform-breach-drafts"),
+    path("rights-requests/", RightsRequestListView.as_view(), name="platform-rights-requests"),
+    path("rights-requests/<int:pk>/", RightsRequestDetailView.as_view(), name="platform-rights-request-detail"),
     path("plans/",          PlanListView.as_view(), name="platform-plans"),
     path("users/",          PlatformUserListView.as_view(), name="platform-users"),
 

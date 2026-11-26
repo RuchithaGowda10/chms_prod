@@ -17,7 +17,28 @@ def valid_config():
 class FormRulesTests(SimpleTestCase):
     def test_the_default_form_is_valid_once_a_grievance_contact_is_given(self):
         cleaned = consent.clean_config(valid_config())
-        self.assertEqual(len(cleaned["questions"]), 6)
+        self.assertEqual(len(cleaned["questions"]), 7)           # six fixed (DPDP) questions and the hospital's one of its own
+
+    def test_the_fixed_questions_cannot_be_changed_hidden_or_removed(self):
+        config = valid_config()
+        config["questions"][0]["text"] = "Changed"
+        config["questions"][3]["enabled"] = False
+        config["questions"][3]["required"] = True
+        config["questions"] = [q for q in config["questions"] if q["code"] != "emergency_qr"]
+        cleaned = consent.clean_config(config)
+        fixed = cleaned["questions"][:6]
+        self.assertEqual([q["code"] for q in fixed], ["care_records", "medical_emergency", "emergency_qr", "reminders", "report_reading", "network_link"])
+        self.assertTrue(all(q["locked"] and q["enabled"] for q in fixed))
+        self.assertNotEqual(fixed[0]["text"], "Changed")
+        self.assertFalse(fixed[3]["required"])
+
+    def test_a_hospital_can_add_its_own_questions_after_the_fixed_ones(self):
+        config = valid_config()
+        config["questions"].append({"code": "photos", "text": "I agree to photos", "data": "My photo", "purpose": "To record my treatment",
+                                    "service": "Photo records", "ground": "consent", "required": False, "enabled": True})
+        cleaned = consent.clean_config(config)
+        self.assertEqual([q["code"] for q in cleaned["questions"][-2:]], ["consultation_recording", "photos"])
+        self.assertFalse(cleaned["questions"][-1]["locked"])
 
     def test_a_form_without_a_grievance_contact_is_refused(self):
         config = valid_config()
@@ -29,19 +50,19 @@ class FormRulesTests(SimpleTestCase):
     def test_a_question_must_say_its_data_purpose_and_service(self):
         for field in ("data", "purpose", "service", "text"):
             config = valid_config()
-            config["questions"][1][field] = " "
+            config["questions"][-1][field] = " "                  # the hospital's own question (the fixed ones are not read from the screen)
             with self.assertRaises(ConsentProblem, msg=field):
                 consent.clean_config(config)
 
     def test_an_information_only_question_cannot_be_required(self):
         config = valid_config()
-        config["questions"][-1]["required"] = True           # the medical emergency question
+        config["questions"][-1].update(ground="legitimate_use", required=True)           # the hospital's own question, made information-only
         with self.assertRaises(ConsentProblem):
             consent.clean_config(config)
 
     def test_short_names_must_be_unique(self):
         config = valid_config()
-        config["questions"][1]["code"] = config["questions"][0]["code"]
+        config["questions"][-1]["code"] = "care_records"      # a name a fixed question already has
         with self.assertRaises(ConsentProblem):
             consent.clean_config(config)
 

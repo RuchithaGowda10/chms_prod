@@ -2,12 +2,13 @@
  *  Saving makes a new version; every answered form keeps the wording it was given under.
  *  One section is shown at a time (tabs), and the questions are a list that opens one question at a time, so the page stays calm. */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, ListChecks, Plus, Save, ScrollText, Smartphone, Tablet, Tags, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, ListChecks, Lock, Plus, Save, ScrollText, Smartphone, Tablet, Tags, Trash2, UserRound, X } from "lucide-react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import API_ENDPOINTS from "../../config/api.config";
+import DpdpRef from "../../components/common/DpdpRef";
 
 const NEW_QUESTION = () => ({ code: "", text: "", data: "", purpose: "", service: "", ground: "consent", required: false, enabled: true });
 
@@ -97,7 +98,27 @@ function Preview({ url, onClose }) {
 }
 
 // ── the questions ──────────────────────────────────────────────────────────────────────────────
-function QuestionRow({ q, index, last, open, onToggle, onChange, onMove, onRemove }) {
+function LockedQuestion({ q, index }) {
+  const kind = q.ground !== "consent" ? ["blue", "For information"] : q.required ? ["amber", "Needed for care"] : ["green", "Optional"];
+  const app = { reminders: "Also a switch in the patient app", report_reading: "Also a switch in the patient app", emergency_qr: "Also a switch in the patient app" }[q.code];
+  return (
+    <div style={{ border: "1px solid var(--color-border)", borderRadius: 12, marginBottom: 10, background: "var(--color-bg)", padding: "13px 16px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <Lock size={16} color="var(--color-text-muted)" aria-hidden="true" />
+        <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-text-muted)", width: 22 }}>{index + 1}</span>
+        <span style={{ flex: 1, fontSize: 14, lineHeight: 1.45 }}>{q.text}</span>
+        <Chip tone={kind[0]}>{kind[1]}</Chip>
+      </div>
+      <div style={{ margin: "8px 0 0 50px", fontSize: 12.5, color: "var(--color-text-secondary)", lineHeight: 1.6 }}>
+        <div><b>Data:</b> {q.data}</div>
+        <div><b>Purpose:</b> {q.purpose}</div>
+        <div><b>Makes possible:</b> {q.service}{app ? <span style={{ marginLeft: 8, color: "var(--color-primary)", fontWeight: 600 }}>{app}</span> : null}</div>
+      </div>
+    </div>
+  );
+}
+
+function QuestionRow({ q, index, first, last, open, onToggle, onChange, onMove, onRemove }) {
   const kind = q.ground !== "consent" ? ["blue", "For information"] : q.required ? ["amber", "Needed for care"] : ["green", "Optional"];
   return (
     <div style={{ border: `1px solid ${open ? "var(--color-primary)" : "var(--color-border)"}`, borderRadius: 12, marginBottom: 10, background: "var(--color-surface, #fff)", overflow: "hidden", opacity: q.enabled ? 1 : 0.7 }}>
@@ -136,7 +157,7 @@ function QuestionRow({ q, index, last, open, onToggle, onChange, onMove, onRemov
             <Toggle checked={q.enabled} onChange={(v) => onChange({ enabled: v })} label="Shown to patients" />
           </div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", borderTop: "1px solid var(--color-border)", paddingTop: 14 }}>
-            <button className="btn-outline" onClick={() => onMove(-1)} disabled={index === 0} style={{ padding: "6px 10px", display: "inline-flex", gap: 5, alignItems: "center", fontSize: 12.5 }}><ArrowUp size={14} /> Up</button>
+            <button className="btn-outline" onClick={() => onMove(-1)} disabled={first ?? index === 0} style={{ padding: "6px 10px", display: "inline-flex", gap: 5, alignItems: "center", fontSize: 12.5 }}><ArrowUp size={14} /> Up</button>
             <button className="btn-outline" onClick={() => onMove(1)} disabled={last} style={{ padding: "6px 10px", display: "inline-flex", gap: 5, alignItems: "center", fontSize: 12.5 }}><ArrowDown size={14} /> Down</button>
             <button className="btn-outline" onClick={onRemove} style={{ padding: "6px 10px", display: "inline-flex", gap: 5, alignItems: "center", fontSize: 12.5, color: "var(--color-error)" }}><Trash2 size={14} /> Remove</button>
           </div>
@@ -254,7 +275,7 @@ export default function ConsentFormPage() {
             {dirty && <Chip tone="amber">Unsaved changes</Chip>}
           </div>
           <p style={{ ...S.lead, margin: "8px 0 20px" }}>
-            Every new patient answers this form at registration. Saving a change makes a new version; forms already answered keep the wording they were given under.
+            Every new patient answers this form at registration, as the Digital Personal Data Protection Act, 2023 requires (notice: section 5(1); consent: section 6(1); proof that it was given: section 6(10)). Saving a change makes a new version; forms already answered keep the wording they were given under.
           </p>
 
           {problems.length > 0 && (
@@ -289,13 +310,18 @@ export default function ConsentFormPage() {
           {tab === "questions" && (
             <section>
               <p style={S.lead}>
-                Each question covers one purpose. Open a question to edit it. Nothing is ticked in advance, and an optional question never stops a patient from being treated.
+                Every consent form carries the questions the Digital Personal Data Protection Act, 2023 asks for. Those are fixed, so every hospital asks them the same way.
+                You can add questions of your own below them. Nothing is ticked in advance, and an optional question never stops a patient from being treated.
               </p>
-              {form.questions.map((q, i) => (
-                <QuestionRow key={i} q={q} index={i} last={i === form.questions.length - 1} open={openQuestion === i}
+              <h3 style={{ ...S.title, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "4px 0 10px" }}>Fixed questions <DpdpRef s={["5(1)", "6(1)"]} /></h3>
+              {form.questions.map((q, i) => (q.locked ? <LockedQuestion key={q.code} q={q} index={i} /> : null))}
+              <h3 style={{ ...S.title, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "22px 0 10px" }}>Your own questions <Chip>{form.questions.filter((q) => !q.locked).length}</Chip></h3>
+              {form.questions.every((q) => q.locked) && <p style={{ ...S.lead, marginTop: 0 }}>You have not added any questions of your own.</p>}
+              {form.questions.map((q, i) => (q.locked ? null : (
+                <QuestionRow key={i} q={q} index={i} first={i === form.questions.findIndex((x) => !x.locked)} last={i === form.questions.length - 1} open={openQuestion === i}
                   onToggle={() => setOpenQuestion(openQuestion === i ? null : i)} onChange={(patch) => setQuestion(i, patch)}
                   onMove={(by) => move(i, by)} onRemove={() => removeQuestion(i)} />
-              ))}
+              )))}
               <button className="btn-outline" onClick={addQuestion} style={{ display: "inline-flex", alignItems: "center", gap: 7, marginTop: 6 }}><Plus size={15} /> Add a question</button>
             </section>
           )}

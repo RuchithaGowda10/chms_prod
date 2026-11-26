@@ -9,6 +9,7 @@ import API_ENDPOINTS from "../../config/api.config";
 import ROUTES        from "../../config/routes.config";
 import { useAuth }   from "../../hooks/useAuth";
 import { useToast }  from "../../hooks/useToast";
+import DpdpRef from "../common/DpdpRef";
 
 const RED = "var(--color-error)";
 const tint = (pct, base = "var(--color-surface)") => `color-mix(in srgb, ${RED} ${pct}%, ${base})`;
@@ -73,7 +74,7 @@ export default function DeleteAccountCard() {
           <div>
             <div style={{ fontWeight: 700, fontSize: "var(--font-size-md)", color: RED }}>Delete my account</div>
             <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)", marginTop: 2 }}>
-              Closes your sign-in and removes your uploads and bookings. This can’t be undone, and we ask for your password first.
+              Closes your sign-in and removes your uploads and bookings. This can’t be undone, and we ask for your password first. You can ask for this under the Digital Personal Data Protection Act, 2023; records a hospital must keep by law are not erased. <DpdpRef s={["12(3)", "8(7)"]} />
             </div>
           </div>
         </div>

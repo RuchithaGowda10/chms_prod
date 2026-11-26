@@ -398,7 +398,6 @@ function HospitalCard({ hospital, onTierChange }) {
             {[
               { label: "DB Name", value: hospital.db_name },
               { label: "GSTIN", value: hospital.gstin || "—" },
-              { label: "Lab", value: hospital.subscription?.feat_lab ? "✓" : "✗" },
               { label: "Pharmacy", value: hospital.subscription?.feat_pharmacy ? "✓" : "✗" },
               { label: "AI Voice", value: hospital.subscription?.feat_ai_voice ? "✓" : "✗" },
               { label: "Patient App", value: hospital.subscription?.feat_patient_app ? "✓" : "✗" },

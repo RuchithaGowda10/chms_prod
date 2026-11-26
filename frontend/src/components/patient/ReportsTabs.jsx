@@ -1,16 +1,17 @@
 /** components/patient/ReportsTabs.jsx
- *  Tab bar shared by the four pages that make up "My Reports": the reports list,
- *  the health timeline, prescriptions and the emergency QR. Each tab is its own
+ *  Tab bar shared by the pages that make up "My Reports": the reports list,
+ *  the health journey, the emergency QR and shared records privacy. Each tab is its own
  *  route, so deep links and the browser back button keep working.
  */
 import { NavLink } from "react-router-dom";
-import { FileText, HeartPulse, QrCode } from "lucide-react";
+import { FileText, HeartPulse, Lock, QrCode } from "lucide-react";
 import ROUTES from "../../config/routes.config";
 
 const TABS = [
   { label: "Reports",       to: ROUTES.PATIENT.MY_REPORTS, icon: FileText },
   { label: "Health Journey", to: ROUTES.PATIENT.RECORDS, icon: HeartPulse },
   { label: "Emergency QR",  to: ROUTES.PATIENT.EMERGENCY_QR, icon: QrCode },
+  { label: "Shared Records Privacy", to: ROUTES.PATIENT.SHARED_RECORDS_PRIVACY, icon: Lock },
 ];
 
 export default function ReportsTabs({ action }) {

@@ -33,6 +33,7 @@ export const ROUTES = {
     USAGE:              "/platform/usage",
     VACCINATION_TEMPLATES: "/platform/vaccination-templates",
     CLASSIFICATION_RULES: "/platform/classification-rules",
+    DATA_PROTECTION:    "/platform/data-protection",
   },
 
   // Hospital Admin
@@ -64,6 +65,16 @@ export const ROUTES = {
     SCHEDULE:           "/doctor/schedule",
     HISTORY:            "/doctor/history",
     MY_PROFILE:         "/doctor/my-profile",
+  },
+
+  // Lab technician
+  LAB: {
+    DASHBOARD:          "/lab/dashboard",
+    REQUESTS:           "/lab/requests",
+    REPORTS:            "/lab/reports",
+    CATALOG:            "/lab/catalog",
+    SAMPLE_TYPE_SETUP:  "/lab/sample-types",
+    MY_PROFILE:         "/lab/my-profile",
   },
 
   // Nurse
@@ -103,6 +114,7 @@ export const ROUTES = {
     RECORDS:            "/patient/records",
     MY_REPORTS:         "/patient/my-reports",
     SHARED_RECORDS_PRIVACY: "/patient/shared-records-privacy",
+    PRIVACY_CONSENT:    "/patient/privacy-consent",
     HEALTH_SUMMARY:     "/patient/health-summary",
     NOTIFICATIONS:      "/patient/notifications",
     MY_PROFILE:         "/patient/my-profile",

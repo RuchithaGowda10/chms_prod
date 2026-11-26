@@ -7,6 +7,7 @@ import { ROLES, ACTS_AS_PRIORITY } from "./constants/roles";
 import { moduleAllows } from "./constants/modules";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { PatientProvider } from "./context/PatientContext";
+import ConsentGate from "./components/patient/ConsentGate";
 
 // ── Lazy-loaded pages ─────────────────────────────────────────────────────────
 import { lazy, Suspense } from "react";
@@ -31,6 +32,7 @@ const PlatformUsers      = lazy(() => import("./pages/platform-admin/UsersPage")
 const PlatformPatientDeletions = lazy(() => import("./pages/platform-admin/PatientDeletionsPage"));
 const PlatformVaccinationTemplates = lazy(() => import("./pages/platform-admin/VaccinationTemplatesPage"));
 const PlatformClassificationRules = lazy(() => import("./pages/platform-admin/ClassificationRulesPage"));
+const PlatformDataProtection = lazy(() => import("./pages/platform-admin/DataProtectionPage"));
 
 // Hospital Admin
 const AdminDashboard = lazy(() => import("./pages/hospital-admin/DashboardPage"));
@@ -58,6 +60,13 @@ const NurseDashboard = lazy(() => import("./pages/nurse/DashboardPage"));
 const NurseVitals    = lazy(() => import("./pages/nurse/VitalsPage"));
 const NurseTasks     = lazy(() => import("./pages/nurse/TasksPage"));
 const NurseHistory   = lazy(() => import("./pages/nurse/HistoryPage"));
+
+// Lab technician
+const LabDashboard = lazy(() => import("./pages/lab/DashboardPage"));
+const LabRequests  = lazy(() => import("./pages/lab/RequestsPage"));
+const LabReports   = lazy(() => import("./pages/lab/ReportsPage"));
+const LabCatalog   = lazy(() => import("./pages/lab/CatalogPage"));
+const LabSampleTypes = lazy(() => import("./pages/lab/SampleTypesPage"));
 // Lab-order choice picker now lives inline in NurseTasksPage — see Tasks page.
 
 // Front Desk
@@ -82,6 +91,7 @@ const PatientDoctorProfile   = lazy(() => import("./pages/patient/DoctorProfileP
 const PatientRecords       = lazy(() => import("./pages/patient/RecordsPage"));
 const PatientMyReports     = lazy(() => import("./pages/patient/MyReportsPage"));
 const PatientSharedRecordsPrivacy = lazy(() => import("./pages/patient/SharedRecordsPrivacyPage"));
+const PatientPrivacyConsent = lazy(() => import("./pages/patient/PrivacyConsentPage"));
 const PatientNotifications = lazy(() => import("./pages/patient/NotificationsPage"));
 const PatientMyProfile     = lazy(() => import("./pages/patient/MyProfilePage"));
 const PatientCorrectionRequests = lazy(() => import("./pages/patient/CorrectionRequestsPage"));
@@ -117,6 +127,7 @@ function getDefaultRoute(user) {
     [ROLES.DOCTOR]:          ROUTES.DOCTOR.DASHBOARD,
     [ROLES.NURSE]:           ROUTES.NURSE.DASHBOARD,
     [ROLES.FRONT_DESK]:      ROUTES.FRONT_DESK.DASHBOARD,
+    [ROLES.LAB_TECH]:        ROUTES.LAB.DASHBOARD,
     [ROLES.PATIENT]:         ROUTES.PATIENT.DASHBOARD,
   };
   if (user.role === "custom" || user.role === "all") {
@@ -130,7 +141,7 @@ function getDefaultRoute(user) {
 function PatientRoute({ children }) {
   return (
     <ProtectedRoute roles={[ROLES.PATIENT]}>
-      <PatientProvider>{children}</PatientProvider>
+      <PatientProvider><ConsentGate>{children}</ConsentGate></PatientProvider>
     </ProtectedRoute>
   );
 }
@@ -208,6 +219,8 @@ export default function App() {
             element={<ProtectedRoute roles={[ROLES.PLATFORM_ADMIN]}><PlatformVaccinationTemplates /></ProtectedRoute>} />
           <Route path={ROUTES.PLATFORM.CLASSIFICATION_RULES}
             element={<ProtectedRoute roles={[ROLES.PLATFORM_ADMIN]}><PlatformClassificationRules /></ProtectedRoute>} />
+          <Route path={ROUTES.PLATFORM.DATA_PROTECTION}
+            element={<ProtectedRoute roles={[ROLES.PLATFORM_ADMIN]}><PlatformDataProtection /></ProtectedRoute>} />
 
           {/* Hospital Admin */}
           <Route path={ROUTES.ADMIN.DASHBOARD}
@@ -252,6 +265,20 @@ export default function App() {
             element={<ProtectedRoute roles={[ROLES.DOCTOR]}><DoctorHistory /></ProtectedRoute>} />
           <Route path={ROUTES.DOCTOR.MY_PROFILE}
             element={<ProtectedRoute roles={[ROLES.DOCTOR]}><SharedMyProfile /></ProtectedRoute>} />
+
+          {/* Lab: the lab technician, and the hospital admin who sets the tests up */}
+          <Route path={ROUTES.LAB.DASHBOARD}
+            element={<ProtectedRoute roles={[ROLES.LAB_TECH]}><LabDashboard /></ProtectedRoute>} />
+          <Route path={ROUTES.LAB.REQUESTS}
+            element={<ProtectedRoute roles={[ROLES.LAB_TECH]}><LabRequests /></ProtectedRoute>} />
+          <Route path={ROUTES.LAB.REPORTS}
+            element={<ProtectedRoute roles={[ROLES.LAB_TECH]}><LabReports /></ProtectedRoute>} />
+          <Route path={ROUTES.LAB.CATALOG}
+            element={<ProtectedRoute roles={[ROLES.LAB_TECH, ROLES.HOSPITAL_ADMIN]}><LabCatalog /></ProtectedRoute>} />
+          <Route path={ROUTES.LAB.SAMPLE_TYPE_SETUP}
+            element={<ProtectedRoute roles={[ROLES.LAB_TECH, ROLES.HOSPITAL_ADMIN]}><LabSampleTypes /></ProtectedRoute>} />
+          <Route path={ROUTES.LAB.MY_PROFILE}
+            element={<ProtectedRoute roles={[ROLES.LAB_TECH]}><SharedMyProfile /></ProtectedRoute>} />
 
           {/* Nurse */}
           <Route path={ROUTES.NURSE.DASHBOARD}
@@ -306,6 +333,8 @@ export default function App() {
             element={<PatientRoute><PatientMyReports /></PatientRoute>} />
           <Route path={ROUTES.PATIENT.SHARED_RECORDS_PRIVACY}
             element={<PatientRoute><PatientSharedRecordsPrivacy /></PatientRoute>} />
+          <Route path={ROUTES.PATIENT.PRIVACY_CONSENT}
+            element={<PatientRoute><PatientPrivacyConsent /></PatientRoute>} />
           <Route path={ROUTES.PATIENT.NOTIFICATIONS}
             element={<PatientRoute><PatientNotifications /></PatientRoute>} />
           <Route path={ROUTES.PATIENT.MY_PROFILE}

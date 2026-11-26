@@ -600,7 +600,12 @@ export default function LoginPage() {
               <PatientRegisterFlow
                 toastSuccess={toastSuccess} toastApiError={toastApiError}
                 onCancel={() => setShowRegister(false)}
-                onDone={(mobile) => { setAwpid(mobile); setShowRegister(false); }}
+                onDone={async (mobile, password) => {
+                  // the person has just chosen this password and proved their email, so sign them straight in; if that fails, fall back to the sign-in form
+                  try { await loginPatient(mobile, password); navigate("/"); return; } catch { /* fall through */ }
+                  toastSuccess("Account created! Sign in with your mobile number and password.");
+                  setAwpid(mobile); setShowRegister(false);
+                }}
               />
             )}
 

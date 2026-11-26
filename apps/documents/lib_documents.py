@@ -342,6 +342,16 @@ def display_name(doc):
     return doc.document_ref_name or os.path.basename(doc.file_name.name or "")
 
 
+def download_name(doc):
+    """The name a downloaded file is saved under: its display name, with the stored file's extension (.pdf, .jpg) added when the name has none,
+    so the computer knows what kind of file it is (an issued document's name is just its reference, e.g. "RX-000003")."""
+    name = display_name(doc) or "document"
+    ext = os.path.splitext(doc.file_name.name or "")[1]
+    if ext and not name.lower().endswith(ext.lower()):
+        name += ext
+    return name
+
+
 def uploaded_by_of(doc):
     """The API still says who added a file as "patient" or "staff" (what the screens read); the model keeps patient / hospital."""
     return "staff" if doc.created_by_type == "H" else "patient"

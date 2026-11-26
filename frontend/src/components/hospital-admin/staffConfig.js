@@ -5,6 +5,7 @@ export const ROLE_LABELS = {
   doctor:         { label: "Doctor",         color: "#0ea5e9" },
   nurse:          { label: "Nurse",          color: "#16a34a" },
   front_desk:     { label: "Front Desk",     color: "#B07C24" },
+  lab_tech:       { label: "Lab Technician", color: "#0891b2" },
 };
 
 export const ROLES = Object.keys(ROLE_LABELS);
@@ -13,6 +14,7 @@ export const ROLES = Object.keys(ROLE_LABELS);
 export const ROLE_BASICS = {
   nurse:          { license: true,  licenseLabel: "Nursing Council Registration No." },
   front_desk:     { license: false },
+  lab_tech:       { license: true,  licenseLabel: "Professional Registration No. (if applicable)" },
   hospital_admin: { license: false },
 };
 
@@ -37,6 +39,7 @@ export const QUALIFICATIONS_BY_ROLE = {
     "BDS", "BDS, MDS", "BAMS", "BHMS", "BUMS",
   ],
   nurse: ["ANM", "GNM", "BSc Nursing", "Post Basic BSc Nursing", "MSc Nursing"],
+  lab_tech: ["DMLT", "BSc MLT", "MSc MLT", "BSc Biotechnology", "DMRT"],
   front_desk: ["12th Pass", "Graduate (Any Discipline)", "BBA", "Diploma in Hospital Management"],
   hospital_admin: ["Graduate (Any Discipline)", "MBA (Hospital Administration)", "MHA", "PGDHM"],
 };

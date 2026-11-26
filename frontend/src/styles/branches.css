@@ -21,4 +21,7 @@
 .br-link { display: inline-flex; align-items: center; gap: 5px; border: none; background: none; font: inherit; font-size: 13px; font-weight: 650; color: var(--color-primary-text, var(--color-primary)); cursor: pointer; padding: 4px 6px; border-radius: 8px; }
 .br-link:hover { background: var(--color-primary-light, #e9f1ec); }
 .br-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+.br-tag.br-tag--removable { display: inline-flex; align-items: center; gap: 4px; padding-right: 6px; }
+.br-tag-x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: none; border-radius: 50%; background: none; color: var(--color-text-muted); cursor: pointer; padding: 0; }
+.br-tag-x:hover { background: color-mix(in srgb, var(--color-danger, #c0392b) 14%, transparent); color: var(--color-danger, #c0392b); }
 .br-tag { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)); border: 1px solid color-mix(in srgb, var(--color-primary) 22%, var(--color-border)); }

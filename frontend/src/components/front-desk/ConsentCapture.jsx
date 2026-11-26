@@ -2,13 +2,17 @@
  *  The desk screen shows a QR code (or sends a link) and waits while the patient answers on their own phone or on a tablet; if the hospital allows it,
  *  staff can instead enter the answers the patient gives aloud, and the patient confirms with a one-time code.
  *  `onDone` runs once consent is recorded (or already on file); `onSkip` only appears when the hospital lets front desk go on without it. */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, Copy, ExternalLink, FileText, MessageSquare, RefreshCw, ShieldCheck, Smartphone, Tablet, UserRound } from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Check, CheckCircle2, Copy, ExternalLink, FileText, MessageSquare, Lock, RefreshCw, ShieldCheck, Smartphone, Tablet, UserRound } from "lucide-react";
 import { Dialog } from "../common/Dialog";
 import apiClient from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import { useToast } from "../../hooks/useToast";
+import DpdpRef from "../common/DpdpRef";
 import "../../styles/consent-capture.css";
+
+// the clause each fixed question rests on
+const FIXED_REF = { care_records: ["5(1)", "6(1)"], emergency_qr: ["6(1)", "7(f)"], reminders: ["6(1)", "7(a)"], report_reading: "6(1)", network_link: "6(1)", medical_emergency: "7(f)" };
 
 const unwrap = (res) => res?.data?.data ?? res?.data;
 
@@ -214,7 +218,13 @@ export default function ConsentCapture({ patient, onDone, onSkip, onCancel }) {
 
               <ol className="cc-questions">
                 {consentQuestions.map((q, i) => (
-                  <li key={q.code} className="cc-q" data-done={typeof answers[q.code] === "boolean" ? "true" : undefined}>
+                  <Fragment key={q.code}>
+                  {(i === 0 || !!consentQuestions[i - 1].locked !== !!q.locked) && (
+                    <li className="cc-group" aria-hidden="true" style={{ listStyle: "none", margin: "14px 0 6px", fontWeight: 700, fontSize: 13, color: q.locked ? "var(--color-primary)" : "var(--color-text-secondary)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      {q.locked ? <><Lock size={14} /> Required by the DPDP Act: the same at every hospital <DpdpRef s={["5(1)", "6(1)"]} /></> : "This hospital's own questions"}
+                    </li>
+                  )}
+                  <li className="cc-q" data-done={typeof answers[q.code] === "boolean" ? "true" : undefined}>
                     <span className="cc-q-num" aria-hidden="true">{typeof answers[q.code] === "boolean" ? <Check size={14} /> : i + 1}</span>
                     <div className="cc-q-body">
                       <p className="cc-q-text">{q.text}</p>
@@ -225,20 +235,23 @@ export default function ConsentCapture({ patient, onDone, onSkip, onCancel }) {
                           ))}
                         </div>
                         <span className={`cc-tag${q.required ? " cc-tag--req" : ""}`}>{q.required ? (labels.tag_required || "Needed for care") : (labels.tag_optional || "Optional")}</span>
+                        {q.locked && FIXED_REF[q.code] && <DpdpRef s={FIXED_REF[q.code]} />}
                       </div>
-                      <details className="cc-more">
+                      <details className="cc-more" open>
                         <summary>What this covers</summary>
                         <p><b>Information used:</b> {q.data}</p>
                         <p><b>Why:</b> {q.purpose}</p>
+                        {q.service && <p><b>What it makes possible:</b> {q.service}</p>}
                       </details>
                     </div>
                   </li>
+                  </Fragment>
                 ))}
               </ol>
 
               {infoQuestions.length > 0 && (
                 <details className="cc-info">
-                  <summary>Also for information ({infoQuestions.length}): nothing to answer</summary>
+                  <summary>Also for information ({infoQuestions.length}): nothing to answer <DpdpRef s="7(f)" /></summary>
                   {infoQuestions.map((q) => <p key={q.code}>{q.text}</p>)}
                 </details>
               )}

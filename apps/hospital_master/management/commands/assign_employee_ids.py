@@ -16,11 +16,12 @@ ROLE_PREFIX = {
     "doctor":         "DOC",
     "nurse":          "NUR",
     "front_desk":     "FD",
+    "lab_tech":       "LAB",
     "hospital_admin": "ADM",
 }
 DEFAULT_PREFIX = "STF"  # custom roles, or anything not in the map above
 ROLE_LABEL = {
-    "doctor": "Doctor", "nurse": "Nurse", "front_desk": "Front Desk",
+    "doctor": "Doctor", "nurse": "Nurse", "front_desk": "Front Desk", "lab_tech": "Lab Technician",
     "hospital_admin": "Hospital Admin",
 }
 

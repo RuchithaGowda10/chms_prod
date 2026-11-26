@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
+import ReportsTabs from "../../components/patient/ReportsTabs";
 import { useToast } from "../../hooks/useToast";
 import { usePatientContext } from "../../context/PatientContext";
 import { patientApi } from "../../api/patient";
@@ -359,7 +360,8 @@ export default function SharedRecordsPrivacyPage() {
 
   return (
     <AppShell>
-      <PageShell title="Shared records privacy">
+      <PageShell title="My Reports">
+        <ReportsTabs />
         <p style={{ marginTop: -8, marginBottom: 16, fontSize: "var(--font-size-base)", color: "var(--color-text-secondary)", maxWidth: "62ch" }}>
           Choose what a doctor sees when you share your records. Nothing here is hidden from you, and nothing is deleted.
         </p>

@@ -198,3 +198,44 @@ class ScheduleRule(models.Model):
 
     def __str__(self):
         return f"{self.item} dose {self.dose_number} ({self.scheduled_label})"
+
+
+class PlatformSetting(models.Model):
+    """A setting the platform administrator keeps for the whole platform, not for one hospital (one row per name). The privacy contact patients are
+    shown is the first; read and written through apps/hospital_master/platform_settings.py."""
+    key        = models.CharField(max_length=50, unique=True)
+    value      = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "platform_setting"
+
+    def __str__(self):
+        return self.key
+
+
+class PersonalDataBreach(models.Model):
+    """A personal data breach the platform has recorded (DPDP Act section 8(6)): what happened, when it was found, and when the Data Protection Board and the
+    affected patients were told. The Board is told straight away and sent a detailed report afterwards; the deadline shown in the app is a reminder of the
+    Rules' time limit, to be confirmed with counsel."""
+    STATUS_OPEN, STATUS_CLOSED = "OP", "CL"
+    STATUS_CHOICES = [(STATUS_OPEN, "Open"), (STATUS_CLOSED, "Closed")]
+
+    title               = models.CharField(max_length=150)
+    description         = models.TextField()                                   # what happened, how it was found, what was done about it
+    data_involved       = models.TextField(blank=True)                         # the kinds of personal data
+    hospital            = models.ForeignKey(Hospital, null=True, blank=True, on_delete=models.SET_NULL, related_name="h_breaches")   # empty: more than one hospital or the platform
+    patients_affected   = models.PositiveIntegerField(null=True, blank=True)
+    discovered_at       = models.DateTimeField()
+    board_told_at       = models.DateTimeField(null=True, blank=True)          # first intimation to the Board
+    board_report_at     = models.DateTimeField(null=True, blank=True)          # the detailed report to the Board
+    patients_told_at    = models.DateTimeField(null=True, blank=True)
+    status              = models.CharField(max_length=2, choices=STATUS_CHOICES, default=STATUS_OPEN)
+    created_at          = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "personal_data_breach"
+        ordering = ["-discovered_at"]
+
+    def __str__(self):
+        return self.title

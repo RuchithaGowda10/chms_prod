@@ -124,6 +124,7 @@ class PatientRelationship(models.Model):
     dependent       = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_dependent")
     guardian        = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_guardian")
     relationship    = models.CharField(max_length=20, choices=REL_CHOICES, default="other")
+    confirmed_by    = models.CharField(max_length=12, blank=True)        # how the guardian was confirmed: "code" (sent to them), "in_person" (at the desk), "app" (they added it themselves); blank for older links
     created_at      = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -272,3 +273,46 @@ class RecordsPrivacy(models.Model):
 
     class Meta:
         db_table  = "records_privacy"
+
+
+class PatientConsent(models.Model):
+    """One choice a patient made about one optional use of their data. Never edited: a change (including withdrawing) is a new row, so the table is
+    the history of what was agreed and when. A patient's current choice for a purpose is their newest row; no row means the purpose's default
+    (see apps/patients/consent.py)."""
+    patient        = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_consents")
+    purpose        = models.CharField(max_length=30)
+    granted        = models.BooleanField()
+    notice_version = models.PositiveSmallIntegerField()       # the wording the patient saw
+    changed_by     = models.CharField(max_length=30, blank=True)   # awpid of the account that made the change (a guardian, for a dependent)
+    ip_address     = models.GenericIPAddressField(null=True, blank=True)
+    signed_name    = models.CharField(max_length=100, blank=True)   # the name typed when signing (blank for a later change made with the switches)
+    document_id    = models.BigIntegerField(null=True, blank=True)  # the signed PDF in the patient's reports (documents app; no FK, it imports this one)
+    created_at     = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "patient_consent"
+        ordering = ["-id"]
+        indexes = [models.Index(fields=["patient", "purpose", "-id"], name="patient_consent_lookup_idx")]
+
+
+class PatientRightsRequest(models.Model):
+    """A written request from a patient about their data that no screen handles by itself: a complaint, naming someone to act for them, or another
+    question. (Getting a copy, correcting a record, withdrawing a choice and closing the account have their own screens.) The platform administrator
+    answers it from Data protection; the patient sees the answer in the app."""
+    KIND_COMPLAINT, KIND_NOMINEE, KIND_OTHER = "complaint", "nominee", "other"
+    KIND_CHOICES = [(KIND_COMPLAINT, "Complaint about my data"), (KIND_NOMINEE, "Name someone to act for me"), (KIND_OTHER, "Another question about my data")]
+    STATUS_OPEN, STATUS_CLOSED = "OP", "CL"
+    STATUS_CHOICES = [(STATUS_OPEN, "Open"), (STATUS_CLOSED, "Answered")]
+
+    patient      = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="p_rights_requests")
+    kind         = models.CharField(max_length=12, choices=KIND_CHOICES)
+    message      = models.TextField(max_length=2000)
+    created_by   = models.CharField(max_length=30, blank=True)         # awpid of the account that sent it (a guardian, for a dependent)
+    status       = models.CharField(max_length=2, choices=STATUS_CHOICES, default=STATUS_OPEN)
+    response     = models.TextField(blank=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+    created_at   = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "patient_rights_request"
+        ordering = ["-id"]

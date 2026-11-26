@@ -21,6 +21,7 @@ import apiClient     from "../../services/api.client";
 import { patientApi } from "../../api/patient";
 import { billingApi } from "../../api";
 import API_ENDPOINTS from "../../config/api.config";
+import DpdpRef from "../../components/common/DpdpRef";
 import { ROUTES }    from "../../config/routes.config";
 import { useAuth }   from "../../hooks/useAuth";
 import { useToast }  from "../../hooks/useToast";
@@ -307,6 +308,8 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
   const [branchId, setBranchId] = useState(user?.branch_id || "");
   const [lookup, setLookup] = useState(null);
   const [lookingUp, setLookingUp] = useState(false);
+  // How the guardian is confirmed before a child is linked to them (DPDP Act section 9(1)): a code emailed to them, or the desk confirming they are here
+  const [gp, setGp] = useState({ method: "", code: "", sentTo: "", sending: false });
   const firstRef = useRef(null);
   useEffect(() => { firstRef.current?.focus(); }, []);
   useEffect(() => { saveJson(FORM_KEY, form); }, [form]);                      // progress is saved as the desk types
@@ -352,7 +355,10 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
   function validate() {
     const er = {};
     if (!form.full_name.trim()) er.full_name = "Enter the patient's full name.";
-    if (dep) { if (!form.relationship) er.relationship = "Choose how they are related."; }
+    if (dep) {
+      if (!form.relationship) er.relationship = "Choose how they are related.";
+      if (gp.method === "code" ? gp.code.trim().length < 4 : gp.method !== "in_person") er.guardian = gp.method === "code" ? "Enter the code the guardian received." : "Confirm the guardian first.";
+    }
     else if (!form.mobile.trim()) er.mobile = "Enter the mobile number.";
     else if (!isValidMobile(form.mobile)) er.mobile = "Enter a valid 10-digit mobile number.";
     if (!form.date_of_birth) er.date_of_birth = "Enter the date of birth.";
@@ -373,7 +379,8 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
         ...form, full_name: form.full_name.trim(), blood_group: "", marital_status: "", nationality: "Indian", occupation: "", alternate_mobile: "", state: "",
         branch_id: branchId, referring_doctor: "",
         ...(dep
-          ? { mobile: "", is_dependent: true, guardian_awpid: dep.awpid, guardian_name: dep.name, guardian_mobile: dep.mobile, relationship: form.relationship || "child" }
+          ? { mobile: "", is_dependent: true, guardian_awpid: dep.awpid, guardian_name: dep.name, guardian_mobile: dep.mobile, relationship: form.relationship || "child",
+              guardian_proof: gp.method === "code" ? { method: "code", code: gp.code.trim() } : { method: "in_person" } }
           : { is_dependent: false, guardian_awpid: "", guardian_name: "", guardian_mobile: "", relationship: "child" }),
       });
       const patient = envelope?.data;
@@ -390,12 +397,47 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
 
   const err = (k) => ({ "aria-invalid": errors[k] ? true : undefined });
 
+  async function sendGuardianCode() {
+    setGp((g) => ({ ...g, sending: true }));
+    try {
+      const { data: res } = await apiClient.post(API_ENDPOINTS.PATIENTS.GUARDIAN_CODE, { guardian_awpid: dep.awpid });
+      setGp((g) => ({ ...g, sentTo: res?.data?.sent_to || "the guardian's email" }));
+      toastSuccess("Code sent to the guardian.");
+    } catch (e) { toastApiError(e, "Could not send the code."); }
+    finally { setGp((g) => ({ ...g, sending: false })); }
+  }
+
   return (
     <form className="arv-wrap" onSubmit={submit} onKeyDown={submitOnEnter} noValidate>
       {dep ? (
         <div className="arv-note info" style={{ marginTop: 0 }}>Adding a family member of <b>{dep.name || "this patient"}</b>{dep.mobile ? ` (${dep.mobile})` : ""}. They get their own record and ID, linked to this number. <button type="button" className="arv-link" style={{ color: "inherit" }} onClick={onBackToSearch}>Back to search</button></div>
       ) : (
         <div className="arv-note info" style={{ marginTop: 0 }}>Not sure this patient is new? <button type="button" className="arv-link" style={{ color: "inherit" }} onClick={onBackToSearch}>Search first</button> to avoid a duplicate record. The mobile number is also checked as you type.</div>
+      )}
+      {dep && (
+        <section className="arv-card" aria-labelledby="arv-guard-h">
+          <h2 id="arv-guard-h">Confirm the guardian <DpdpRef s="9(1)" /></h2>
+          <p className="arv-sub">A family member is linked to {dep.name || "this patient"} only once the guardian is confirmed. Choose one way.</p>
+          <div role="radiogroup" aria-label="How the guardian is confirmed" style={{ display: "grid", gap: 10 }}>
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer" }}>
+              <input type="radio" name="gp" checked={gp.method === "code"} onChange={() => setGp((g) => ({ ...g, method: "code" }))} style={{ marginTop: 3 }} />
+              <span><b>Send a code to the guardian&apos;s email</b><br /><span style={{ color: "var(--color-text-muted)" }}>They read it out or type it here. Use this when the guardian is not at the desk.</span></span>
+            </label>
+            {gp.method === "code" && (
+              <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginLeft: 26 }}>
+                <button type="button" className="btn-outline" onClick={sendGuardianCode} disabled={gp.sending}>{gp.sentTo ? "Send again" : "Send code"}</button>
+                {gp.sentTo && <span style={{ color: "var(--color-text-muted)" }}>Sent to {gp.sentTo}.</span>}
+                <input className="arv-input" style={{ maxWidth: 160 }} inputMode="numeric" placeholder="Code" aria-label="Code the guardian received" value={gp.code}
+                  onChange={(e) => { setGp((g) => ({ ...g, code: e.target.value.replace(/\D/g, "").slice(0, 8) })); setErrors((x) => ({ ...x, guardian: undefined })); }} />
+              </div>
+            )}
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer" }}>
+              <input type="radio" name="gp" checked={gp.method === "in_person"} onChange={() => { setGp((g) => ({ ...g, method: "in_person" })); setErrors((x) => ({ ...x, guardian: undefined })); }} style={{ marginTop: 3 }} />
+              <span><b>The guardian is here and I have checked who they are</b><br /><span style={{ color: "var(--color-text-muted)" }}>This is recorded against your name.</span></span>
+            </label>
+          </div>
+          {errors.guardian && <div role="alert" style={{ color: "var(--color-danger)", marginTop: 8 }}>{errors.guardian}</div>}
+        </section>
       )}
       <section className="arv-card" aria-labelledby="arv-reg-h">
         <h2 id="arv-reg-h">{dep ? "Family member's information" : "Basic patient information"}</h2>

@@ -8,7 +8,7 @@ import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import { usePermissions } from "../../hooks/usePermissions";
 import API_ENDPOINTS from "../../config/api.config";
-import { Building2, Layers, MapPin, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { Building2, Layers, MapPin, Pencil, Phone, Plus, Trash2, X } from "lucide-react";
 import BranchDialog from "../../components/hospital-admin/BranchDialog";
 import "../../styles/branches.css";
 
@@ -18,6 +18,7 @@ function Departments({ branchId, branchName }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -39,6 +40,16 @@ function Departments({ branchId, branchName }) {
     finally { setSaving(false); }
   }
 
+  async function remove() {
+    setSaving(true);
+    try {
+      await apiClient.delete(`${API_ENDPOINTS.ORG.DEPARTMENTS}${removing.department_id}/`, { params: { branch_id: branchId } });
+      toastSuccess(`Department "${removing.name}" removed.`);
+      setRemoving(null); load();
+    } catch (err) { toastApiError(err, "Could not remove the department."); }
+    finally { setSaving(false); }
+  }
+
   const close = () => { if (!saving) { setAdding(false); setName(""); } };
   const taken = depts?.some((d) => d.name.trim().toLowerCase() === name.trim().toLowerCase());
 
@@ -50,7 +61,24 @@ function Departments({ branchId, branchName }) {
       </div>
       {depts === null ? <div className="br-muted">Loading…</div> : depts.length === 0
         ? <div className="br-muted">No departments yet. Add one so doctors can be placed in it.</div>
-        : <div className="br-tags">{depts.map((d) => <span key={d.department_id} className="br-tag">{d.name}</span>)}</div>}
+        : <div className="br-tags">{depts.map((d) => (
+            <span key={d.department_id} className="br-tag br-tag--removable">
+              {d.name}
+              <button type="button" className="br-tag-x" onClick={() => setRemoving(d)} aria-label={`Remove ${d.name}`} title="Remove"><X size={12} aria-hidden="true" /></button>
+            </span>
+          ))}</div>}
+
+      {removing && (
+        <Dialog title="Remove this department?" icon={Trash2} size="sm" busy={saving} onClose={() => { if (!saving) setRemoving(null); }}
+          subtitle={`"${removing.name}" will stop being offered at ${branchName}. Records already made are kept.`}
+          footer={<>
+            <button type="button" className="btn-outline ad-btn" onClick={() => setRemoving(null)} disabled={saving}>Keep it</button>
+            <button type="button" className="ad-btn ad-btn--danger btn-primary" onClick={remove} disabled={saving}>{saving ? "Removing…" : "Remove department"}</button>
+          </>}
+        >
+          <p className="br-muted" style={{ margin: "0 0 12px" }}>A branch must keep at least one department. You can add this one again later.</p>
+        </Dialog>
+      )}
 
       {adding && (
         <Dialog

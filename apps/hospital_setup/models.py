@@ -22,11 +22,12 @@ from django.utils.functional import cached_property
 # ────────────────────────────────────────────────────────────────────────────
 
 # Roles: one letter each, stored in UserGroup.role
-ROLE_DOCTOR, ROLE_NURSE, ROLE_FRONT_DESK, ROLE_ADMIN, ROLE_ALL = ("d", "n", "f", "a", "l")
+ROLE_DOCTOR, ROLE_NURSE, ROLE_FRONT_DESK, ROLE_ADMIN, ROLE_ALL, ROLE_LAB_TECHNICIAN = ("d", "n", "f", "a", "l", "t")
 ROLE_CHOICES = [
     (ROLE_DOCTOR, "Doctor"),
     (ROLE_NURSE, "Nurse"),
     (ROLE_FRONT_DESK, "Front Desk"),
+    (ROLE_LAB_TECHNICIAN, "Lab Technician"),
     (ROLE_ADMIN, "Admin (hospital admin)"),
     (ROLE_ALL, "All (single user, every permission)"),
 ]
@@ -36,6 +37,7 @@ ROLE_CHOICES = [
 MODULE_HEADERS = {
     "patients":   ("Patients: registration, search, history", (ROLE_DOCTOR, ROLE_NURSE, ROLE_FRONT_DESK)),
     "opd":        ("OPD: appointments, queue, vitals, consultation, prescriptions", (ROLE_DOCTOR, ROLE_NURSE, ROLE_FRONT_DESK)),
+    "lab":        ("Laboratory: test orders, samples, reports", (ROLE_DOCTOR, ROLE_LAB_TECHNICIAN)),
     "billing":    ("Billing: invoices, payments, price lists", (ROLE_FRONT_DESK,)),
     "facility":   ("Facility: branches, departments, floors, rooms", ()),
     "staff":      ("Staff: users, user groups, permissions, schedules", ()),
@@ -108,7 +110,8 @@ class NextNumber(models.Model):
         return f"{self.prefix}{str(self.last_number).zfill(self.pad_length)}"
 
     # prefix and zero-padding a counter starts with; the hospital can change them on its row afterwards
-    DEFAULTS = {"uhid": ("UHID-", 6), "invoice": ("INV-", 6), "prescription": ("RX-", 6), "queue": ("Q-", 4), "employee_id": ("EMP-", 6)}
+    DEFAULTS = {"uhid": ("UHID-", 6), "invoice": ("INV-", 6), "prescription": ("RX-", 6), "queue": ("Q-", 4), "employee_id": ("EMP-", 6),
+                "lab_test": ("LT-", 4), "lab_request": ("LR-", 6), "lab_report": ("LAB-", 6)}
 
     @classmethod
     def next(cls, branch_id, entity, using):
@@ -378,7 +381,8 @@ class UserPermission(models.Model):
 class OptionList(models.Model):
     """The hospital's editable list of the payment modes it accepts, one row per mode."""
     LIST_PAYMENT_MODE     = "payment_mode"
-    LIST_TYPE_CHOICES = [(LIST_PAYMENT_MODE, "Payment Mode")]
+    LIST_SAMPLE_TYPE      = "sample_type"            # what a lab test is taken from: blood, urine, ...
+    LIST_TYPE_CHOICES = [(LIST_PAYMENT_MODE, "Payment Mode"), (LIST_SAMPLE_TYPE, "Sample Type")]
 
     list_type    = models.CharField(max_length=20, choices=LIST_TYPE_CHOICES)
     value        = models.CharField(max_length=20)

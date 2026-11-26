@@ -612,6 +612,8 @@ class InvoiceItemDetailView(APIView):
             if problem is not None:
                 return problem
             removed = {"description": line.description, "quantity": line.quantity, "unit_price": str(line.unit_price), "tax_rate": str(line.tax_rate)}
+            from apps.lab.orders import on_line_removed
+            on_line_removed(line, db)
             line.delete(using=db)
             recompute_invoice_totals(inv, db)
             from apps.hospital_setup.compliance_services import log_action

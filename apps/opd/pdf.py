@@ -21,7 +21,7 @@ def _date(value):
     return value.strftime("%d %b %Y") if value else "—"
 
 
-def generate_prescription_pdf(prescription, items, doctor_name, patient, branch, hospital_name, visit_date=None, db=None):
+def generate_prescription_pdf(prescription, items, doctor_name, patient, branch, hospital_name, visit_date=None, db=None, doctor_reg_no=""):
     """prescription: opd.Prescription instance; `db` is the hospital's database alias, where its own prescription template is looked up."""
     qr = ""
     try:    # "scan to save in My Reports"
@@ -34,7 +34,7 @@ def generate_prescription_pdf(prescription, items, doctor_name, patient, branch,
     context = {
         **hospital_block(hospital_name, branch),
         "rx_number": prescription.rx_number or str(prescription.pk)[:8], "date": _date(visit_date or prescription.created_at), "status": _title(prescription.status),
-        "qr_image": qr, "patient": patient_block(patient), "doctor_name": doctor_name or "",
+        "qr_image": qr, "patient": patient_block(patient), "doctor_name": doctor_name or "", "doctor_reg_no": doctor_reg_no or "",
         "items": [{"drug_name": i.drug_name, "dosage": i.dosage, "frequency": FREQ_LABEL.get(i.frequency, i.frequency),
                    "route": ROUTE_LABEL.get(i.route, i.route), "days": i.duration_days or "", "instructions": i.instructions or ""} for i in items],
         "notes": getattr(prescription, "notes", "") or "",
@@ -42,12 +42,12 @@ def generate_prescription_pdf(prescription, items, doctor_name, patient, branch,
     return render_document(db, "prescription", context)
 
 
-def generate_encounter_summary_pdf(encounter, appointment, diagnoses, rx_items, doctor_name, patient, branch, hospital_name, db=None):
+def generate_encounter_summary_pdf(encounter, appointment, diagnoses, rx_items, doctor_name, patient, branch, hospital_name, db=None, doctor_reg_no=""):
     """The consultation note of a visit; `db` is the hospital's database alias, where its own template is looked up."""
     context = {
         **hospital_block(hospital_name, branch),
         "date": _date(appointment.scheduled_date if appointment else None), "status": encounter.get_status_display(),
-        "patient": patient_block(patient), "doctor_name": doctor_name or "",
+        "patient": patient_block(patient), "doctor_name": doctor_name or "", "doctor_reg_no": doctor_reg_no or "",
         "chief_complaint": getattr(appointment, "chief_complaint", "") if appointment else "",
         "diagnoses": [{"code": d.get("code", "—"), "description": d.get("description", ""), "is_primary": bool(d.get("is_primary"))} for d in diagnoses or []],
         "rx_items": [{"drug_name": i.drug_name or "—", "details": " · ".join(b for b in [

@@ -10,7 +10,10 @@ logger = logging.getLogger(__name__)
 def _log_in_app(db, patient, reference, body):
     """Idempotent — a reference that's already logged is skipped, so re-running"""
     from apps.hospital_setup.models import NotificationLog
+    from apps.patients import consent
 
+    if not consent.allows(patient.awpid, "reminders"):          # the patient switched reminders off in the patient app
+        return False
     if NotificationLog.objects.using(db).filter(reference=reference).exists():
         return False
     NotificationLog.objects.using(db).create(

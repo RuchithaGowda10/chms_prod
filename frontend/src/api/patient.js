@@ -134,6 +134,27 @@ export const patientApi = {
     invalidate.privacy();
     return res;
   },
+  // ── privacy & consent (DPDP) ────────────────────────────────────────────────
+  getConsentStatus: (who) => apiClient.get(P.CONSENT_STATUS, { params: scopeToPatient(who) }).then(r => unwrap(r) ?? {}),
+  sendConsentCode: () => apiClient.post(P.CONSENT_SEND_CODE).then(r => unwrap(r) ?? {}),
+  async signConsent(who, body) {
+    const res = await apiClient.post(P.CONSENT_SIGN, body, { params: scopeToPatient(who) });
+    invalidate.documents();
+    return res;
+  },
+  getConsents: (who) => apiClient.get(P.CONSENTS, { params: scopeToPatient(who) }).then(r => unwrap(r) ?? {}),
+  saveConsent: (who, purpose, granted) => apiClient.post(P.CONSENTS, { purpose, granted }, { params: scopeToPatient(who) }).then(r => unwrap(r) ?? {}),
+  getAccessHistory: (who) => apiClient.get(P.ACCESS_HISTORY, { params: scopeToPatient(who) }).then(r => unwrap(r) ?? {}),
+  getSharedWith: (who) => apiClient.get(P.SHARED_WITH, { params: scopeToPatient(who) }).then(r => unwrap(r) ?? {}),
+  getRightsRequests: (who) => apiClient.get(P.RIGHTS_REQUESTS, { params: scopeToPatient(who) }).then(r => unwrap(r) ?? []),
+  sendRightsRequest: (who, kind, message) => apiClient.post(P.RIGHTS_REQUESTS, { kind, message }, { params: scopeToPatient(who) }).then(r => unwrap(r) ?? {}),
+  getPrivacyContact: () => apiClient.get(P.PRIVACY_CONTACT).then(r => unwrap(r) ?? {}),
+  /** The patient's data as a JSON file → { blob, filename }. */
+  async downloadMyData(who) {
+    const res = await apiClient.get(P.MY_DATA, { params: scopeToPatient(who), responseType: "blob" });
+    const name = /filename="?([^";]+)"?/.exec(res.headers?.["content-disposition"] || "")?.[1] || "my-data.json";
+    return { blob: res.data, filename: name };
+  },
   async revealDocuments(token, docIds, scope) {
     const res = await apiClient.post(P.RECORDS_SHARE_REVEAL(token), { doc_ids: Array.isArray(docIds) ? docIds : [docIds], scope });
     invalidate.privacy();

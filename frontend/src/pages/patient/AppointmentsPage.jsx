@@ -836,15 +836,6 @@ export default function PatientAppointmentsPage() {
     <AppShell>
       <PageShell
         title="My Appointments"
-        action={
-          <Link
-            to={ROUTES.PATIENT.HOSPITALS}
-            className="btn-primary"
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none", padding: "10px 18px" }}
-          >
-            <Plus size={15} /> Book New Appointment
-          </Link>
-        }
       >
 
         {bookingsLoading ? (
@@ -864,7 +855,8 @@ export default function PatientAppointmentsPage() {
         ) : (
           <>
             {/* Tab bar — Upcoming / Past / Cancelled, each backed by a real */}
-            <div className="app-tabs" role="tablist" aria-label="Appointments">
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 12, marginBottom: 20 }}>
+            <div className="app-tabs" role="tablist" aria-label="Appointments" style={{ flex: 1, minWidth: 0, marginBottom: 0 }}>
               {TABS.map(t => {
                 const count = t.key === "upcoming" ? listStats.upcomingCount : t.key === "past" ? listStats.pastCount : listStats.cancelledCount;
                 return (
@@ -873,6 +865,14 @@ export default function PatientAppointmentsPage() {
                   </button>
                 );
               })}
+            </div>
+            {/* the page's main button sits at the right end of the tab row */}
+            <div style={{ flexShrink: 0, paddingBottom: 4 }}>
+              <Link to={ROUTES.PATIENT.HOSPITALS} className="btn-primary"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none", padding: "10px 18px" }}>
+                <Plus size={15} /> Book New Appointment
+              </Link>
+            </div>
             </div>
 
             {showHeroCard && (

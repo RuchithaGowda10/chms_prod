@@ -1,17 +1,17 @@
 from django.db.models import Q
 
 from apps.hospital_setup.models import (
-    MODULE_HEADERS, MODULES, ROLE_ADMIN, ROLE_ALL, ROLE_CHOICES, ROLE_DOCTOR, ROLE_FRONT_DESK, ROLE_NURSE,
+    MODULE_HEADERS, MODULES, ROLE_ADMIN, ROLE_ALL, ROLE_CHOICES, ROLE_DOCTOR, ROLE_FRONT_DESK, ROLE_LAB_TECHNICIAN, ROLE_NURSE,
 )
 
 # The name of each role in the API and in the sign-in token (the stored role is one letter). A hospital's admin is the Admin role.
 ROLE_KEY = {
     ROLE_DOCTOR: "doctor", ROLE_NURSE: "nurse", ROLE_FRONT_DESK: "front_desk",
-    ROLE_ADMIN: "hospital_admin", ROLE_ALL: "all",
+    ROLE_LAB_TECHNICIAN: "lab_tech", ROLE_ADMIN: "hospital_admin", ROLE_ALL: "all",
 }
 GROUP_ROLE = {key: role for role, key in ROLE_KEY.items()}
 ROLE_LABELS = {ROLE_KEY[role]: label for role, label in ROLE_CHOICES}
-ACTS_AS_ALL = ["doctor", "nurse", "front_desk"]
+ACTS_AS_ALL = ["doctor", "nurse", "front_desk", "lab_tech"]
 
 # What each role can act as, besides itself: "all" is every role, an admin runs the hospital but is not a doctor, nurse or front desk.
 _ACTS_AS = {ROLE_ALL: ["hospital_admin", *ACTS_AS_ALL]}

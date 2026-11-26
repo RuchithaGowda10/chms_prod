@@ -1,0 +1,137 @@
+/** components/patient/CorrectionRequestsPanel.jsx — ask a hospital to correct a detail in the patient's record (DPDP Act 2023), and see the requests made.
+ *  Used inside the "Your rights" dialogs of Privacy & Consent. */
+import { useState } from "react";
+import { Send, ShieldCheck } from "lucide-react";
+import { useApi } from "../../hooks/useApi";
+import { useHospitals } from "../../hooks/usePatientData";
+import { useToast } from "../../hooks/useToast";
+import apiClient from "../../services/api.client";
+import API_ENDPOINTS from "../../config/api.config";
+import { usePatientContext } from "../../context/PatientContext";
+import DpdpRef from "../common/DpdpRef";
+
+const RESOURCE_TYPES = [
+  { value: "Patient",      label: "Personal / Contact Information" },
+  { value: "Diagnosis",    label: "Diagnosis" },
+  { value: "Prescription", label: "Prescription" },
+  { value: "Vitals",       label: "Vitals" },
+  { value: "LabResult",    label: "Lab Result" },
+  { value: "Other",        label: "Other" },
+];
+
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const labelStyle = { fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 4, display: "block" };
+
+function StatusPill({ status }) {
+  const map = {
+    pending:  { bg: "var(--color-warning-bg, #fef3c7)", fg: "var(--color-warning, #b45309)", label: "Pending review" },
+    approved: { bg: "var(--color-success-bg, #dcfce7)", fg: "var(--color-success, #15803d)", label: "Approved" },
+    rejected: { bg: "var(--color-danger-bg, #fee2e2)",  fg: "var(--color-danger, #b91c1c)",  label: "Rejected" },
+  };
+  const s = map[status] || map.pending;
+  return <span style={{ fontSize: "var(--font-size-xs)", fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: s.bg, color: s.fg }}>{s.label}</span>;
+}
+
+const EMPTY = { hospital_id: "", resource_type: "Patient", field_name: "", current_value: "", requested_value: "", reason: "" };
+
+export default function CorrectionRequestsPanel() {
+  const { selectedPatient } = usePatientContext();
+  const { toastSuccess, toastError, toastApiError } = useToast();
+  const { data: hospitalsData } = useHospitals();
+  const hospitals = hospitalsData?.results || [];
+
+  const { data, isLoading, refetch } = useApi(API_ENDPOINTS.COMPLIANCE.PORTAL_AMENDMENTS, {
+    params: selectedPatient?.awpid ? { patient_awpid: selectedPatient.awpid } : {},
+  });
+  const requests = data?.results || [];
+
+  const [form, setForm] = useState(EMPTY);
+  const [submitting, setSubmitting] = useState(false);
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!form.hospital_id) return toastError("Choose which hospital this request is for.");
+    if (!form.field_name.trim()) return toastError("Tell us which field needs correcting.");
+    if (!form.requested_value.trim()) return toastError("Enter what it should say instead.");
+    setSubmitting(true);
+    try {
+      await apiClient.post(API_ENDPOINTS.COMPLIANCE.PORTAL_AMENDMENTS, {
+        hospital_id: form.hospital_id, patient_awpid: selectedPatient?.awpid || undefined, resource_type: form.resource_type,
+        field_name: form.field_name.trim(), current_value: form.current_value.trim(), requested_value: form.requested_value.trim(), reason: form.reason.trim(),
+      });
+      toastSuccess("Correction request submitted.");
+      setForm(EMPTY);
+      refetch();
+    } catch (err) { toastApiError(err, "Could not submit this request."); }
+    finally { setSubmitting(false); }
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 18 }}>
+      <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)", display: "flex", alignItems: "center", gap: 6 }}>
+        <ShieldCheck size={14} /> Under the Digital Personal Data Protection Act, 2023, you can ask a hospital to correct inaccurate personal data it holds about you. <DpdpRef s="12(2)" />
+      </div>
+
+      <form onSubmit={submit} style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
+          <div>
+            <label style={labelStyle}>Hospital</label>
+            <select className="form-input" style={{ appearance: "auto" }} value={form.hospital_id} onChange={set("hospital_id")} required>
+              <option value="">Select hospital…</option>
+              {hospitals.map((h) => <option key={h.hospital_id} value={h.hospital_id}>{h.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={labelStyle}>What kind of record?</label>
+            <select className="form-input" style={{ appearance: "auto" }} value={form.resource_type} onChange={set("resource_type")}>
+              {RESOURCE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label style={labelStyle}>Which field is wrong?</label>
+          <input className="form-input" placeholder="e.g. Date of birth, Phone number, Address…" value={form.field_name} onChange={set("field_name")} required />
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
+          <div>
+            <label style={labelStyle}>What it currently says (optional)</label>
+            <input className="form-input" value={form.current_value} onChange={set("current_value")} />
+          </div>
+          <div>
+            <label style={labelStyle}>What it should say</label>
+            <input className="form-input" value={form.requested_value} onChange={set("requested_value")} required />
+          </div>
+        </div>
+        <div>
+          <label style={labelStyle}>Reason (optional)</label>
+          <textarea className="form-input" rows={2} value={form.reason} onChange={set("reason")} />
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <button type="submit" className="btn-primary" disabled={submitting} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Send size={14} /> {submitting ? "Submitting…" : "Submit request"}</button>
+        </div>
+      </form>
+
+      <div>
+        <h3 style={{ fontSize: "var(--font-size-md)", margin: "0 0 10px" }}>Your correction requests</h3>
+        <div style={{ border: "1px solid var(--color-border)", borderRadius: 12, overflow: "hidden" }}>
+          {isLoading ? <div style={{ padding: 24, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
+            : requests.length === 0 ? <div style={{ padding: 24, textAlign: "center", color: "var(--color-text-muted)" }}>You haven&apos;t submitted any correction requests yet.</div>
+            : requests.map((r) => (
+              <div key={`${r.hospital}-${r.record_amendment_id}`} style={{ padding: "12px 16px", borderBottom: "1px solid var(--color-border)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+                  <div>
+                    <div style={{ fontWeight: 700 }}>{r.field_name}</div>
+                    <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>{r.hospital} · requested {fmtDate(r.requested_at)}</div>
+                  </div>
+                  <StatusPill status={r.status} />
+                </div>
+                <div style={{ fontSize: "var(--font-size-sm)", marginTop: 6 }}>Requested: <strong>{r.requested_value}</strong></div>
+                {r.status !== "pending" && r.review_notes && <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", marginTop: 6 }}>Hospital&apos;s note: &ldquo;{r.review_notes}&rdquo;</div>}
+              </div>
+            ))}
+        </div>
+      </div>
+    </div>
+  );
+}

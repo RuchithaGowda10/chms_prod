@@ -147,6 +147,38 @@ DEFAULT_CONFIG = {
 }
 
 
+# ── the questions every hospital's form must carry ────────────────────────────────────────────────
+# These are fixed by the platform: a hospital cannot edit, hide, reorder or remove them, because they are what the Digital Personal Data Protection Act, 2023
+# asks a notice and consent request to cover (the data, the purpose, what it makes possible). A hospital adds its own questions after them.
+# `reminders`, `report_reading` and `emergency_qr` are the same choices the patient has in the Atomwalk app: an answer given at the hospital sets the
+# patient's switch in the app (see consent_services._sync_patient_app).
+FIXED_CODES = ("care_records", "medical_emergency", "emergency_qr", "reminders", "report_reading", "network_link")
+APP_SYNC = {"reminders": "reminders", "report_reading": "ai_reading", "emergency_qr": "emergency_qr"}     # form question -> the app's switch
+
+_FIXED = {q["code"]: q for q in DEFAULT_CONFIG["questions"] if q["code"] in FIXED_CODES}
+_FIXED["emergency_qr"] = {
+    "code": "emergency_qr", "enabled": True, "required": False, "ground": "consent",
+    "text": "I agree that a short summary of my health (blood group, allergies, current medicines and my emergency contact) may be shown to a person who scans my emergency QR code.",
+    "data": "My name, age, blood group, allergies, long-term conditions, current medicines and emergency contact.",
+    "purpose": "So that a person helping me in an emergency can see what they need to know.",
+    "service": "The emergency QR code in the Atomwalk patient app.",
+}
+
+
+def fixed_questions():
+    """Copies of the fixed questions, in order, marked locked."""
+    return [{**copy.deepcopy(_FIXED[code]), "locked": True, "enabled": True} for code in FIXED_CODES]
+
+
+def merge_fixed(questions):
+    """The fixed questions followed by the hospital's own. A stored form that lacks a fixed question (made before it existed) gets it here."""
+    own = [{**q, "locked": False} for q in (questions or []) if isinstance(q, dict) and q.get("code") not in FIXED_CODES]
+    return fixed_questions() + own
+
+
+DEFAULT_CONFIG["questions"] = merge_fixed(DEFAULT_CONFIG["questions"])
+
+
 class ConsentProblem(ValueError):
     """The form (or an answer to it) cannot be accepted. `problems` lists what is wrong, in words for the person who must fix it."""
     def __init__(self, problems, code="invalid"):
@@ -165,4 +197,5 @@ def with_defaults(config):
     labels = {key: default for key, (_what, default, _max) in LABELS.items()}
     labels.update({k: v for k, v in (config.get("labels") or {}).items() if k in LABELS and isinstance(v, str) and v.strip()})
     config["labels"] = labels
+    config["questions"] = merge_fixed(config.get("questions"))
     return config

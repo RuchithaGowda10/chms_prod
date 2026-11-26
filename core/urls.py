@@ -37,6 +37,7 @@ urlpatterns = [
     path("api/v1/",              include("apps.documents.urls")),
     # apps.clinical's Encounter/Vital/Diagnosis/FollowUp/ClinicalDocument were
     path("api/v1/billing/",      include("apps.billing.urls")),
+    path("api/v1/lab/",          include("apps.lab.urls")),
     path("api/v1/org/",          include("apps.hospital_setup.urls")),
     # the consent form a patient opens from a link (public: the signed link is the credential, see apps/hospital_setup/consent_services.py)
     path("api/v1/consent-pad/<str:token>/",        ConsentPadView.as_view(),       name="consent-pad"),

@@ -59,6 +59,7 @@ LOCAL_APPS = [
     "apps.hospital_patients",
     "apps.opd",
     "apps.billing",
+    "apps.lab",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -265,6 +266,14 @@ EMAIL_HOST_USER     = config("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS       = config("EMAIL_USE_TLS", default=True, cast=bool)
 DEFAULT_FROM_EMAIL  = config("DEFAULT_FROM_EMAIL", default="Atomwalk HMS <no-reply@atomwalk.local>")
+
+# Patients created on or after this day must sign the privacy notice before using the patient app; earlier patients are not asked (YYYY-MM-DD).
+CONSENT_REQUIRED_FROM = config("CONSENT_REQUIRED_FROM", default="2026-11-23")
+
+# Who patients write to about their data (DPDP grievance contact), shown in the patient app. Blank until the company names one.
+GRIEVANCE_OFFICER_NAME  = config("GRIEVANCE_OFFICER_NAME", default="")
+GRIEVANCE_OFFICER_EMAIL = config("GRIEVANCE_OFFICER_EMAIL", default="")
+GRIEVANCE_OFFICER_PHONE = config("GRIEVANCE_OFFICER_PHONE", default="")
 
 SMS_BACKEND = config("SMS_BACKEND", default="log")
 MSG91_AUTH_KEY     = config("MSG91_AUTH_KEY", default="")

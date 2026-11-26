@@ -18,6 +18,7 @@ import { buildVisitSummary } from "./encounter/visitSummary";
 import { ClinicalSummaryHeader } from "./encounter/ClinicalSummaryHeader";
 import { SectionCard } from "./encounter/SectionCard";
 import { VitalsDisplay } from "./encounter/VitalsDisplay";
+import { LabOrderSection } from "./encounter/LabOrderSection";
 import { miniBtn } from "./encounter/styles";
 import { DictateButton } from "./encounter/DictateButton";
 import { Field, Textarea } from "./encounter/FormParts";
@@ -1143,6 +1144,7 @@ export default function EncounterPage() {
                 rows={2}
               />
             </Field>
+            <LabOrderSection encounterId={id} isClosed={isClosed} />
           </SectionCard>
 
           {/* ── Referral ───────────────────────────────────────────────────── */}

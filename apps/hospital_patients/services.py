@@ -122,9 +122,10 @@ class PatientService:
             else:
                 raise ValueError("A guardian must be selected to register a dependent patient.")
 
+            confirmed_by = PatientService.confirm_guardian(guardian_awpid, guardian_identity, data)
             identity, created = PatientService.resolve_dependent_identity(
                 guardian_awpid=guardian_awpid,
-                guardian_mobile=guardian_identity.mobile,
+                guardian_mobile=guardian_identity.mobile, confirmed_by=confirmed_by,
                 full_name=data["full_name"],
                 date_of_birth=data.get("date_of_birth"),
                 gender=data.get("gender", ""),
@@ -190,7 +191,7 @@ class PatientService:
                                     date_of_birth, gender: str = "", relationship: str = "other",
                                     email: str = "", blood_group: str = "",
                                     preferred_language: str = "en", created_by: str = "patient",
-                                    source_hospital_id=None, personal=None):
+                                    source_hospital_id=None, personal=None, confirmed_by=""):
         """Find-or-create a dependent's Patient under a guardian."""
         with transaction.atomic(using="default"):
             existing_rel_awpids = list(
@@ -232,9 +233,31 @@ class PatientService:
             # Covers all three paths above uniformly: brand-new identity (no
             PatientRelationship.objects.using("default").get_or_create(
                 dependent=identity, guardian=Patient.objects.using("default").get(awpid=guardian_awpid),
-                defaults={"relationship": relationship},
+                defaults={"relationship": relationship, "confirmed_by": confirmed_by},
             )
         return identity, created
+
+    @staticmethod
+    def confirm_guardian(guardian_awpid, guardian_identity, data):
+        """A child is linked to a guardian only once the guardian is confirmed (DPDP Act section 9(1): the parent or lawful guardian gives the consent).
+        Returns how: "code" (a one-time code sent to the guardian's email was entered), "in_person" (front desk confirms the guardian is here), or "existing"
+        when this guardian already has this child. Raises ValueError with what to do when neither is given."""
+        from apps.patients.models import PatientRelationship as Rel
+        if Rel.objects.using("default").filter(guardian__awpid=guardian_awpid, dependent__full_name__iexact=data["full_name"],
+                                                dependent__date_of_birth=data.get("date_of_birth")).exists():
+            return "existing"
+        proof = data.get("guardian_proof") or {}
+        method = (proof.get("method") or "").strip()
+        if method == "code":
+            from core.auth import otp
+            try:
+                otp.verify_otp(otp.Purpose.GUARDIAN_LINK, f"guardian-link:{guardian_awpid}", proof.get("code", ""))
+            except otp.OTPError as exc:
+                raise ValueError(exc.message)
+            return "code"
+        if method == "in_person":
+            return "in_person"
+        raise ValueError("Confirm the guardian first: send them a code and enter it, or confirm that the guardian is here and you have checked who they are.")
 
     @staticmethod
     def list_family_members(guardian_awpid: str, db_name: str | None = None) -> list:

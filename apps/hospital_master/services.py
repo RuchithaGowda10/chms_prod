@@ -23,11 +23,12 @@ def build_hospital_db_name(slug: str) -> str:
     """Convert slug to a safe PostgreSQL DB name."""
     safe = re.sub(r"[^a-z0-9_]", "_", slug.lower())
     return f"{settings.HOSPITAL_DB_PREFIX}hospital_{safe}"
-def _make_db_config(name: str) -> dict:
-    """Build a fully-normalised database config dict."""
+def _make_db_config(name: str, system: bool = False) -> dict:
+    """Build a fully-normalised database config dict. `system=True` always uses the platform's own database login, never the hospital's: a hospital's own login
+    is deliberately not allowed to create or change tables, so schema changes (migrations) must run as the platform."""
     t = settings.HOSPITAL_DB_CONFIG_TEMPLATE
     own = None
-    if name != "postgres":
+    if name != "postgres" and not system:
         from apps.hospital_master.db_access import credentials_for      # the hospital's own login, if its admin set a password
         own = credentials_for(name)
     return {
@@ -134,13 +135,15 @@ def run_hospital_migrations(db_name: str):
     # Ensure DB is registered with all required keys
     ensure_hospital_db(db_name)
 
-    # Run all migrations against the hospital DB.
-    call_command(
-        "migrate",
-        database=db_name,
-        verbosity=1,
-        interactive=False,
-    )
+    # Run all migrations against the hospital DB, as the platform and not as the hospital's own (restricted) login. Tables made this way are granted to the
+    # hospital's login by the default privileges set when its login was created (see db_access).
+    alias = f"_migrate_{db_name}"
+    with _alias_lock:
+        settings.DATABASES[alias] = _make_db_config(db_name, system=True)
+    try:
+        call_command("migrate", database=alias, verbosity=1, interactive=False)
+    finally:
+        connections[alias].close()
     logger.info("Migrations complete for hospital DB: %s", db_name)
 
 

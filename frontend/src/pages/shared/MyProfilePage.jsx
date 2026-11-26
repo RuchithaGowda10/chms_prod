@@ -22,7 +22,7 @@ import "../../styles/branches.css";
 import "../../styles/my-profile.css";
 
 const GENDERS = [["M", "Male"], ["F", "Female"], ["O", "Other"]];
-const ROLE_NAMES = { hospital_admin: "Hospital admin", doctor: "Doctor", nurse: "Nurse", front_desk: "Front desk", lab: "Lab", pharmacy: "Pharmacy" };
+const ROLE_NAMES = { hospital_admin: "Hospital admin", doctor: "Doctor", nurse: "Nurse", front_desk: "Front desk", lab_tech: "Lab technician", lab: "Lab", pharmacy: "Pharmacy" };
 
 /** A signature does not need a big picture: scale it down before it is sent. */
 function resizeToDataUrl(file, maxDim = 480, quality = 0.85) {

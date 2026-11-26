@@ -31,6 +31,8 @@ class PatientRegisterSerializer(serializers.Serializer):
         choices=["child", "parent", "spouse", "sibling", "ward", "other"],
         required=False, default="other",
     )
+    # How the guardian was confirmed (DPDP section 9(1)): {"method": "code", "code": "123456"} or {"method": "in_person"}
+    guardian_proof  = serializers.DictField(required=False, child=serializers.CharField(allow_blank=True, max_length=20))
 
     # Personal
     date_of_birth   = serializers.DateField(required=False, allow_null=True)

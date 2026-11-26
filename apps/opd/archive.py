@@ -90,6 +90,7 @@ def store_prescription_document(rx, db, hospital_id):
     pdf_bytes = generate_prescription_pdf(
         prescription=rx, items=items, doctor_name=doctor_name, patient=patient,
         branch=branch, hospital_name=hospital_name, visit_date=visit_date, db=db,
+        doctor_reg_no=(appt.doctor.registration_no if appt else ""),
     )
     title = f"Prescription {rx.rx_number or str(rx.pk)[:8]}" + (f" — {visit_date}" if visit_date else "")
     hospital_key, file_path = upload_both(pdf_bytes, db, patient, "prescriptions", "prescription")
@@ -135,7 +136,8 @@ def build_consultation_summary(enc, db, hospital_id):
     hospital = Hospital.objects.using("default").filter(pk=hospital_id).first()
     pdf = generate_encounter_summary_pdf(
         encounter=enc, appointment=appointment, diagnoses=enc.diagnoses or [], rx_items=rx_items, doctor_name=doctor_name,
-        patient=patient, branch=branch, hospital_name=hospital.name if hospital else "Hospital", db=db)
+        patient=patient, branch=branch, hospital_name=hospital.name if hospital else "Hospital", db=db,
+        doctor_reg_no=appointment.doctor.registration_no if appointment else "")
     return pdf, patient, (appointment.scheduled_date if appointment else None)
 
 

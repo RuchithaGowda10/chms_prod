@@ -20,6 +20,7 @@ _PATIENT = [
     ("patient.name", "Patient's full name"),
     ("patient.uhid", "The hospital's patient number"),
     ("patient.gender", "Male, Female or Other (empty if unknown)"),
+    ("patient.email", "Patient's email address (empty if none)"),
 ]
 
 DOCUMENT_TYPES = {
@@ -31,6 +32,7 @@ DOCUMENT_TYPES = {
             ("qr_image", "QR code image to save the prescription in My Reports (use as <img src>; empty if none)"),
         ] + _PATIENT + [
             ("patient.date_of_birth", "Date of birth (empty if unknown)"), ("doctor_name", "Prescribing doctor, without Dr."),
+            ("doctor_reg_no", "The doctor's medical council registration number (empty if not recorded)"),
             ("items", "List of medicines: each has drug_name, dosage, frequency, route, days, instructions"), ("notes", "Prescription notes"),
         ],
         "sample": {
@@ -49,6 +51,7 @@ DOCUMENT_TYPES = {
         "help": "The typed summary of a consultation: complaint, diagnoses, medicines and advice.",
         "variables": _HOSPITAL + [("date", "Visit date"), ("status", "Consultation status")] + _PATIENT + [
             ("patient.date_of_birth", "Date of birth (empty if unknown)"), ("doctor_name", "Consulting doctor, without Dr."),
+            ("doctor_reg_no", "The doctor's medical council registration number (empty if not recorded)"),
             ("chief_complaint", "Chief complaint"), ("diagnoses", "List of diagnoses: each has code, description, is_primary"),
             ("rx_items", "List of medicines: each has drug_name and details (dose, frequency, route, days on one line)"),
             ("advice", "Advice to the patient"), ("follow_up_days", "Follow-up in this many days (empty if none)"),
@@ -206,8 +209,9 @@ def hospital_block(hospital_name, branch):
 def patient_block(patient):
     """The patient's name, UHID, gender, date of birth and mobile for a template."""
     if not patient:
-        return {"name": "-", "uhid": "", "gender": "", "date_of_birth": "", "mobile": ""}
+        return {"name": "-", "uhid": "", "gender": "", "date_of_birth": "", "mobile": "", "email": ""}
     details = patient.get_patient_details()
     dob = details.get("date_of_birth")
     return {"name": details.get("full_name") or "-", "uhid": patient.uhid, "gender": _GENDER.get(details.get("gender"), details.get("gender") or ""),
-            "date_of_birth": dob.strftime("%d %b %Y") if hasattr(dob, "strftime") else (dob or ""), "mobile": details.get("mobile") or ""}
+            "date_of_birth": dob.strftime("%d %b %Y") if hasattr(dob, "strftime") else (dob or ""), "mobile": details.get("mobile") or "",
+            "email": details.get("email") or ""}

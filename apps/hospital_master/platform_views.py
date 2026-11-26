@@ -721,3 +721,98 @@ class PlanListView(APIView):
             "tier": tier,
             **feats,
         } for tier, feats in TIER_FEATURE_DEFAULTS.items()])
+
+
+class PrivacyContactSettingsView(APIView):
+    """GET /api/v1/platform/settings/privacy-contact/ — who patients are told to write to about their personal data (the DPDP grievance contact)
+    PUT the same with {name, email, phone}. Shown in the patient app (Privacy & Consent, Contact us) and printed on each signed consent."""
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def get(self, request):
+        from apps.hospital_master.platform_settings import get_privacy_contact
+        return success(data=get_privacy_contact())
+
+    def put(self, request):
+        from apps.hospital_master.platform_settings import set_privacy_contact
+        d = request.data
+        name, email, phone = (" ".join(str(d.get(k, "")).split()) for k in ("name", "email", "phone"))
+        errors = {}
+        if len(name) > 100:
+            errors["name"] = "Keep the name to 100 characters."
+        if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            errors["email"] = "Enter a valid email address."
+        if phone and not re.match(r"^[0-9+()\-\s]{6,30}$", phone):
+            errors["phone"] = "Use digits, spaces, + and - only."
+        if not (name and (email or phone)):
+            errors.setdefault("name", "Give a name and at least an email or a phone number." if not name else "")
+            if name:
+                errors["email"] = "Give an email or a phone number so patients can reach this person."
+        errors = {k: v for k, v in errors.items() if v}
+        if errors:
+            return error("Please fix the highlighted fields.", errors=errors)
+        return success(data=set_privacy_contact(name, email, phone), message="Saved.")
+
+
+class RightsRequestListView(APIView):
+    """GET /api/v1/platform/rights-requests/?status=OP|CL — written data requests from patients, newest first (latest 200)."""
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def get(self, request):
+        from apps.patients.models import PatientRightsRequest
+        qs = PatientRightsRequest.objects.using("default").select_related("patient")
+        wanted = request.query_params.get("status")
+        if wanted in (PatientRightsRequest.STATUS_OPEN, PatientRightsRequest.STATUS_CLOSED):
+            qs = qs.filter(status=wanted)
+        return success(data=[{
+            "id": r.pk, "awpid": r.patient.awpid, "patient_name": r.patient.full_name, "kind": r.kind, "kind_label": r.get_kind_display(), "message": r.message,
+            "from_guardian": bool(r.created_by and r.created_by != r.patient.awpid), "status": r.status, "status_label": r.get_status_display(),
+            "response": r.response, "responded_at": r.responded_at, "created_at": r.created_at,
+        } for r in qs[:200]])
+
+
+class RightsRequestDetailView(APIView):
+    """PATCH /api/v1/platform/rights-requests/<id>/ — {response}: answer the patient and close the request."""
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def patch(self, request, pk):
+        from django.utils import timezone
+        from apps.patients.models import PatientRightsRequest
+        row = PatientRightsRequest.objects.using("default").filter(pk=pk).first()
+        if row is None:
+            return not_found("Request not found.")
+        response = str(request.data.get("response", "")).strip()
+        if len(response) < 3:
+            return error("Write the reply the patient will see.", errors={"response": "Write a reply."})
+        if len(response) > 2000:
+            return error("Please keep the reply under 2000 characters.", errors={"response": "Too long."})
+        row.response, row.status, row.responded_at = response, PatientRightsRequest.STATUS_CLOSED, timezone.now()
+        row.save(using="default", update_fields=["response", "status", "responded_at"])
+        return success(message="Reply sent.")
+
+
+class RetentionSettingsView(APIView):
+    """GET /api/v1/platform/settings/retention/ — {periods, mode, kinds, due}: how long each kind of platform record is kept, the mode, and how many records are past their period now.
+    PUT {periods: {kind: years}, mode: "report"|"erase"} — save them. With no periods set nothing is touched (DPDP Act section 8(7); the periods come from counsel)."""
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+
+    def _payload(self):
+        from apps.hospital_master.platform_settings import get_retention
+        from apps.patients import retention
+        cfg = get_retention()
+        return {**cfg, "kinds": [{"kind": k, "label": v[0]} for k, v in retention.KINDS.items()], "due": retention.due(cfg["periods"])}
+
+    def get(self, request):
+        return success(data=self._payload())
+
+    def put(self, request):
+        from apps.hospital_master.platform_settings import set_retention
+        from apps.patients import retention
+        try:
+            periods = retention.clean_periods(request.data.get("periods"))
+        except ValueError as exc:
+            return error(str(exc), errors={"periods": str(exc)})
+        mode = "erase" if request.data.get("mode") == "erase" else "report"
+        if mode == "erase" and not periods:
+            return error("Set at least one period before switching to erase.", errors={"mode": "Set a period first."})
+        set_retention(periods, mode)
+        return success(data=self._payload(), message="Saved.")

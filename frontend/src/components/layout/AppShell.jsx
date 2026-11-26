@@ -145,6 +145,7 @@ const NAV_BY_ROLE = {
     { type: "link",  label: "Patient deletions", iconKey: "compliance", to: ROUTES.PLATFORM.PATIENT_DELETIONS },
     { type: "link",  label: "Vaccination Templates", iconKey: "vaccination", to: ROUTES.PLATFORM.VACCINATION_TEMPLATES },
     { type: "link",  label: "Document Classification", iconKey: "platform", to: ROUTES.PLATFORM.CLASSIFICATION_RULES },
+    { type: "link",  label: "Data protection", iconKey: "compliance", to: ROUTES.PLATFORM.DATA_PROTECTION },
   ],
 
   [ROLES.HOSPITAL_ADMIN]: [
@@ -156,6 +157,7 @@ const NAV_BY_ROLE = {
       { label: "Staff",      iconKey: "staff",  to: ROUTES.ADMIN.STAFF },
       { label: "User Groups", iconKey: "settings", to: ROUTES.ADMIN.ROLES },
       { label: "Vaccination Schedule", iconKey: "vaccination", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
+      { label: "Lab Tests", iconKey: "lab", to: ROUTES.LAB.CATALOG },
     ]},
     { type: "link",    label: "Billing Setup", iconKey: "billing", to: ROUTES.ADMIN.SERVICES },
     { type: "link",    label: "Compliance",   iconKey: "compliance", to: ROUTES.ADMIN.COMPLIANCE },
@@ -176,6 +178,18 @@ const NAV_BY_ROLE = {
     // NOTE: no separate "Laboratory" or "Prescriptions" links here — both
     { type: "section", label: "Account" },
     { type: "link",    label: "My Profile",    iconKey: "settings",     to: ROUTES.DOCTOR.MY_PROFILE },
+  ],
+
+  [ROLES.LAB_TECH]: [
+    { type: "link",    label: "Dashboard",  iconKey: "dashboard", to: ROUTES.LAB.DASHBOARD },
+    { type: "section", label: "Laboratory" },
+    { type: "link",    label: "Requests",   iconKey: "lab",       to: ROUTES.LAB.REQUESTS },
+    { type: "link",    label: "Reports",    iconKey: "reports",   to: ROUTES.LAB.REPORTS },
+    { type: "section", label: "Setup" },
+    { type: "link",    label: "Test Catalogue", iconKey: "tasks", to: ROUTES.LAB.CATALOG },
+    { type: "link",    label: "Sample Types",   iconKey: "settings", to: ROUTES.LAB.SAMPLE_TYPE_SETUP },
+    { type: "section", label: "Account" },
+    { type: "link",    label: "My Profile", iconKey: "settings",  to: ROUTES.LAB.MY_PROFILE },
   ],
 
   [ROLES.NURSE]: [
@@ -209,15 +223,13 @@ const NAV_BY_ROLE = {
     { type: "link",  label: "Appointments",  iconKey: "appointments", to: ROUTES.PATIENT.APPOINTMENTS },
     // Health Journey, Prescriptions and Emergency QR now live under My Reports (tab bar: components/patient/ReportsTabs.jsx).
     { type: "link",  label: "My Reports",    iconKey: "billing",      to: ROUTES.PATIENT.MY_REPORTS,
-      alsoActive: [ROUTES.PATIENT.RECORDS, ROUTES.PATIENT.EMERGENCY_QR] },
+      alsoActive: [ROUTES.PATIENT.RECORDS, ROUTES.PATIENT.EMERGENCY_QR, ROUTES.PATIENT.SHARED_RECORDS_PRIVACY] },
     { type: "link",  label: "Notifications", iconKey: "bell",         to: ROUTES.PATIENT.NOTIFICATIONS },
     { type: "section", label: "Family Members" },
     { type: "family-list" },
     { type: "section", label: "Account" },
     { type: "link",  label: "My Profile",    iconKey: "settings",     to: ROUTES.PATIENT.MY_PROFILE },
-    { type: "link",  label: "Shared Records Privacy", iconKey: "lock", to: ROUTES.PATIENT.SHARED_RECORDS_PRIVACY },
-    { type: "link",  label: "Request a Correction", iconKey: "compliance", to: ROUTES.PATIENT.CORRECTION_REQUESTS },
-  ],
+    { type: "link",  label: "Privacy & Consent", iconKey: "lock", to: ROUTES.PATIENT.PRIVACY_CONSENT },  ],
 };
 
 /** A solo practitioner is the doctor, the front desk and the admin in one login, and the only staff member. Their menu is the day's work first, then every
@@ -229,11 +241,13 @@ const SOLO_NAV = [
   { type: "link",    label: "Patient arrival", iconKey: "fd_register", to: ROUTES.FRONT_DESK.ARRIVAL },
   { type: "link",    label: "My Queue",        iconKey: "queue",       to: ROUTES.DOCTOR.QUEUE },
   { type: "link",    label: "Billing",         iconKey: "fd_billing",  to: ROUTES.FRONT_DESK.BILLING },
+  { type: "link",    label: "Lab requests",    iconKey: "lab",         to: ROUTES.LAB.REQUESTS },
   { type: "section", label: "Patients" },
   { type: "link",    label: "Patients",        iconKey: "patient",     to: ROUTES.DOCTOR.PATIENTS },
   { type: "link",    label: "Patient history", iconKey: "history",     to: ROUTES.DOCTOR.HISTORY },
   { type: "section", label: "Clinic" },
   { type: "group",   label: "Setup", iconKey: "settings", children: [
+    { label: "Lab Tests",            iconKey: "lab",         to: ROUTES.LAB.CATALOG },
     { label: "Billing Setup",        iconKey: "billing",     to: ROUTES.ADMIN.SERVICES },
     { label: "Document Templates",   iconKey: "billing",     to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
     { label: "Consent Form",         iconKey: "compliance",  to: ROUTES.ADMIN.CONSENT_FORM },

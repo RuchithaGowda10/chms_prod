@@ -84,6 +84,8 @@ def add_line(invoice, db, data, service=None, added_by_id=None):
     line.save(using=db)
     sell_package_if_any(line, db)
     recompute_invoice_totals(invoice, db)
+    from apps.lab.orders import on_line_added        # a lab test on the bill is a request for the lab
+    on_line_added(line, db)
     return line
 
 
@@ -143,6 +145,8 @@ def cancel_invoice(invoice, db, reason):
     invoice.status = Invoice.STATUS_CANCELLED
     invoice.cancel_reason = reason.strip()[:200]
     invoice.save(using=db, update_fields=["status", "cancel_reason", "updated_at"])
+    from apps.lab.orders import on_invoice_cancelled
+    on_invoice_cancelled(invoice, db)
     PatientPackage.objects.using(db).filter(invoice=invoice).update(is_active=False)
     return invoice
 

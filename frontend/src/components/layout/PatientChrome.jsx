@@ -76,8 +76,7 @@ const TITLES = [
   [ROUTES.PATIENT.FIND, "Find Doctors & Hospitals", "Explore"],
   [ROUTES.PATIENT.MY_PROFILE, "My Profile", "Account"],
   [ROUTES.PATIENT.SHARED_RECORDS_PRIVACY, "Shared Records Privacy", "Account"],
-  [ROUTES.PATIENT.CORRECTION_REQUESTS, "Request a Correction", "Account"],
-];
+  [ROUTES.PATIENT.PRIVACY_CONSENT, "Privacy & Consent", "Account"],];
 
 /** Top bar: breadcrumb and title, search, viewing badge, notifications, profile menu. */
 export function PatientTopBar({ user, onLogout }) {

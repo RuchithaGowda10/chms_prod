@@ -5,6 +5,7 @@ import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import API_ENDPOINTS from "../../config/api.config";
+import DpdpRef from "../../components/common/DpdpRef";
 
 const REQUEST_STATUS = { PR: "To review", AC: "Accepted", CO: "Completed" };
 const ACCOUNT_STATUS = { A: "Active", DR: "Delete requested", RV: "Ready for verification", VD: "Verified", CL: "Closed" };
@@ -51,6 +52,9 @@ export default function PatientDeletionsPage() {
   return (
     <AppShell>
       <PageShell title="Patient deletions">
+        <p style={{ margin: "-6px 0 16px", color: "var(--color-text-secondary)", maxWidth: "72ch" }}>
+          Patients can ask to have their data erased under the Digital Personal Data Protection Act, 2023. Records a hospital must keep by law are kept; the rest is erased by the nightly batch once you accept. <DpdpRef s={["12(3)", "8(7)"]} />
+        </p>
         <div className="card" style={{ padding: 0, overflow: "hidden", marginBottom: 20 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 20px", borderBottom: "1px solid var(--color-border)" }}>
             <strong style={{ fontSize: 14 }}>Deleted records to be reviewed</strong>

@@ -6,6 +6,7 @@ import API_ENDPOINTS from "../../config/api.config";
 import { sanitizeMobileInput, isValidMobile } from "../../utils/validation";
 import NewPasswordFields from "./NewPasswordFields";
 import AutofillDecoy from "./AutofillDecoy";
+import DpdpRef from "../common/DpdpRef";
 import { authBareInput as bareInput, authFieldWrap as fieldWrap, authLabelStyle as labelStyle } from "../../styles/formStyles";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -87,8 +88,7 @@ export default function PatientRegisterFlow({ onDone, onCancel, toastSuccess, to
         date_of_birth: form.date_of_birth,
         password,
       });
-      toastSuccess("Account created! Sign in with your mobile number and password.");
-      onDone?.(form.mobile);
+      onDone?.(form.mobile, password);
     } catch (err) {
       if (err?.errors) setFieldErrors(err.errors);
       toastApiError(err, "Could not create account.");
@@ -197,6 +197,9 @@ export default function PatientRegisterFlow({ onDone, onCancel, toastSuccess, to
         style={{ width: "100%", marginTop: 6, padding: "12px 0", fontSize: 14, fontWeight: 700 }}>
         {loading ? "Creating account…" : "Create Account"}
       </button>
+      <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, textAlign: "center", color: "var(--color-text-muted)" }}>
+        Next you will read our privacy notice and choose how your information is used, as the Digital Personal Data Protection Act, 2023 requires. <DpdpRef s={["5(1)", "6(1)"]} />
+      </p>
     </form>
   );
 }

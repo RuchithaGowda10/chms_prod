@@ -39,4 +39,7 @@ def decode_emergency_token(token: str) -> str:
     awpid = payload.get("awpid")
     if not awpid:
         raise EmergencyTokenError("Invalid emergency code.")
+    from apps.patients import consent          # the patient can switch the QR off, which also stops codes already shown
+    if not consent.allows(awpid, "emergency_qr"):
+        raise EmergencyTokenError("The patient has switched off emergency access.")
     return awpid
