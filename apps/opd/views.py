@@ -3,6 +3,7 @@
 import logging
 import threading
 from datetime import date, timedelta
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -252,19 +253,23 @@ class AppointmentListCreateView(APIView):
             else Appointment.STATUS_SCHEDULED
         )
         doctor_id = data.pop("doctor_id")
-        with transaction.atomic(using=db):
-            _lock_doctor(db, doctor_id)
-            if scheduled_time and _slot_is_taken(db, doctor_id, appt_date, scheduled_time):
-                return api_error(message="That slot was just taken. Please pick another.", status=409)
-            appointment = Appointment.objects.using(db).create(
-                **data,
-                patient=patient,
-                doctor_id=doctor_id,
-                token_number=Appointment.next_token(place.pk, appt_date, db),
-                status=initial_status,
-                branch_department=place,
-                **room_fields,
-            )
+        try:
+            with transaction.atomic(using=db):
+                _lock_doctor(db, doctor_id)
+                if scheduled_time and _slot_is_taken(db, doctor_id, appt_date, scheduled_time):
+                    return api_error(message="That slot was just taken. Please pick another.", status=409)
+                appointment = Appointment.objects.using(db).create(
+                    **data,
+                    patient=patient,
+                    doctor_id=doctor_id,
+                    token_number=Appointment.next_token(place.pk, appt_date, db),
+                    status=initial_status,
+                    branch_department=place,
+                    **room_fields,
+                )
+        except DjangoValidationError as exc:      # the model refuses the place (doctor not at this branch and department, room elsewhere)
+            errors = getattr(exc, "message_dict", None) or {"non_field_errors": exc.messages}
+            return api_error(" ".join(m for msgs in errors.values() for m in msgs), errors=errors, status=400)
 
         # Make this visible in the patient's own portal login, if they (or
         from apps.patients.services import sync_patient_booking
@@ -652,7 +657,6 @@ class AppointmentChangeDoctorView(APIView):
     permission_classes = [IsHospitalStaff]
 
     def post(self, request, pk):
-        from django.core.exceptions import ValidationError as DjangoValidationError
         from apps.billing.services import reprice_consultation
 
         db = request.hospital_db
