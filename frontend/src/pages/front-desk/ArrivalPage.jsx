@@ -465,7 +465,7 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
           <div className="arv-note warn" role="alert">
             A patient with this number is already registered here{lookup.full_name ? `: ${lookup.full_name}` : ""}.{" "}
             <button type="button" className="arv-link" style={{ color: "inherit" }} onClick={() => onOpenExisting(form.mobile)}>Find that patient</button>
-            {" "}If this is a family member who shares the number, use <a href={ROUTES.FRONT_DESK.REGISTER_PATIENT} style={{ color: "inherit", fontWeight: 700 }}>Register Patient</a> and add them as a dependent.
+            {" "}If this is a family member who shares the number, use <a href={ROUTES.FRONT_DESK.REGISTER_PATIENT} style={{ color: "inherit", fontWeight: 700 }}>Register patient</a> and add them as a dependent.
           </div>
         )}
         {onNetwork && (

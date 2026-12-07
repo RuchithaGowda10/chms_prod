@@ -238,8 +238,8 @@ export default function NurseDashboardPage() {
                 <select className="form-input" style={{ appearance: "auto" }} value={todayStatusFilter} onChange={e => setTodayStatusFilter(e.target.value)}>
                   <option value="">All statuses</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  <option value="vitals_done">Vitals Done</option>
-                  <option value="in_progress">With Doctor</option>
+                  <option value="vitals_done">Vitals done</option>
+                  <option value="in_progress">With doctor</option>
                   <option value="done">Done</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
@@ -306,8 +306,7 @@ export default function NurseDashboardPage() {
                         <AppointmentTimingTag appt={appt} />
                         {(appt.status === "waiting" || appt.status === "scheduled") && (
                           <button onClick={() => navigate("/nurse/vitals")}
-                            className="btn-primary"
-                            style={{ fontSize: 12, padding: "5px 12px" }}>
+                            className="btn-primary btn-sm">
                             Enter Vitals
                           </button>
                         )}
@@ -353,8 +352,8 @@ export default function NurseDashboardPage() {
                 <select className="form-input" style={{ appearance: "auto" }} value={upcomingStatusFilter} onChange={e => setUpcomingStatusFilter(e.target.value)}>
                   <option value="">All (except cancelled/no-show)</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  <option value="vitals_done">Vitals Done</option>
-                  <option value="in_progress">With Doctor</option>
+                  <option value="vitals_done">Vitals done</option>
+                  <option value="in_progress">With doctor</option>
                   <option value="done">Done</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
@@ -427,7 +426,7 @@ export default function NurseDashboardPage() {
                     onPageChange={setUpcomingPage} onPageSizeChange={setUpcomingPageSize}
                   />
                   <div style={{ padding: "10px 20px 16px", textAlign: "center" }}>
-                    <button className="btn-outline" style={{ fontSize: 12, padding: "6px 16px" }} onClick={collapseUpcoming}>
+                    <button className="btn-outline btn-sm" onClick={collapseUpcoming}>
                       <ChevronUp size={13} style={{ verticalAlign: -2, marginRight: 4 }} /> View less
                     </button>
                   </div>

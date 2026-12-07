@@ -139,7 +139,7 @@ function NoticeStep({ notice }) {
       <h1 className="cg-h1">How we handle your information</h1>
       <p className="cg-lead">Here is what we collect, why, who can see it, how long we keep it and what control you have. Please read all of it before you agree. <DpdpRef s={["5(1)", "6(3)"]} /></p>
       <div style={{ display: "flex", justifyContent: "flex-end", margin: "-8px 0 10px" }}>
-        <button type="button" className="btn-outline" style={{ fontSize: 13, padding: "4px 12px" }} onClick={() => setOpen(allOpen ? new Set() : new Set(all))}>{allOpen ? "Close all" : "Open all"}</button>
+        <button type="button" className="btn-outline btn-sm" onClick={() => setOpen(allOpen ? new Set() : new Set(all))}>{allOpen ? "Close all" : "Open all"}</button>
       </div>
       {notice.sections.map((s, i) => {
         const Icon = SECTION_ICON[s.heading] || ShieldCheck;

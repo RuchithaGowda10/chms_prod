@@ -131,7 +131,7 @@ function EntryForm() {
       <form style={{ ...card, textAlign: "center" }} onSubmit={submit}>
         <h1 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 6px" }}>Enter the patient's code</h1>
         <p style={{ fontSize: 13, color: "#6b7280", margin: "0 0 16px", lineHeight: 1.5 }}>
-          Ask the patient to open <b>Share Records</b> in their HealthNet app and read you the
+          Ask the patient to open <b>Share records</b> in their HealthNet app and read you the
           6-digit code. Type it below.
         </p>
         <input
@@ -226,7 +226,7 @@ function ClinicianWait({ token }) {
             <AlertTriangle size={16} /> This session is tied to another computer.
           </div>
           <p style={{ fontSize: 12.5, color: "#6b7280", marginTop: 10 }}>
-            It was started on a different browser. Ask the patient to open <b>Share Records</b> and give you a
+            It was started on a different browser. Ask the patient to open <b>Share records</b> and give you a
             new code, then enter it at <b>{window.location.host}/share</b>.
           </p>
         </div>

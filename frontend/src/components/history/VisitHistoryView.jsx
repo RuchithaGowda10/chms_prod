@@ -100,7 +100,7 @@ function HistoryTable({ rows, role, navigate, docActions, tableClass }) {
             {role === "doctor" && (
               <td>
                 {r.has_encounter ? (
-                  <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }}
+                  <button className="btn-outline btn-sm"
                     onClick={() => navigate(ROUTES.DOCTOR.ENCOUNTER(r.encounter.opd_encounter_id))}>
                     View notes
                   </button>
@@ -259,11 +259,11 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
               <select className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                 <option value="">Any status</option>
                 {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                <option value="vitals_done">Vitals Done</option>
-                <option value="in_progress">In Progress</option>
+                <option value="vitals_done">Vitals done</option>
+                <option value="in_progress">In progress</option>
                 <option value="done">Done</option>
                 <option value="cancelled">Cancelled</option>
-                <option value="no_show">No Show</option>
+                <option value="no_show">No show</option>
               </select>
             </div>
             {hasFilters && (
@@ -310,7 +310,7 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
 
           {pagination && pagination.total_pages > 1 && (
             <div className={panelClass} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, padding: "16px 20px" }}>
-              <button className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}
+              <button className="btn-outline btn-sm"
                 disabled={!pagination.has_previous}
                 onClick={() => setPage(p => Math.max(1, p - 1))}>
                 ← Previous
@@ -318,7 +318,7 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
               <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                 Page {pagination.page} of {pagination.total_pages} · {pagination.total_count} visits
               </span>
-              <button className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}
+              <button className="btn-outline btn-sm"
                 disabled={!pagination.has_next}
                 onClick={() => setPage(p => Math.min(pagination.total_pages, p + 1))}>
                 Next →

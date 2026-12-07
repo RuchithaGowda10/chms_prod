@@ -77,7 +77,7 @@ function OverviewTab({ hospital, overview, onChanged }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: editing ? 16 : 0 }}>
           <div className="dot-label">Hospital profile</div>
           {!editing && (
-            <button onClick={() => setEditing(true)} className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
+            <button onClick={() => setEditing(true)} className="btn-outline btn-sm">
               Edit
             </button>
           )}
@@ -147,7 +147,7 @@ function OverviewTab({ hospital, overview, onChanged }) {
               </div>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={save} disabled={saving} className="btn-primary" style={{ fontSize: 13, padding: "8px 18px" }}>
+              <button onClick={save} disabled={saving} className="btn-primary">
                 {saving ? "Saving…" : "Save"}
               </button>
               <button onClick={() => {

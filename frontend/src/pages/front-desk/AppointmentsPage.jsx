@@ -61,12 +61,12 @@ function FamilyStrip({ members, selfAwpid, onSelectExisting, onRegisterNew, load
                 </span>
               </span>
               {isSelf ? null : m.already_registered_here ? (
-                <button type="button" className="btn-primary" style={{ fontSize: 11.5, padding: "4px 12px" }}
+                <button type="button" className="btn-primary btn-sm"
                   onClick={() => onSelectExisting(m)}>
                   Book for them
                 </button>
               ) : (
-                <button type="button" className="btn-outline" style={{ fontSize: 11.5, padding: "4px 12px" }}
+                <button type="button" className="btn-outline btn-sm"
                   onClick={() => onRegisterNew(m)}>
                   Register here
                 </button>
@@ -85,7 +85,7 @@ export function AppointmentsPageContent({ embedded = false }) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Arrives here two ways: from PatientsPage's "Book Appointment" button, or
+  // Arrives here two ways: from PatientsPage's "Book appointment" button, or
   const [justRegistered] = useState(() => !!location.state?.justRegistered);
   // Arrives from EmergencyRegisterPage's "Close as Emergency OPD Encounter"
   const [appointmentType] = useState(() => location.state?.appointmentType || "opd");
@@ -170,6 +170,12 @@ export function AppointmentsPageContent({ embedded = false }) {
     params: { date: TODAY, page_size: 100 },
   });
   const appointments = apptData?.results || [];
+  // Patients registered today who do not have a live appointment today yet: the ones the desk still has to book.
+  const [showAllUnbooked, setShowAllUnbooked] = useState(false);
+  const unbookedToday = useMemo(() => {
+    const booked = new Set(appointments.filter(a => !["cancelled", "no_show"].includes(a.status)).map(a => a.patient_uhid));
+    return todayPatients.filter(p => !booked.has(p.uhid));
+  }, [appointments, todayPatients]);
 
   // ── Patient search / browse — name, mobile, UHID, AWPID, or a
   const [isBrowseMode, setIsBrowseMode] = useState(true);
@@ -384,52 +390,9 @@ export function AppointmentsPageContent({ embedded = false }) {
           </div>
         )}
 
-        {todayPatients.length > 0 && (
-          <div className="fdc-panel" style={{ marginBottom: 22, padding: 0, overflow: "hidden" }}>
-            <div style={{
-              display: "flex", alignItems: "center", gap: 8,
-              padding: "12px 20px", borderBottom: "1px solid var(--color-border)",
-              background: "var(--color-primary-light)",
-            }}>
-              <CalendarPlus size={15} style={{ color: "var(--color-primary)" }} />
-              <span style={{ fontSize: 13, fontWeight: 700, color: "var(--color-primary)" }}>
-                Registered today ({todayPatients.length}) — book their appointment
-              </span>
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, padding: 16 }}>
-              {todayPatients.map(p => (
-                <div key={p.patient_id} style={{
-                  display: "flex", alignItems: "center", gap: 10,
-                  border: "1px solid var(--color-border)", borderRadius: 10,
-                  padding: "8px 10px 8px 8px", background: "var(--color-surface)",
-                }}>
-                  <span style={{
-                    width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
-                    background: "var(--color-primary-light)", color: "var(--color-primary)",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                  }}>
-                    <User size={14} />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600 }}>
-                      {p.full_name}
-                      <DependentBadge patient={p} />
-                    </div>
-                    <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{p.uhid}</div>
-                  </div>
-                  <button type="button" className="btn-outline" style={{ fontSize: 11.5, padding: "5px 12px", marginLeft: 4 }}
-                    onClick={() => { setPatient(p); setPatientQuery(""); setSearchOpen(false); }}>
-                    Book Appointment →
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* ── Booking card ──────────────────────────────────────────── */}
         <div className="fdc-panel" style={{ marginBottom: 22, padding: 24 }}>
-          <div className="dot-label dot-label--green" style={{ marginBottom: 16 }}>Book an appointment</div>
+          <h2 style={{ fontSize: 15, fontWeight: 700, margin: "0 0 16px" }}>Book an appointment</h2>
           <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.8fr 1.4fr auto", gap: 12, alignItems: "end" }}>
 
             {/* Patient search */}
@@ -444,8 +407,8 @@ export function AppointmentsPageContent({ embedded = false }) {
                   <span style={{ fontWeight: 600, fontSize: 13 }}>
                     {patient.full_name} <span style={{ color: "var(--color-text-muted)", fontWeight: 400 }}>· {patient.uhid}</span>
                   </span>
-                  <button onClick={() => { setPatient(null); setPatientQuery(""); }}
-                    style={{ border: "none", background: "none", color: "var(--color-error)", fontWeight: 700 }}>✕</button>
+                  <button type="button" onClick={() => { setPatient(null); setPatientQuery(""); }} aria-label="Choose a different patient" title="Choose a different patient"
+                    className="btn-ghost btn-sm">Change</button>
                 </div>
               ) : (
                 <div style={{ position: "relative" }}>
@@ -454,7 +417,7 @@ export function AppointmentsPageContent({ embedded = false }) {
                     color: "var(--color-text-muted)", pointerEvents: "none",
                   }} />
                   <input className="form-input" style={{ paddingLeft: 32 }}
-                    placeholder="Name, mobile, UHID, AWPID, or parent's name…"
+                    placeholder="Search by name, mobile number or UHID" aria-label="Find the patient to book"
                     value={patientQuery}
                     onFocus={() => setSearchOpen(true)}
                     onChange={e => setPatientQuery(e.target.value)} />
@@ -497,13 +460,13 @@ export function AppointmentsPageContent({ embedded = false }) {
                       ) : patientQuery.length >= 2 ? `No patients registered at this hospital matched "${patientQuery}".` : "No patients registered here yet."}
                       {patientQuery.length >= 2 && (
                         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                          <button type="button" className="btn-outline" style={{ fontSize: 11.5, padding: "5px 10px" }}
+                          <button type="button" className="btn-outline btn-sm"
                             disabled={attachingNetworkPatient}
                             onClick={networkMatch ? useNetworkPatient : () => { setSearchOpen(false); navigate(ROUTES.FRONT_DESK.REGISTER_PATIENT, { state: { mobile: patientQuery } }); }}>
                             <UserPlus size={12} style={{ marginRight: 4, verticalAlign: -2 }} />
                             {networkMatch ? (attachingNetworkPatient ? "Opening patient…" : "Use this patient") : "Full registration"}
                           </button>
-                          <button type="button" className="btn-primary" style={{ fontSize: 11.5, padding: "5px 10px" }}
+                          <button type="button" className="btn-primary btn-sm"
                             onClick={() => { setSearchOpen(false); setQuickRegisterFor("emergency"); }}>
                             <Siren size={12} style={{ marginRight: 4, verticalAlign: -2 }} />
                             Emergency register
@@ -576,7 +539,7 @@ export function AppointmentsPageContent({ embedded = false }) {
               disabled={!canBook}
               title={slotRequired && !slot ? "Pick a slot before booking" : undefined}
               onClick={book}>
-              {booking ? "Booking…" : "Book"}
+              {booking ? "Booking…" : "Book appointment"}
             </button>
           </div>
 
@@ -690,6 +653,38 @@ export function AppointmentsPageContent({ embedded = false }) {
           )}
         </div>
 
+        {unbookedToday.length > 0 && (
+          <div className="fdc-panel" style={{ marginBottom: 22, padding: 0, overflow: "hidden" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 20px", borderBottom: "1px solid var(--color-border)" }}>
+              <CalendarPlus size={15} style={{ color: "var(--color-primary-text)" }} aria-hidden="true" />
+              <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>Registered today, no appointment yet</h2>
+              <span className="badge badge--primary">{unbookedToday.length}</span>
+            </div>
+            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              {(showAllUnbooked ? unbookedToday : unbookedToday.slice(0, 5)).map(p => (
+                <li key={p.patient_id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", borderBottom: "1px solid var(--color-border)" }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5, fontWeight: 600 }}>
+                      {p.full_name}
+                      <DependentBadge patient={p} />
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{[p.uhid, p.mobile].filter(Boolean).join(" · ")}</div>
+                  </div>
+                  <button type="button" className="btn-outline btn-sm"
+                    onClick={() => { setPatient(p); setPatientQuery(""); setSearchOpen(false); }}>
+                    Book appointment
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {unbookedToday.length > 5 && (
+              <button type="button" className="btn-ghost btn-sm" style={{ margin: "8px 12px" }} onClick={() => setShowAllUnbooked(v => !v)}>
+                {showAllUnbooked ? "Show fewer" : `Show all ${unbookedToday.length}`}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* ── Today's list ──────────────────────────────────────────── */}
         <div className="fdc-panel" style={{ padding: 0, overflow: "hidden" }}>
           <div style={{
@@ -697,7 +692,7 @@ export function AppointmentsPageContent({ embedded = false }) {
             padding: "14px 20px", borderBottom: "1px solid var(--color-border)",
           }}>
             <span className="dot-label dot-label--gold">Today's appointments</span>
-            <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px" }} onClick={refetch}>Refresh</button>
+            <button className="btn-outline btn-sm" onClick={refetch}>Refresh</button>
           </div>
           {isLoading ? (
             <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>

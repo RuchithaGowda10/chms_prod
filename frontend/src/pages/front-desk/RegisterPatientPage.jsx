@@ -89,9 +89,9 @@ function Stepper({ step }) {
   });
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-      <div style={nodeStyle(step >= 1)}><span style={dotStyle(step >= 1)} />Find Patient</div>
+      <div style={nodeStyle(step >= 1)}><span style={dotStyle(step >= 1)} />Find patient</div>
       <div style={{ width: 32, height: 1, background: "var(--color-border)" }} />
-      <div style={nodeStyle(step >= 2)}><span style={dotStyle(step >= 2)} />Patient Details</div>
+      <div style={nodeStyle(step >= 2)}><span style={dotStyle(step >= 2)} />Patient details</div>
     </div>
   );
 }
@@ -474,11 +474,11 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
                   <div style={{ fontSize: 12, color: "#7f1d1d", lineHeight: 1.6, marginBottom: 10 }}>
                     Use their existing record instead of creating a new one — book their appointment directly.
                   </div>
-                  <button type="button" className="btn-primary" style={{ fontSize: 12, padding: "6px 14px" }}
+                  <button type="button" className="btn-primary btn-sm"
                     onClick={() => navigate(ROUTES.FRONT_DESK.APPOINTMENTS, {
                       state: { prefillQuery: lookup.existing_uhid || lookup.full_name },
                     })}>
-                    Book Appointment →
+                    Book appointment →
                   </button>
                 </div>
               )}
@@ -509,11 +509,11 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
                     Not registered at this hospital yet. If this is the same person, use their details — avoids a disconnected duplicate.
                   </div>
                   <div style={{ display: "flex", gap: 10 }}>
-                    <button type="button" className="btn-primary" style={{ fontSize: 12, padding: "6px 14px" }}
+                    <button type="button" className="btn-primary btn-sm"
                       onClick={() => continueWithDetails(true)}>
                       Use these details & Continue
                     </button>
-                    <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}
+                    <button type="button" className="btn-outline btn-sm"
                       onClick={() => continueWithDetails(false)}>
                       Not the same person — continue as new
                     </button>
@@ -553,14 +553,14 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
                             </div>
                           </div>
                           {m.already_registered_here ? (
-                            <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }}
+                            <button type="button" className="btn-outline btn-sm"
                               onClick={() => navigate(ROUTES.FRONT_DESK.APPOINTMENTS, {
                                 state: { prefillQuery: m.full_name },
                               })}>
-                              Already here — Book Appointment
+                              Already here — Book appointment
                             </button>
                           ) : (
-                            <button type="button" className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }}
+                            <button type="button" className="btn-primary btn-sm"
                               onClick={() => setQuickRegisterMember(m)}>
                               Add at this hospital →
                             </button>
@@ -569,7 +569,7 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
                       ))}
                     </div>
                   )}
-                  <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}
+                  <button type="button" className="btn-outline btn-sm"
                     onClick={() => continueAsDependent(null)}>
                     + Add a new family member
                   </button>
@@ -584,7 +584,7 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
                   <div style={{ fontSize: 12, color: "#166534", lineHeight: 1.6, marginBottom: 10 }}>
                     Create a new patient record for this mobile number?
                   </div>
-                  <button type="button" className="btn-primary" style={{ fontSize: 12, padding: "6px 14px" }}
+                  <button type="button" className="btn-primary btn-sm"
                     onClick={() => continueWithDetails(false)}>
                     Create New Patient →
                   </button>
@@ -601,7 +601,7 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
                       ? <>✓ Registering a family member under <strong>{form.guardian_name}</strong> — continuing below.</>
                       : <>✓ Checked <strong>{mobileInput}</strong> — continuing registration below.</>}
                   </div>
-                  <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "5px 12px" }}
+                  <button type="button" className="btn-outline btn-sm"
                     onClick={changeMobileNumber}>
                     Change number
                   </button>
@@ -966,7 +966,7 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
                         </div>
                         <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "6px 14px", flexShrink: 0 }}
                           onClick={() => navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { patient: p } })}>
-                          Book Appointment →
+                          Book appointment →
                         </button>
                       </div>
                     );

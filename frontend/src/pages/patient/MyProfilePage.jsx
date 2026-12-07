@@ -494,7 +494,7 @@ export default function MyProfilePage() {
             className="btn-gold" style={{ display: "flex", alignItems: "center", gap: 6, padding: "10px 20px", whiteSpace: "nowrap" }}
             onClick={() => navigate(ROUTES.PATIENT.HOSPITALS)}
           >
-            <CalendarPlus size={15} /> Book Appointment
+            <CalendarPlus size={15} /> Book appointment
           </button>
         </div>
 
@@ -634,7 +634,7 @@ export default function MyProfilePage() {
           <Modal title={emergency.emergency_contact_name ? "Edit emergency contact" : "Add an emergency contact"} subtitle="Who the hospital should call if they can’t reach you" icon={HeartPulse} width={520} busy={emergencySaving} closeOnBackdrop={false} onClose={cancelEmergencyEditing}>
             <form onSubmit={handleEmergencySubmit}>
                 <div style={{ display: "grid", gap: 14 }}>
-                  <div><label style={labelStyle}>Contact Name</label>
+                  <div><label style={labelStyle}>Contact name</label>
                     <input className="profile-edit-input" style={inputStyle} value={emergency.emergency_contact_name}
                       onChange={e => setEmergency(f => ({ ...f, emergency_contact_name: e.target.value }))} />
                   </div>
@@ -716,7 +716,7 @@ export default function MyProfilePage() {
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <button className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "6px 14px" }}
                           onClick={() => navigate(ROUTES.PATIENT.HOSPITALS)}>
-                          Book Appointment
+                          Book appointment
                         </button>
                         <button className="btn-outline" style={{ fontSize: "var(--font-size-xs)", padding: "6px 14px" }}
                           onClick={() => { selectPatient(m.awpid, m.full_name); navigate(ROUTES.PATIENT.RECORDS); }}>
@@ -762,7 +762,7 @@ export default function MyProfilePage() {
             })()}
             <form onSubmit={handleUpdateMember}>
                         <div style={{ display: "grid", gap: 14 }}>
-                          <div><label style={labelStyle}>Full Name</label>
+                          <div><label style={labelStyle}>Full name</label>
                             <input className="profile-edit-input" style={inputStyle} value={editMemberForm.full_name}
                               onChange={e => setEditMemberForm(f => ({ ...f, full_name: e.target.value }))} required />
                           </div>
@@ -802,7 +802,7 @@ export default function MyProfilePage() {
           <Modal title="Add a family member" subtitle="Book appointments for them. They don’t need their own login." icon={Users} width={520} busy={memberSaving} closeOnBackdrop={false} onClose={() => setFamilyOpen(false)}>
             <form onSubmit={handleAddMember}>
                 <div style={{ display: "grid", gap: 14 }}>
-                  <div><label style={labelStyle}>Full Name</label>
+                  <div><label style={labelStyle}>Full name</label>
                     <input className="profile-edit-input" style={inputStyle} value={memberForm.full_name}
                       onChange={e => setMemberForm(f => ({ ...f, full_name: e.target.value }))} required />
                   </div>

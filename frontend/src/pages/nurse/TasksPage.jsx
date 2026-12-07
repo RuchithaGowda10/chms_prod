@@ -91,7 +91,7 @@ function VaccinationsForPatient({ patientPk }) {
               </span>
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
                 <button
-                  type="button" className="btn-primary" style={{ fontSize: 11, padding: "4px 10px" }}
+                  type="button" className="btn-primary btn-sm"
                   disabled={busy} onClick={() => administer(v)}
                 >
                   {busy ? "Recording…" : "Administer"}
@@ -304,8 +304,7 @@ export default function NurseTasksPage() {
         {pagination && pagination.total_pages > 1 && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, marginTop: 20 }}>
             <button
-              className="btn-outline"
-              style={{ fontSize: 12, padding: "6px 14px" }}
+              className="btn-outline btn-sm"
               disabled={!pagination.has_previous}
               onClick={() => setPage(p => Math.max(1, p - 1))}
             >
@@ -315,8 +314,7 @@ export default function NurseTasksPage() {
               Page {pagination.page} of {pagination.total_pages}
             </span>
             <button
-              className="btn-outline"
-              style={{ fontSize: 12, padding: "6px 14px" }}
+              className="btn-outline btn-sm"
               disabled={!pagination.has_next}
               onClick={() => setPage(p => Math.min(pagination.total_pages, p + 1))}
             >

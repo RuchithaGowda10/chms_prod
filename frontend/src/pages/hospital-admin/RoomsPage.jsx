@@ -617,9 +617,9 @@ export default function RoomsPage() {
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 2 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
                   <Tag size={15} style={{ color: "var(--color-text-muted)" }} />
-                  <h3 style={{ margin: 0, fontSize: 15.5 }}>Room Types</h3>
+                  <h3 style={{ margin: 0, fontSize: 15.5 }}>Room types</h3>
                 </div>
-                <button onClick={() => setRoomTypeAddOpen(o => !o)} className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
+                <button onClick={() => setRoomTypeAddOpen(o => !o)} className="btn-outline btn-sm">
                   + Add Type
                 </button>
               </div>
@@ -664,7 +664,7 @@ export default function RoomsPage() {
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <button className="btn-outline" style={{ fontSize: 12.5, padding: "8px 14px" }}
+                    <button className="btn-outline btn-sm"
                       onClick={() => { setEditing(selectedFloor); setModal("floor"); }}>
                       <Pencil size={13} style={{ marginRight: 6, verticalAlign: -2 }} /> Edit Floor
                     </button>
@@ -672,7 +672,7 @@ export default function RoomsPage() {
                       onClick={() => handleRemoveFloor(selectedFloor)}>
                       Delete
                     </button>
-                    <button className="btn-primary" style={{ fontSize: 12.5, padding: "8px 16px" }}
+                    <button className="btn-primary btn-sm"
                       onClick={() => { setEditing(null); setModal("room"); }}>
                       + Add Room
                     </button>

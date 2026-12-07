@@ -175,7 +175,7 @@ export default function ForgotPasswordFlow({ audience }) {
                 Enter the 6-digit code we sent to <strong>{maskedIdentifier || "your device"}</strong>.
               </p>
               <div style={{ marginBottom: 16 }}>
-                <label style={labelStyle}>Verification Code</label>
+                <label style={labelStyle}>Verification code</label>
                 <input style={{ ...inputStyle, letterSpacing: "0.3em", fontSize: 20, textAlign: "center" }}
                   value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                   inputMode="numeric" maxLength={6} placeholder="••••••" required autoFocus />

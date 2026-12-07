@@ -504,7 +504,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                     </div>
                   </div>
                   <button
-                    type="submit" className="btn-primary" style={{ fontSize: 12, padding: "6px 10px" }}
+                    type="submit" className="btn-primary btn-sm"
                     disabled={ordering || !orderForm.vaccine_name.trim() || !orderForm.reason.trim()}
                   >
                     {ordering ? "Ordering…" : "Order Vaccine"}
@@ -568,7 +568,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                     />
                   </div>
                   <button
-                    type="submit" className="btn-primary" style={{ fontSize: 12, padding: "6px 10px" }}
+                    type="submit" className="btn-primary btn-sm"
                     disabled={logging || !logForm.vaccine_name.trim() || !logForm.administered_date}
                   >
                     {logging ? "Logging…" : "Log Vaccination"}
@@ -789,7 +789,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                       onChange={e => updBhForm("congenital_conditions", e.target.value)}
                       style={{ width: "100%", boxSizing: "border-box", fontSize: 12, resize: "vertical" }} />
                   </div>
-                  <button type="submit" className="btn-primary" style={{ fontSize: 12, padding: "6px 10px" }} disabled={bhSaving}>
+                  <button type="submit" className="btn-primary btn-sm" disabled={bhSaving}>
                     {bhSaving ? "Saving…" : bhExists ? "Save Changes" : "Record Birth History"}
                   </button>
                 </form>

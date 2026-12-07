@@ -88,8 +88,7 @@ export default function HospitalLogoUpload({ logo, onUploaded }) {
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <button
-            type="button" className="btn-outline"
-            style={{ fontSize: 12, padding: "6px 14px" }}
+            type="button" className="btn-outline btn-sm"
             disabled={busy}
             onClick={() => inputRef.current?.click()}
           >

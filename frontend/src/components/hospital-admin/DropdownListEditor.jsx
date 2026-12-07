@@ -241,7 +241,7 @@ export function DropdownListEditor({
               </select>
             )
           ))}
-          <button type="submit" disabled={saving} className="btn-outline" style={{ fontSize: 12, padding: "8px 16px" }}>
+          <button type="submit" disabled={saving} className="btn-outline btn-sm">
             {saving ? "…" : "+ Add"}
           </button>
         </form>

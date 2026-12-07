@@ -129,7 +129,7 @@ export function LicenceEditor({ hospital, onSaved }) {
         {form.ipd_enabled && (
           <label style={{ fontSize: 12 }}>Beds<br /><input type="number" min={Math.max(1, usage.beds || 0)} value={form.max_beds} onChange={(e) => set("max_beds", e.target.value)} style={input} /></label>
         )}
-        <button onClick={save} disabled={saving || !changed} className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>{saving ? "…" : "Apply"}</button>
+        <button onClick={save} disabled={saving || !changed} className="btn-outline btn-sm">{saving ? "…" : "Apply"}</button>
       </div>
       <div style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}>
         Users count every staff login, the hospital admin included. Without IPD the hospital gets OPD only; switching IPD off later hides it but keeps its records.
@@ -212,7 +212,7 @@ export function HospitalDetailDrawer({ hospital, onClose, onChanged }) {
                 {Object.keys(SUB_STATUS_META).map(s => <option key={s} value={s}>{SUB_STATUS_META[s].label}</option>)}
               </select>
               <button onClick={applyStatus} disabled={savingStatus || statusPick === hospital.subscription?.status}
-                className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
+                className="btn-outline btn-sm">
                 {savingStatus ? "…" : "Apply"}
               </button>
             </div>

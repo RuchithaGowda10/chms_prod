@@ -49,7 +49,7 @@ export default function NewPasswordFields({
   return (
     <>
       <div style={{ marginBottom: 16 }}>
-        <label style={labelStyle}>New Password</label>
+        <label style={labelStyle}>New password</label>
         <PwField value={password} onChange={onPasswordChange} placeholder="Minimum 8 characters"
           minLength={8} autoComplete="new-password" error={errors.new_password} />
         {errors.new_password && (
@@ -57,7 +57,7 @@ export default function NewPasswordFields({
         )}
       </div>
       <div style={{ marginBottom: 16 }}>
-        <label style={labelStyle}>Confirm New Password</label>
+        <label style={labelStyle}>Confirm new password</label>
         <PwField value={confirmPassword} onChange={onConfirmPasswordChange} placeholder="Repeat your new password"
           autoComplete="new-password" error={errors.confirm_password} />
         {showMatch && (

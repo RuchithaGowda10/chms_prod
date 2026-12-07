@@ -134,7 +134,7 @@ export function PatientTopBar({ user, onLogout }) {
         {menu && (
           <div className="card" style={{ position: "absolute", right: 0, top: 48, width: 220, padding: 8, zIndex: 20, color: "var(--color-text)" }}>
             <button style={item} onClick={() => { setMenu(false); navigate(ROUTES.PATIENT.MY_PROFILE); }}>My Profile</button>
-            <button style={item} onClick={() => { setMenu(false); navigate(ROUTES.PATIENT.SHARED_RECORDS_PRIVACY); }}>Shared Records Privacy</button>
+            <button style={item} onClick={() => { setMenu(false); navigate(ROUTES.PATIENT.SHARED_RECORDS_PRIVACY); }}>Shared records privacy</button>
             <button style={{ ...item, color: "var(--color-error)" }} onClick={() => { setMenu(false); onLogout(); }}>Sign out</button>
           </div>
         )}

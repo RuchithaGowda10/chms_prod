@@ -312,7 +312,7 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
     <div style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div style={{ background: "var(--color-surface)", borderRadius: 16, width: "100%", maxWidth: 420, padding: 32, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>Record Payment</h2>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Record payment</h2>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer" }}>✕</button>
         </div>
         <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 18 }}>
@@ -329,7 +329,7 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
                 Part payment: ₹{(outstanding - Number(amount)).toLocaleString("en-IN", { maximumFractionDigits: 2 })} will stay due and can be paid later.
               </div>
             )}
-            <div><label style={labelStyle}>Payment Mode</label>
+            <div><label style={labelStyle}>Payment mode</label>
               <select style={inputStyle} value={mode} onChange={e => setMode(e.target.value)}>
                 {modes.map(m => <option key={m.list_item_id} value={m.name}>{m.name}</option>)}
               </select>
@@ -537,7 +537,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             {invoice && (
               <button type="button" onClick={downloadPdf} disabled={pdfLoading}
-                className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
+                className="btn-outline btn-sm">
                 {pdfLoading ? "Preparing…" : "Print / PDF"}
               </button>
             )}
@@ -588,8 +588,8 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
                       </div>
                       <input style={inputStyle} aria-label="Reason for the change" placeholder="Reason for the change (required)" value={editLine.reason} onChange={e => setEditLine(f => ({ ...f, reason: e.target.value }))} />
                       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                        <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setEditLine(null)}>Cancel</button>
-                        <button type="button" className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }} disabled={lineBusy} onClick={saveLine}>{lineBusy ? "Saving…" : "Save change"}</button>
+                        <button type="button" className="btn-outline btn-sm" onClick={() => setEditLine(null)}>Cancel</button>
+                        <button type="button" className="btn-primary btn-sm" disabled={lineBusy} onClick={saveLine}>{lineBusy ? "Saving…" : "Save change"}</button>
                       </div>
                     </div>
                   )}
@@ -597,7 +597,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
                     <div style={{ display: "grid", gap: 6, marginTop: 8, padding: 10, borderRadius: 8, background: "var(--color-error-light)" }}>
                       <input style={inputStyle} aria-label="Reason for removing" placeholder="Why is this line removed? (required)" value={removeLine.reason} onChange={e => setRemoveLine(f => ({ ...f, reason: e.target.value }))} />
                       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                        <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setRemoveLine(null)}>Keep it</button>
+                        <button type="button" className="btn-outline btn-sm" onClick={() => setRemoveLine(null)}>Keep it</button>
                         <button type="button" disabled={lineBusy} onClick={confirmRemoveLine}
                           style={{ fontSize: 11, padding: "5px 12px", borderRadius: 8, border: "none", cursor: "pointer", background: "var(--color-error)", color: "#fff", fontWeight: 600 }}>{lineBusy ? "Removing…" : "Remove line"}</button>
                       </div>
@@ -626,7 +626,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
                   onChange={e => setNewItem(f => ({ ...f, unit_price: e.target.value }))} />
                 <input style={inputStyle} type="number" min="0" step="0.01" value={newItem.tax_rate} placeholder="Tax %"
                   onChange={e => setNewItem(f => ({ ...f, tax_rate: e.target.value }))} />
-                <button type="submit" disabled={addingItem} className="btn-outline" style={{ fontSize: 12, padding: "8px 12px" }}>
+                <button type="submit" disabled={addingItem} className="btn-outline btn-sm">
                   {addingItem ? "…" : "+ Add"}
                 </button>
               </form>
@@ -656,7 +656,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
                   <input style={{ ...inputStyle, width: "100%" }} maxLength={100} placeholder="Name (optional)" value={payer.name} onChange={e => setPayer(p => ({ ...p, name: e.target.value }))} /></div>
                 <div><label style={labelStyle}>Their share (₹)</label>
                   <input style={{ ...inputStyle, width: 110 }} type="number" min="0" step="0.01" value={payer.amount} onChange={e => setPayer(p => ({ ...p, amount: e.target.value }))} /></div>
-                <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "7px 12px" }} disabled={moneyBusy} onClick={savePayer}>Save</button>
+                <button type="button" className="btn-outline btn-sm" disabled={moneyBusy} onClick={savePayer}>Save</button>
               </div>
             )}
 
@@ -682,7 +682,7 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
                   <div style={{ display: "grid", gap: 6, padding: 10, borderRadius: 8, background: "var(--color-error-light)" }}>
                     <input style={inputStyle} aria-label="Reason for cancelling" placeholder="Why is this bill cancelled? (required)" value={cancelling.reason} onChange={e => setCancelling({ reason: e.target.value })} />
                     <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                      <button type="button" className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }} onClick={() => setCancelling(null)}>Keep the bill</button>
+                      <button type="button" className="btn-outline btn-sm" onClick={() => setCancelling(null)}>Keep the bill</button>
                       <button type="button" disabled={moneyBusy} onClick={cancelBill}
                         style={{ fontSize: 11, padding: "5px 12px", borderRadius: 8, border: "none", cursor: "pointer", background: "var(--color-error)", color: "#fff", fontWeight: 600 }}>{moneyBusy ? "Cancelling…" : "Cancel the bill"}</button>
                     </div>

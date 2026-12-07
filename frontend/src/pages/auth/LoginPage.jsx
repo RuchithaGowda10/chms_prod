@@ -405,7 +405,7 @@ export default function LoginPage() {
                 <AutofillDecoy />
                 {useEmployeeId ? (
                   <>
-                    <label style={labelStyle}>Hospital Code</label>
+                    <label style={labelStyle}>Hospital code</label>
                     <Field icon={IconBadge} error={fieldErrors.hospital_code}>
                       <input style={bareInput} value={hospital_code}
                         onChange={e => setHospitalCode(e.target.value)}
@@ -421,7 +421,7 @@ export default function LoginPage() {
                   </>
                 ) : (
                   <>
-                    <label style={labelStyle}>Mobile Number</label>
+                    <label style={labelStyle}>Mobile number</label>
                     <Field icon={IconPhone} error={fieldErrors.mobile}>
                       <input style={bareInput} type="tel" value={mobile}
                         onChange={e => setMobile(e.target.value)}
@@ -570,7 +570,7 @@ export default function LoginPage() {
                 <p style={{ fontSize: 13.5, color: "var(--color-text)", marginBottom: 18 }}>
                   Enter the 6-digit code we sent you.
                 </p>
-                <label style={labelStyle}>Verification Code</label>
+                <label style={labelStyle}>Verification code</label>
                 <Field icon={IconLock}>
                   <input style={{ ...bareInput, letterSpacing: "0.3em", fontSize: 20, textAlign: "center" }}
                     value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}

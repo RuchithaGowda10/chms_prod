@@ -99,7 +99,7 @@ function Choices({ who, name, isSelf }) {
         <div style={{ color: "var(--color-text-secondary)" }}>
           Your account and bookings are needed to run the app. Records a hospital makes when it treats you belong to that hospital's file and are kept for the
           period the law requires. To fix a mistake in them, <Link to={`${ROUTES.PATIENT.PRIVACY_CONSENT}?tab=rights&open=correct`} style={{ color: "var(--color-primary-text, var(--color-primary))", fontWeight: 600 }}>ask for a correction</Link>.
-          To choose which reports a doctor can see, use <Link to={ROUTES.PATIENT.SHARED_RECORDS_PRIVACY} style={{ color: "var(--color-primary-text, var(--color-primary))", fontWeight: 600 }}>Shared Records Privacy</Link>.
+          To choose which reports a doctor can see, use <Link to={ROUTES.PATIENT.SHARED_RECORDS_PRIVACY} style={{ color: "var(--color-primary-text, var(--color-primary))", fontWeight: 600 }}>Shared records privacy</Link>.
           To close your account, go to <Link to={`${ROUTES.PATIENT.MY_PROFILE}?tab=security`} style={{ color: "var(--color-primary-text, var(--color-primary))", fontWeight: 600 }}>My Profile</Link>.
         </div>
       </div>

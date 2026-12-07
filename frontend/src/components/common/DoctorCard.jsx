@@ -82,7 +82,7 @@ export default function DoctorCard({ d, hospitalName, hospitalCity, onBook, onVi
                 whiteSpace: "nowrap",
               }}
             >
-              Book Appointment
+              Book appointment
             </button>
             <button
               onClick={(e) => { e.stopPropagation(); onViewProfile?.(); }}

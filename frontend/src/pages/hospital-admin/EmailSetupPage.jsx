@@ -139,7 +139,7 @@ function InvoiceModeConfirmModal({ fromLabel, toLabel, saving, onCancel, onConfi
         </p>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           <button type="button" className="btn-outline" onClick={onCancel} disabled={saving} style={{ fontSize: 13, padding: "8px 16px" }}>Cancel</button>
-          <button type="button" onClick={onConfirm} disabled={saving} className="btn-primary" style={{ fontSize: 13, padding: "8px 16px" }}>
+          <button type="button" onClick={onConfirm} disabled={saving} className="btn-primary">
             {saving ? "Saving…" : "Confirm"}
           </button>
         </div>

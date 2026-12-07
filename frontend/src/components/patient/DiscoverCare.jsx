@@ -167,8 +167,8 @@ export default function DiscoverCare({ q, setQ, spec, setSpec, tab, setTab }) {
                   </div>
                   <div style={{ fontWeight: 700 }}>{d.consultation_fee ? <>₹{d.consultation_fee} <span style={{ fontWeight: 400, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>consultation</span></> : <span style={{ fontWeight: 400, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>Fee not listed</span>}</div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "7px 12px" }} onClick={() => goDoctor(d)}>View Profile</button>
-                    <button className="btn-primary" style={{ fontSize: "var(--font-size-sm)", padding: "7px 12px" }} onClick={() => goDoctor(d)}>Book Appointment</button>
+                    <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "7px 12px" }} onClick={() => goDoctor(d)}>View profile</button>
+                    <button className="btn-primary" style={{ fontSize: "var(--font-size-sm)", padding: "7px 12px" }} onClick={() => goDoctor(d)}>Book appointment</button>
                   </div>
                 </article>
               ))}
@@ -192,7 +192,7 @@ export default function DiscoverCare({ q, setQ, spec, setSpec, tab, setTab }) {
                   <div style={{ fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)" }}>{[...(specsByHospital.get(h.hospital_id) || [])].slice(0, 3).join(", ")}</div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span><b>{docCount.get(h.hospital_id) || 0}</b> doctors</span>
-                    <button className="btn-primary" style={{ fontSize: "var(--font-size-sm)", padding: "7px 12px" }} onClick={() => navigate(ROUTES.PATIENT.HOSPITAL_DOCTORS(h.hospital_id))}>View Hospital</button>
+                    <button className="btn-primary" style={{ fontSize: "var(--font-size-sm)", padding: "7px 12px" }} onClick={() => navigate(ROUTES.PATIENT.HOSPITAL_DOCTORS(h.hospital_id))}>View hospital</button>
                   </div>
                 </div>
               </article>

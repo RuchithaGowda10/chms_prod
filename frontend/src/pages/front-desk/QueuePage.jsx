@@ -252,8 +252,8 @@ export function QueuePageContent({ embedded = false }) {
               </div>
             </div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <button type="button" className="btn-primary" style={{ fontSize: 12, padding: "7px 14px" }} onClick={() => { setRescheduleTarget(paidNotice.appt); setPaidNotice(null); }}>Reschedule</button>
-              <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "7px 12px" }} onClick={() => setPaidNotice(null)}>Dismiss</button>
+              <button type="button" className="btn-primary btn-sm" onClick={() => { setRescheduleTarget(paidNotice.appt); setPaidNotice(null); }}>Reschedule</button>
+              <button type="button" className="btn-outline btn-sm" onClick={() => setPaidNotice(null)}>Dismiss</button>
             </div>
           </div>
         )}
@@ -334,7 +334,7 @@ export function QueuePageContent({ embedded = false }) {
             padding: "14px 20px", borderBottom: "1px solid var(--color-border)",
           }}>
             <span className="dot-label dot-label--green">Today — {TODAY}</span>
-            <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px" }} onClick={refetch}>
+            <button className="btn-outline btn-sm" onClick={refetch}>
               Refresh
             </button>
           </div>
@@ -408,7 +408,7 @@ export function QueuePageContent({ embedded = false }) {
                     <td>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         {a.status === "scheduled" && (
-                          <button className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }}
+                          <button className="btn-primary btn-sm"
                             disabled={busy === a.appointment_id}
                             onClick={() => {
                               if (!window.confirm(`Check in ${a.patient_name || "this patient"} (Token ${a.token_number})?`)) return;
@@ -418,7 +418,7 @@ export function QueuePageContent({ embedded = false }) {
                           </button>
                         )}
                         {["scheduled", "waiting"].includes(a.status) && (
-                          <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }}
+                          <button className="btn-outline btn-sm"
                             disabled={busy === a.appointment_id}
                             onClick={() => setRescheduleTarget(a)}>
                             Reschedule
@@ -446,14 +446,14 @@ export function QueuePageContent({ embedded = false }) {
                           </button>
                         )}
                         {a.status === "no_show" && (
-                          <button className="btn-primary" style={{ fontSize: 11, padding: "5px 12px" }}
+                          <button className="btn-primary btn-sm"
                             title="Moves this visit to a new date. A payment already made on it counts for the new date."
                             onClick={() => setRescheduleTarget(a)}>
                             Reschedule appointment
                           </button>
                         )}
                         {a.payment_preference === "pay_at_desk" && a.status !== "cancelled" && (
-                          <button className="btn-outline" style={{ fontSize: 11, padding: "5px 12px" }}
+                          <button className="btn-outline btn-sm"
                             onClick={() => navigate(ROUTES.FRONT_DESK.BILLING, { state: { appointment: a } })}>
                             Bill
                           </button>
@@ -483,7 +483,7 @@ export function QueuePageContent({ embedded = false }) {
               <CalendarDays size={16} style={{ color: "var(--color-primary)" }} />
               Upcoming bookings
             </span>
-            <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px" }} onClick={refetchUpcoming}>Refresh</button>
+            <button className="btn-outline btn-sm" onClick={refetchUpcoming}>Refresh</button>
           </div>
 
           {upcomingLoading ? (
@@ -534,7 +534,7 @@ export function QueuePageContent({ embedded = false }) {
                         <td>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             {["scheduled", "waiting"].includes(a.status) && (
-                              <button className="btn-outline" style={{ fontSize: 11, padding: "5px 10px" }}
+                              <button className="btn-outline btn-sm"
                                 onClick={() => setRescheduleTarget(a)}>
                                 Reschedule
                               </button>

@@ -121,7 +121,7 @@ export default function PatientRegisterFlow({ onDone, onCancel, toastSuccess, to
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
           <div>
-            <label style={labelStyle}>Mobile Number</label>
+            <label style={labelStyle}>Mobile number</label>
             <div className="aw-field" style={fieldWrap(!!fieldErrors.mobile)}>
               <input style={bareInput} type="tel" inputMode="numeric" maxLength={10} value={form.mobile}
                 onChange={e => { setForm(f => ({ ...f, mobile: sanitizeMobileInput(e.target.value) })); if (fieldErrors.mobile) setFieldErrors(er => ({ ...er, mobile: undefined })); }}
@@ -160,7 +160,7 @@ export default function PatientRegisterFlow({ onDone, onCancel, toastSuccess, to
         <p style={{ fontSize: 13.5, color: "var(--color-text)", marginBottom: 18 }}>
           Enter the 6-digit code we sent to <strong>{form.email}</strong>.
         </p>
-        <label style={labelStyle}>Verification Code</label>
+        <label style={labelStyle}>Verification code</label>
         <div className="aw-field" style={{ ...fieldWrap(false), marginBottom: 16 }}>
           <input style={{ ...bareInput, letterSpacing: "0.3em", fontSize: 20, textAlign: "center" }}
             value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}

@@ -75,7 +75,7 @@ export default function FrontDeskPatientsPage() {
             </span>
             <input
               className="form-input" style={{ maxWidth: 280 }}
-              placeholder="Search name / UHID / mobile…" autoFocus onKeyDown={onSearchKey}
+              placeholder="Search by name, UHID or mobile" aria-label="Search patients by name, UHID or mobile" type="search" autoFocus onKeyDown={onSearchKey}
               value={query} onChange={e => setQuery(e.target.value)}
             />
           </div>
@@ -93,8 +93,7 @@ export default function FrontDeskPatientsPage() {
                   {data.network_match.full_name}
                 </div>
                 <button
-                  className="btn-primary"
-                  style={{ fontSize: 12, padding: "8px 18px" }}
+                  className="btn-primary btn-sm"
                   onClick={() => navigate(ROUTES.FRONT_DESK.REGISTER_PATIENT, { state: { mobile: debouncedQuery } })}
                 >
                   Register them at this hospital
@@ -113,7 +112,7 @@ export default function FrontDeskPatientsPage() {
                   <th>UHID</th>
                   <th>Mobile</th>
                   <th>Branch</th>
-                  <th style={{ width: 260 }}>Action</th>
+                  <th style={{ width: 340 }}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -130,15 +129,14 @@ export default function FrontDeskPatientsPage() {
                     <td style={{ fontSize: 12 }}>{p.mobile || (p.is_dependent ? "— (dependent)" : "—")}</td>
                     <td style={{ fontSize: 12 }}>{p.branch_name || "—"}</td>
                     <td>
-                      <button className="btn-primary" style={{ fontSize: 11, padding: "4px 10px" }} onClick={() => startVisit(p)}>Start visit</button>
-                      <button className="btn-outline" style={{ fontSize: 11, padding: "4px 10px", marginLeft: 6 }}
-                        onClick={() => navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { patient: p } })}>
-                        Book Appointment
-                      </button>
-                      <button className="btn-outline" style={{ fontSize: 11, padding: "4px 10px", marginLeft: 6 }} onClick={() => setEditing(p)}>Edit</button>
-                      {statusOf(p) === "NA" && (
-                        <button className="btn-primary" style={{ fontSize: 11, padding: "4px 10px", marginLeft: 6 }} onClick={() => activate(p)}>Make active</button>
-                      )}
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <button className="btn-primary btn-sm" onClick={() => startVisit(p)} title="The patient is here now: start today's visit">Start visit</button>
+                        <button className="btn-outline btn-sm" onClick={() => navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { patient: p } })}>Book appointment</button>
+                        <button className="btn-ghost btn-sm" onClick={() => setEditing(p)} aria-label={`Edit ${p.full_name}'s details`}>Edit details</button>
+                        {statusOf(p) === "NA" && (
+                          <button className="btn-outline btn-sm" onClick={() => activate(p)} title="This patient has not visited for a long time">Mark active</button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

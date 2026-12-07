@@ -41,7 +41,7 @@ export function PastConsultationTab({ encounterId }) {
           )}
           {(sharedRef.lab_results || []).length > 0 && (
             <div>
-              <div className="stat-label" style={{ marginBottom: 6 }}>Lab Results</div>
+              <div className="stat-label" style={{ marginBottom: 6 }}>Lab results</div>
               <div style={{ display: "grid", gap: 6 }}>
                 {sharedRef.lab_results.map((l, i) => (
                   <div key={i} style={{ fontSize: 13 }}>

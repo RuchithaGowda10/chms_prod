@@ -733,11 +733,11 @@ export default function EncounterPage() {
       >
         <div className="app-tabs" role="tablist" aria-label="Consultation sections" style={{ marginBottom: 4 }}>
           {isFollowUp && (
-            <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "past"} onClick={() => setActiveTab("past")}><History size={15} aria-hidden="true" />Past Consultation</button>
+            <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "past"} onClick={() => setActiveTab("past")}><History size={15} aria-hidden="true" />Past consultation</button>
           )}
           <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "consultation"} onClick={() => setActiveTab("consultation")}><Stethoscope size={15} aria-hidden="true" />{isFollowUp ? "Follow-up" : "Consultation"}</button>
           <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "vitals"} onClick={() => setActiveTab("vitals")}><Activity size={15} aria-hidden="true" />Vitals</button>
-          <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "timeline"} onClick={() => setActiveTab("timeline")}><HeartPulse size={15} aria-hidden="true" />Health Timeline</button>
+          <button type="button" role="tab" className="app-tab" aria-selected={activeTab === "timeline"} onClick={() => setActiveTab("timeline")}><HeartPulse size={15} aria-hidden="true" />Health timeline</button>
         </div>
 
         {activeTab === "vitals" && (
@@ -787,7 +787,7 @@ export default function EncounterPage() {
 
           {/* ── Vitals (read-only) ──────────────────────────────────────────── */}
           <SectionCard id="vitals" title="Vitals"
-            extra={!isClosed && <button type="button" className="btn-outline" style={{ fontSize: 12, padding: "4px 12px" }} onClick={() => setActiveTab("vitals")}>{vitals ? "Update" : "Record vitals"}</button>}>
+            extra={!isClosed && <button type="button" className="btn-outline btn-sm" onClick={() => setActiveTab("vitals")}>{vitals ? "Update" : "Record vitals"}</button>}>
             <VitalsDisplay vitals={vitals} />
           </SectionCard>
 

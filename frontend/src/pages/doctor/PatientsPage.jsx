@@ -230,7 +230,7 @@ export default function DoctorPatientsPage() {
               <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 12 }}>
                 Try widening the gender, patient type, or visit date range.
               </div>
-              <button className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }} onClick={clearFilters}>Clear filters</button>
+              <button className="btn-outline btn-sm" onClick={clearFilters}>Clear filters</button>
             </div>
           ) : (
             <div className="card" style={{ padding: 0, overflow: "hidden" }}>
@@ -250,8 +250,8 @@ export default function DoctorPatientsPage() {
                     <th>Name</th>
                     <th>UHID</th>
                     <th>Age / Gender</th>
-                    <th>Last Visit</th>
-                    <th>Chief Complaint</th>
+                    <th>Last visit</th>
+                    <th>Chief complaint</th>
                     <th style={{ width: 90 }}>Action</th>
                   </tr>
                 </thead>
@@ -283,8 +283,7 @@ export default function DoctorPatientsPage() {
                       </td>
                       <td>
                         <button
-                          className="btn-outline"
-                          style={{ fontSize: 11, padding: "4px 12px" }}
+                          className="btn-outline btn-sm"
                           onClick={() => viewInHistory(p.patient_uhid)}
                         >
                           View
@@ -346,7 +345,7 @@ export default function DoctorPatientsPage() {
                 <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 12 }}>
                   {results.length} search result{results.length !== 1 ? "s" : ""}, but none match the gender/patient-type filter.
                 </div>
-                <button className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }} onClick={clearFilters}>Clear filters</button>
+                <button className="btn-outline btn-sm" onClick={clearFilters}>Clear filters</button>
               </div>
             ) : (
               <div className="card" style={{ padding: 0, overflow: "hidden" }}>
@@ -364,7 +363,7 @@ export default function DoctorPatientsPage() {
                       <th>Name</th>
                       <th>UHID</th>
                       <th>Age / Gender</th>
-                      <th>Blood Group</th>
+                      <th>Blood group</th>
                       <th>Mobile</th>
                       <th style={{ width: 90 }}>Action</th>
                     </tr>
@@ -403,8 +402,7 @@ export default function DoctorPatientsPage() {
                         <td style={{ fontSize: 12 }}>{p.mobile || "—"}</td>
                         <td>
                           <button
-                            className="btn-outline"
-                            style={{ fontSize: 11, padding: "4px 12px" }}
+                            className="btn-outline btn-sm"
                             onClick={() => viewInHistory(p.uhid)}
                           >
                             View

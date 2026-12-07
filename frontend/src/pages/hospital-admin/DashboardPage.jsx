@@ -95,7 +95,7 @@ function SetupStep({ number, title, description, done, onClick, disabled }) {
         </div>
         {!done && !disabled && (
           <div style={{ marginTop: 10 }}>
-            <span className="btn-primary" style={{ fontSize: 12, padding: "5px 14px" }}>
+            <span className="btn-primary btn-sm">
               Set up now →
             </span>
           </div>

@@ -248,7 +248,7 @@ export default function DoctorDashboardPage() {
                   <th>Patient</th>
                   <th>UHID</th>
                   <th>Time</th>
-                  <th>Chief Complaint</th>
+                  <th>Chief complaint</th>
                   <th>Status</th>
                   <th style={{ width: 100 }}>Action</th>
                 </tr>
@@ -276,8 +276,7 @@ export default function DoctorDashboardPage() {
                     <td>
                       {["scheduled", "waiting", "vitals_done"].includes(a.status) && (
                         <button
-                          className="btn-primary"
-                          style={{ fontSize: 11, padding: "4px 12px" }}
+                          className="btn-primary btn-sm"
                           disabled={starting === a.appointment_id}
                           onClick={() => startEncounter(a)}
                         >
@@ -310,7 +309,7 @@ export default function DoctorDashboardPage() {
             <span className="dot-label dot-label--blue" style={{ display: "flex", alignItems: "center", gap: 7 }}>
               <CalendarClock size={14} /> Upcoming schedule
             </span>
-            <button className="btn-primary" style={{ fontSize: 12, padding: "6px 16px" }} onClick={() => navigate("/doctor/queue")}>
+            <button className="btn-primary btn-sm" onClick={() => navigate("/doctor/queue")}>
               Full queue & filters →
             </button>
           </div>
@@ -335,7 +334,7 @@ export default function DoctorDashboardPage() {
                     <th>Time</th>
                     <th>Patient</th>
                     <th>Room</th>
-                    <th>Chief Complaint</th>
+                    <th>Chief complaint</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -363,7 +362,7 @@ export default function DoctorDashboardPage() {
                     onPageChange={setUpcomingPage} onPageSizeChange={setUpcomingPageSize}
                   />
                   <div style={{ padding: "10px 20px 16px", textAlign: "center" }}>
-                    <button className="btn-outline" style={{ fontSize: 12, padding: "6px 16px" }} onClick={collapseUpcoming}>
+                    <button className="btn-outline btn-sm" onClick={collapseUpcoming}>
                       <ChevronUp size={13} style={{ verticalAlign: -2, marginRight: 4 }} /> View less
                     </button>
                   </div>

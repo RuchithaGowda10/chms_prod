@@ -149,7 +149,7 @@ export default function RequestsPage() {
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
           {isLoading ? <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
             : shown.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>
-              Nothing here.{filtering && allRows.length > 0 && <div style={{ marginTop: 6, fontSize: "var(--font-size-sm)" }}>No request matches these filters. <button type="button" className="btn-outline" style={small} onClick={clearFilters}>Clear filters</button></div>}{allRows.length === 0 &&<div style={{ marginTop: 6, fontSize: "var(--font-size-sm)" }}>A request appears when a test from the <b>Test Catalogue</b> is put on a patient&apos;s bill. If a billed service is missing, add it to the Test Catalogue first.</div>}
+              Nothing here.{filtering && allRows.length > 0 && <div style={{ marginTop: 6, fontSize: "var(--font-size-sm)" }}>No request matches these filters. <button type="button" className="btn-outline" style={small} onClick={clearFilters}>Clear filters</button></div>}{allRows.length === 0 &&<div style={{ marginTop: 6, fontSize: "var(--font-size-sm)" }}>A request appears when a test from the <b>Test catalogue</b> is put on a patient&apos;s bill. If a billed service is missing, add it to the Test Catalogue first.</div>}
             </div> : (
             <table className="data-table">
               <thead><tr><th>Request</th><th>Patient</th><th>Test</th><th>Ordered</th><th>Payment</th><th>Status</th><th style={{ width: 260 }}>Action</th></tr></thead>

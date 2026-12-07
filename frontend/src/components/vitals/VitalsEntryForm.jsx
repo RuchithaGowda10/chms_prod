@@ -130,7 +130,7 @@ export default function VitalsEntryForm({ appointmentId, initial, isMinor = fals
   return (
     <form onSubmit={handleSave}>
       <div className="card" style={{ padding: 20, marginBottom: 16 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12 }}>Chief Complaint</div>
+        <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12 }}>Chief complaint</div>
         <textarea className="form-input" name="chief_complaint" value={form.chief_complaint} onChange={handleChange}
           placeholder="Patient's main complaint in their own words…" rows={2} style={{ resize: "vertical" }} />
       </div>

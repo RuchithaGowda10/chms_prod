@@ -78,7 +78,7 @@ export default function PatientDeletionsPage() {
                     <td style={td}>{r.hospitals_copied} of {r.hospitals_total}</td>
                     <td style={{ ...td, color: r.last_error ? "var(--color-error)" : "inherit" }}>{r.last_error || (r.closed_at ? `Closed ${when(r.closed_at)}` : "")}</td>
                     <td style={td}>
-                      {r.status === "PR" && <button type="button" className="btn-primary" style={{ fontSize: 11, padding: "4px 12px" }} disabled={busy === r.id} onClick={() => accept(r)}>Accept</button>}
+                      {r.status === "PR" && <button type="button" className="btn-primary btn-sm" disabled={busy === r.id} onClick={() => accept(r)}>Accept</button>}
                     </td>
                   </tr>
                 ))}

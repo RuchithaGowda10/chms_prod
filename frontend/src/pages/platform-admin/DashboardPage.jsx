@@ -139,7 +139,7 @@ function ProvisionModal({ onClose, onProvisioned }) {
         ) : (
           <form onSubmit={handleSubmit}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24 }}>
-              <h2 style={{ margin: 0, fontSize: 20 }}>Add New Hospital</h2>
+              <h2 style={{ margin: 0, fontSize: 20 }}>Add new hospital</h2>
               <button type="button" onClick={onClose}
                 style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "var(--color-text-muted)" }}>
                 ✕
@@ -395,13 +395,13 @@ function HospitalCard({ hospital, onChanged }) {
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 24, marginBottom: 18 }}>
             <div>
-              <div className="stat-label" style={{ marginBottom: 6 }}>Hospital Code</div>
+              <div className="stat-label" style={{ marginBottom: 6 }}>Hospital code</div>
               <div style={{ display: "flex", gap: 6 }}>
                 <input value={hospitalCodePick}
                   onChange={e => setHospitalCodePick(e.target.value.toLowerCase())}
                   style={{ ...selectStyle, width: 150, fontFamily: "monospace" }} />
                 <button onClick={applyHospitalCode} disabled={savingHospitalCode || !hospitalCodePick.trim() || hospitalCodePick.trim().toLowerCase() === hospital.hospital_code}
-                  className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
+                  className="btn-outline btn-sm">
                   {savingHospitalCode ? "…" : "Apply"}
                 </button>
               </div>
@@ -422,7 +422,7 @@ function HospitalCard({ hospital, onChanged }) {
                   {Object.keys(SUB_STATUS_META).map(s => <option key={s} value={s}>{SUB_STATUS_META[s].label}</option>)}
                 </select>
                 <button onClick={applyStatus} disabled={savingStatus || statusPick === hospital.subscription?.status}
-                  className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
+                  className="btn-outline btn-sm">
                   {savingStatus ? "…" : "Apply"}
                 </button>
               </div>

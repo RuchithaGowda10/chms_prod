@@ -90,7 +90,7 @@ export default function ChangePasswordPage() {
         <div className="card" style={{ padding: 32 }}>
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: 16 }}>
-              <label style={labelStyle}>New Password</label>
+              <label style={labelStyle}>New password</label>
               <input
                 style={inputStyle(!!errors.new_password)}
                 type="password"
@@ -109,7 +109,7 @@ export default function ChangePasswordPage() {
             </div>
 
             <div style={{ marginBottom: 24 }}>
-              <label style={labelStyle}>Confirm Password</label>
+              <label style={labelStyle}>Confirm password</label>
               <input
                 style={inputStyle(!!errors.confirm_password)}
                 type="password"

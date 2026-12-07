@@ -351,8 +351,7 @@ export default function DoctorQueuePage() {
           {pagination && pagination.total_pages > 1 && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, padding: "16px 20px", borderTop: "1px solid var(--color-border)" }}>
               <button
-                className="btn-outline"
-                style={{ fontSize: 12, padding: "6px 14px" }}
+                className="btn-outline btn-sm"
                 disabled={!pagination.has_previous}
                 onClick={() => setPage(p => Math.max(1, p - 1))}
               >
@@ -362,8 +361,7 @@ export default function DoctorQueuePage() {
                 Page {pagination.page} of {pagination.total_pages}
               </span>
               <button
-                className="btn-outline"
-                style={{ fontSize: 12, padding: "6px 14px" }}
+                className="btn-outline btn-sm"
                 disabled={!pagination.has_next}
                 onClick={() => setPage(p => Math.min(pagination.total_pages, p + 1))}
               >

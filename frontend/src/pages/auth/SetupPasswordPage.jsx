@@ -48,7 +48,7 @@ export default function SetupPasswordPage() {
     }}>
       <div style={{ width: "100%", maxWidth: 400 }}>
         <div style={{ textAlign: "center", marginBottom: 28 }}>
-          <h1 style={{ fontSize: "var(--font-size-xl)", fontWeight: 700 }}>Set Your Password</h1>
+          <h1 style={{ fontSize: "var(--font-size-xl)", fontWeight: 700 }}>Set your password</h1>
           <p style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-sm)", marginTop: 6 }}>
             Create a secure password for your {APP_CONFIG.APP_NAME} account.
           </p>

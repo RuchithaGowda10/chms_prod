@@ -915,7 +915,7 @@ export default function PatientAppointmentsPage() {
                     className="form-input" value={hospitalFilter} onChange={e => setHospitalFilter(e.target.value)}
                     style={{ flex: "0 1 170px", minWidth: 140 }}
                   >
-                    <option value="">All Hospitals</option>
+                    <option value="">All hospitals</option>
                     {hospitalOptions.map(h => <option key={h} value={h}>{h}</option>)}
                   </select>
                 )}
