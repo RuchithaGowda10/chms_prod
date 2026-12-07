@@ -603,3 +603,11 @@ html.portal-patient .profile-edit-input:not(:focus) { border-color: var(--color-
 /* askReason (components/common/ConfirmHost.jsx) */
 .confirm-message { margin: 0 0 14px; font-size: var(--font-size-base); color: var(--color-text-secondary); line-height: 1.55; }
 .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+/* Pager (components/common/PaginationControls.jsx) */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 16px; border-top: 1px solid var(--color-border); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.pager-count b { color: var(--color-text); font-weight: 600; }
+.pager-nav { display: flex; align-items: center; gap: 10px; }
+.pager-nav .btn-sm { display: inline-flex; align-items: center; gap: 4px; }
+.pager-size { display: flex; align-items: center; gap: 6px; }
+.pager-size .form-input { width: auto; padding: 4px 8px; min-height: 32px; font-size: var(--font-size-sm); }
+@media (max-width: 640px) { .pager-word, .pager-page { display: none; } .pager { padding: 10px 12px; } }

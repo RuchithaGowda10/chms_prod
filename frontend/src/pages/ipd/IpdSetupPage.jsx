@@ -2,13 +2,14 @@
  *  charges, the beds and the nurses' ward shifts, the medicines on the price list, the dose times and pre-op checklist, and the discharge summary
  *  templates. Everything here is saved through /api/v1/ipd/ (settings, room-types, beds, wards, medicines). */
 import { useCallback, useEffect, useState } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { useSearchParams } from "react-router-dom";
 import { Settings2 } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import { useToast } from "../../hooks/useToast";
 import { ipdApi } from "../../api/ipd";
-import { Tabs, money, refreshIpdOptions, useIpdOptions } from "./common";
+import { Tabs, humanize, money, refreshIpdOptions, useIpdOptions } from "./common";
 
 const TABS = [
   { value: "rules", label: "Rules and charges" }, { value: "beds", label: "Beds and wards" }, { value: "medicines", label: "Medicines" },
@@ -144,6 +145,10 @@ function BedsTab({ options }) {
   const load = useCallback(() => Promise.all([ipdApi.beds({ include_inactive: 1 }), ipdApi.wards()])
     .then(([b, w]) => { setBeds(b.beds); setWards(w); }).catch(e => toastApiError(e, "Could not load the beds.")), [toastApiError]);
   useEffect(() => { load(); }, [load]);
+  const [findBed, setFindBed] = useState("");
+  const shownBeds = (beds || []).filter(b => !findBed.trim() || `${b.label} ${b.room_type} ${b.floor}`.toLowerCase().includes(findBed.trim().toLowerCase()));
+  const [pageBeds, bedsPager] = useListPager(shownBeds, 15, "beds");
+  const [pageWards, wardsPager] = useListPager(wards || [], 8, "wards");
 
   return (
     <div>
@@ -159,20 +164,30 @@ function BedsTab({ options }) {
             onClick={() => run(() => ipdApi.addBed(bed), () => { setBed(b => ({ ...b, bed_number: "" })); return load(); })}>Add bed</button>
           <span className="ipd-muted">Each active bed counts towards the licence's beds.</span>
         </div>
+        {(beds || []).length > 15 && (
+          <div className="ipd-toolbar">
+            <label className="sr-only" htmlFor="find-bed">Find a bed</label>
+            <input id="find-bed" type="search" className="form-input" placeholder="Find a bed, room or floor" value={findBed} onChange={e => setFindBed(e.target.value)} />
+            <span className="ipd-muted">{shownBeds.length} of {beds.length} beds</span>
+          </div>
+        )}
         <table className="data-table">
           <thead><tr><th>Bed</th><th>Room type</th><th>Floor</th><th>Status</th><th></th></tr></thead>
           <tbody>
+            {beds == null && <tr><td colSpan={5} className="ipd-muted">Loading beds…</td></tr>}
             {beds?.length === 0 && <tr><td colSpan={5} className="ipd-muted">No beds yet.</td></tr>}
-            {(beds || []).map(b => (
+            {beds?.length > 0 && shownBeds.length === 0 && <tr><td colSpan={5} className="ipd-muted">No bed matches that.</td></tr>}
+            {pageBeds.map(b => (
               <tr key={b.bed_id}>
                 <td>{b.label}</td><td>{b.room_type}</td><td>{b.floor}</td>
-                <td>{b.is_active ? b.occupancy : <span className="badge badge--neutral">Switched off</span>}</td>
+                <td>{b.is_active ? humanize(b.occupancy) : <span className="badge badge--neutral">Switched off</span>}</td>
                 <td><button className="btn-outline ipd-btn-sm" disabled={busy || (b.is_active && b.admission)}
                   onClick={() => run(() => ipdApi.updateBed(b.bed_id, { is_active: !b.is_active }), load)}>{b.is_active ? "Switch off" : "Switch on"}</button></td>
               </tr>
             ))}
           </tbody>
         </table>
+        {bedsPager}
       </div>
 
       <div className="card">
@@ -194,7 +209,7 @@ function BedsTab({ options }) {
           <button className="btn-primary" disabled={busy || !shift.room || !shift.nurse} onClick={() => run(() => ipdApi.addShift(shift), load)}>Add shift</button>
         </div>
         {(wards || []).length === 0 && <div className="ipd-muted">Wards appear here once a room has beds.</div>}
-        {(wards || []).map(w => (
+        {pageWards.map(w => (
           <div key={w.room_id} className="ipd-item">
             <header>
               <b>{w.name}</b><span className="ipd-muted">{w.room_type} · {w.floor} · {w.occupied}/{w.beds} beds in use</span>
@@ -211,6 +226,7 @@ function BedsTab({ options }) {
             </div>
           </div>
         ))}
+        {wardsPager}
       </div>
     </div>
   );
@@ -231,9 +247,18 @@ function MedicinesSetup({ options }) {
     .catch(e => toastApiError(e, "Could not load the medicines.")), [q, toastApiError]);
   useEffect(() => { load(); }, [load]);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const [adding, setAdding] = useState(false);
+  const [pageMeds, medsPager] = useListPager(rows || [], 15, "medicines");
 
   return (
     <div className="card">
+      <div className="ipd-toolbar">
+        <label className="sr-only" htmlFor="find-medicine">Find a medicine</label>
+        <input id="find-medicine" type="search" className="form-input" placeholder="Find by name, generic or code" value={q} onChange={e => setQ(e.target.value)} />
+        {rows && <span className="ipd-muted">{rows.length} medicines</span>}
+        {!adding && <button className="btn-primary ipd-push" onClick={() => setAdding(true)}>Add a medicine</button>}
+      </div>
+      {adding && (<div className="ipd-compose">
       <div className="ipd-section-title">Add a medicine</div>
       <p className="ipd-muted" style={{ marginTop: 0 }}>A medicine is a price-list item in the "Medicines" category: it is ordered on the ward, chosen on prescriptions and charged per unit issued.</p>
       <div className="ipd-form">
@@ -249,19 +274,17 @@ function MedicinesSetup({ options }) {
         <label>Price per unit<input className="form-input" type="number" min="0" step="0.01" value={form.unit_price} onChange={e => set("unit_price", e.target.value)} /></label>
         <label>Tax %<input className="form-input" type="number" min="0" step="0.01" value={form.tax_rate} onChange={e => set("tax_rate", e.target.value)} /></label>
       </div>
-      <div style={{ textAlign: "right" }}>
+      <div className="ipd-row-end">
+        <button className="btn-outline" onClick={() => { setAdding(false); setForm(EMPTY_MEDICINE); }} disabled={busy}>Cancel</button>
         <button className="btn-primary" disabled={busy || !form.name.trim() || form.unit_price === ""}
-          onClick={() => run(() => ipdApi.addMedicine(form), () => { setForm(EMPTY_MEDICINE); refreshIpdOptions(); return load(); })}>Add medicine</button>
+          onClick={() => run(() => ipdApi.addMedicine(form), () => { setForm(EMPTY_MEDICINE); setAdding(false); refreshIpdOptions(); return load(); })}>Add medicine</button>
       </div>
-
-      <div className="ipd-toolbar" style={{ marginTop: 14 }}>
-        <input aria-label="Search name, generic or code" className="form-input" placeholder="Search name, generic or code" value={q} onChange={e => setQ(e.target.value)} />
-      </div>
+      </div>)}
       <table className="data-table">
         <thead><tr><th>Medicine</th><th>Generic</th><th>Form</th><th>Price</th><th>Tax %</th><th></th></tr></thead>
         <tbody>
           {rows?.length === 0 && <tr><td colSpan={6} className="ipd-muted">No medicines yet.</td></tr>}
-          {(rows || []).map(m => (
+          {pageMeds.map(m => (
             <tr key={m.medicine_id} style={m.is_active ? undefined : { opacity: 0.55 }}>
               <td>{m.name}{m.code && <span className="ipd-muted"> · {m.code}</span>}</td>
               <td>{m.generic_name} {m.strength}</td>
@@ -282,6 +305,7 @@ function MedicinesSetup({ options }) {
           ))}
         </tbody>
       </table>
+      {medsPager}
     </div>
   );
 }

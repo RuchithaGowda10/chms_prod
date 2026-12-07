@@ -1,5 +1,6 @@
 /** pages/lab/ReportsPage.jsx — the reports the lab has delivered to patients. */
 import { AppShell } from "../../components/layout/AppShell";
+import { useListPager } from "../../components/common/PaginationControls";
 import { PageShell } from "../../components/common/PageShell";
 import { useApi } from "../../hooks/useApi";
 import API_ENDPOINTS from "../../config/api.config";
@@ -9,6 +10,7 @@ const when = (v) => (v ? new Date(v).toLocaleString("en-IN", { day: "2-digit", m
 export default function ReportsPage() {
   const { data, isLoading } = useApi(API_ENDPOINTS.LAB.REQUESTS, { params: { status: "completed", page_size: 200 } });
   const rows = (data?.results || []).filter((r) => r.report);
+  const [pageRows, pager] = useListPager(rows, 10, "reports");
 
   return (
     <AppShell>
@@ -19,7 +21,7 @@ export default function ReportsPage() {
             <table className="data-table">
               <thead><tr><th>Report</th><th>Patient</th><th>Test</th><th>Delivered</th><th>Summary</th><th /></tr></thead>
               <tbody>
-                {rows.map((r) => (
+                {pageRows.map((r) => (
                   <tr key={r.id}>
                     <td style={{ fontWeight: 600 }}>{r.report.report_number}</td>
                     <td>{r.patient_name}<div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>{r.patient_uhid}</div></td>
@@ -32,6 +34,7 @@ export default function ReportsPage() {
               </tbody>
             </table>
           )}
+          {!isLoading && pager}
         </div>
       </PageShell>
     </AppShell>

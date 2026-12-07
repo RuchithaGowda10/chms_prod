@@ -1,5 +1,6 @@
 /** pages/ipd/StayTabs.jsx — the tabs of the stay page. Each loads its own data and reloads after a change. */
 import { useCallback, useEffect, useState } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { askConfirm, askReason } from "../../components/common/ConfirmHost";
 import { FlaskConical, Pill } from "lucide-react";
 import { Dialog, Field } from "../../components/common/Dialog";
@@ -47,6 +48,7 @@ export function NotesTab({ stay, open, options }) {
   const [act, busy] = useAct();
   const headings = options?.admission_note_sections || [];
   const writing = mayWrite.includes(type) ? type : mayWrite[0];
+  const [pageNotes, notesPager] = useListPager(notes || [], 10, "notes");
   const ready = writing === "AN" ? AN_REQUIRED.every(k => (sections[k] || "").trim()) : !!text.trim();
 
   return (
@@ -87,7 +89,7 @@ export function NotesTab({ stay, open, options }) {
       <div className="ipd-list">
         {!notes && <div className="ipd-muted" aria-busy="true">Loading notes…</div>}
         {notes?.length === 0 && <div className="card ipd-muted">{filter ? `No ${NOTE_LABEL[filter].toLowerCase()}s yet.` : "No notes yet."}</div>}
-        {(notes || []).map(n => (
+        {pageNotes.map(n => (
           <div key={n.ipd_note_id} className={`ipd-item${n.status === "EE" ? " ipd-item--void" : ""}`}>
             <header>
               <span className={`badge ${n.note_type === "DR" || n.note_type === "AN" ? "badge--primary" : n.note_type === "HO" ? "badge--warning" : "badge--info"}`}>{n.note_type_label}</span>
@@ -103,6 +105,7 @@ export function NotesTab({ stay, open, options }) {
           </div>
         ))}
       </div>
+      {notesPager}
     </div>
   );
 }
@@ -120,6 +123,7 @@ export function VitalsTab({ stay, open }) {
   const [rows, load] = useLoad(() => ipdApi.vitals(stay.admission_id), [stay.admission_id]);
   const [form, setForm] = useState({});
   const [act, busy] = useAct();
+  const [pageReadings, readingsPager] = useListPager(rows || [], 10, "readings");
   const save = () => {
     const body = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== "" && v != null));
     return act(() => ipdApi.addVitals(stay.admission_id, body), () => { setForm({}); return load(); });
@@ -148,7 +152,7 @@ export function VitalsTab({ stay, open }) {
           <tbody>
             {!rows && <tr><td colSpan={READINGS.length + 4} className="ipd-muted">Loading…</td></tr>}
             {rows?.length === 0 && <tr><td colSpan={READINGS.length + 4} className="ipd-muted">No readings yet.</td></tr>}
-            {(rows || []).map(r => (
+            {pageReadings.map(r => (
               <tr key={r.vitals_id} className={r.status === "EE" ? "ipd-row-void" : undefined} title={r.status === "EE" ? "Marked as wrong" : undefined}>
                 <td>{fmtDateTime(r.recorded_at)}</td>
                 {READINGS.map(([c]) => <td key={c}>{value(r, c)}</td>)}
@@ -159,6 +163,7 @@ export function VitalsTab({ stay, open }) {
             ))}
           </tbody>
         </table>
+        {readingsPager}
       </div>
       <p className="ipd-muted">After discharge, the patient's timeline shows the last reading of each day.</p>
     </div>
@@ -176,6 +181,7 @@ export function MedicinesTab({ stay, open, options }) {
   const [charting, setCharting] = useState(null);
   const [act, busy] = useAct();
   const reload = () => Promise.all([loadChart(), loadIssues()]);
+  const [pageIssues, issuesPager] = useListPager(issues || [], 10, "issues");
 
   return (
     <div>
@@ -230,12 +236,13 @@ export function MedicinesTab({ stay, open, options }) {
           <thead><tr><th scope="col">When</th><th scope="col">Medicine</th><th scope="col">Units</th><th scope="col">By</th><th scope="col">On the bill</th></tr></thead>
           <tbody>
             {issues?.length === 0 && <tr><td colSpan={5} className="ipd-muted">Nothing issued yet.</td></tr>}
-            {(issues || []).map(i => (
+            {pageIssues.map(i => (
               <tr key={i.medicine_issue_id}><td>{fmtDateTime(i.issued_at)}</td><td>{i.medicine}</td>
                 <td>{i.quantity < 0 ? `${-i.quantity} returned` : i.quantity}</td><td>{i.issued_by}</td><td>{i.quantity < 0 ? "—" : i.billed ? "Yes" : "Returned"}</td></tr>
             ))}
           </tbody>
         </table>
+        {issuesPager}
       </div>
       {ordering && <OrderDialog stay={stay} options={options} onClose={() => setOrdering(false)} onDone={() => { setOrdering(false); reload(); }} />}
       {charting && <DoseDialog {...charting} options={options} onClose={() => setCharting(null)} onDone={() => { setCharting(null); reload(); }} />}
@@ -366,6 +373,7 @@ export function BillTab({ stay }) {
   const open = stay.status === "AD" || stay.status === "DI";
   const [bill, load] = useLoad(() => (open ? ipdApi.refreshBill(stay.admission_id).catch(() => ipdApi.bill(stay.admission_id)) : ipdApi.bill(stay.admission_id)),
                                [stay.admission_id, open]);
+  const [pageLines, linesPager] = useListPager(bill?.lines || [], 20, "charges");
   if (!bill) return <div className="ipd-muted" aria-busy={bill === null || undefined}>{bill === null ? "Bringing the bill up to date…" : "No bill yet."}</div>;
   return (
     <div>
@@ -385,9 +393,10 @@ export function BillTab({ stay }) {
           <thead><tr><th scope="col">Charge</th><th scope="col" className="ipd-num">Qty</th><th scope="col" className="ipd-num">Price</th><th scope="col" className="ipd-num">Tax %</th><th scope="col" className="ipd-num">Amount</th></tr></thead>
           <tbody>
             {bill.lines.length === 0 && <tr><td colSpan={5} className="ipd-muted">No charges yet.</td></tr>}
-            {bill.lines.map(l => <tr key={l.line_id}><td>{l.description}</td><td className="ipd-num">{l.quantity}</td><td className="ipd-num">{money(l.unit_price)}</td><td className="ipd-num">{l.tax_rate}</td><td className="ipd-num">{money(l.total)}</td></tr>)}
+            {pageLines.map(l => <tr key={l.line_id}><td>{l.description}</td><td className="ipd-num">{l.quantity}</td><td className="ipd-num">{money(l.unit_price)}</td><td className="ipd-num">{l.tax_rate}</td><td className="ipd-num">{money(l.total)}</td></tr>)}
           </tbody>
         </table>
+        {linesPager}
       </div>
       <p className="ipd-muted">Bed charges follow the hospital's bed-day rule and each room type's price; daily charges are added for each bed-day; medicines for each issue.</p>
     </div>
@@ -400,6 +409,7 @@ export function LabTab({ stay, open }) {
   const role = useIpdRole();
   const [lab, load] = useLoad(() => ipdApi.lab(stay.admission_id), [stay.admission_id]);
   const [ordering, setOrdering] = useState(false);
+  const [pageLab, labPager] = useListPager(lab?.requests || [], 10, "lab tests");
   if (!lab) return <div className="ipd-muted" aria-busy="true">Loading lab tests…</div>;
   return (
     <div>
@@ -413,7 +423,7 @@ export function LabTab({ stay, open }) {
           <thead><tr><th scope="col">Request</th><th scope="col">Test</th><th scope="col">Urgency</th><th scope="col">Status</th><th scope="col">Report</th><th scope="col">Ordered</th></tr></thead>
           <tbody>
             {lab.requests.length === 0 && <tr><td colSpan={6} className="ipd-muted">No lab tests yet.</td></tr>}
-            {lab.requests.map(r => (
+            {pageLab.map(r => (
               <tr key={r.lab_request_id}>
                 <td>{r.request_number}</td><td>{r.test}</td>
                 <td>{r.urgency === "urgent" ? <span className="badge badge--error">Urgent</span> : "Routine"}</td>
@@ -423,6 +433,7 @@ export function LabTab({ stay, open }) {
             ))}
           </tbody>
         </table>
+        {labPager}
       </div>
       {ordering && <LabOrderDialog stay={stay} tests={lab.tests} onClose={() => setOrdering(false)} onDone={() => { setOrdering(false); load(); }} />}
     </div>

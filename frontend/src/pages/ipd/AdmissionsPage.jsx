@@ -1,6 +1,7 @@
 /** pages/ipd/AdmissionsPage.jsx — the admission desk and the inpatient list. Doctors ask for a stay; the front desk admits it (IP number, deposit,
  *  bed) or cancels it; everyone opens a stay from here. Nurses see the stays on their ward first. */
 import { useCallback, useEffect, useState } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { Link } from "react-router-dom";
 import { BedDouble, ClipboardPlus, XCircle } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
@@ -42,6 +43,7 @@ export default function AdmissionsPage() {
   useEffect(() => { load(); }, [load]);
 
   const done = () => { setDialog(null); load(); };
+  const [pageRows, pager] = useListPager(rows || [], 10, "stays");
 
   return (
     <AppShell>
@@ -61,7 +63,7 @@ export default function AdmissionsPage() {
             <tbody>
               {rows == null && <tr><td colSpan={8} className="ipd-muted" style={{ textAlign: "center", padding: 32 }}>Loading…</td></tr>}
               {rows?.length === 0 && <tr><td colSpan={8} className="ipd-muted" style={{ textAlign: "center", padding: 32 }}>{q ? `No stay matches "${q}".` : EMPTY[view] || "No stays here."}</td></tr>}
-              {(rows || []).map(a => (
+              {pageRows.map(a => (
                 <tr key={a.admission_id}>
                   <td><Link to={ROUTES.IPD.STAY(a.admission_id)}><PatientLine patient={a.patient} /></Link>{a.is_readmission && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Re-admission</span>}{a.is_mlc && <span className="badge badge--error" style={{ marginLeft: 6 }}>MLC</span>}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{a.admission_number || "—"}</td>
@@ -83,6 +85,7 @@ export default function AdmissionsPage() {
               ))}
             </tbody>
           </table>
+          {pager}
         </div>
         {dialog?.kind === "request" && <RequestDialog options={options} onClose={() => setDialog(null)} onDone={done} />}
         {dialog?.kind === "admit" && <AdmitDialog stay={dialog.stay} options={options} onClose={() => setDialog(null)} onDone={done} />}

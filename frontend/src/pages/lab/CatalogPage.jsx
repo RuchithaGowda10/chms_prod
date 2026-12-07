@@ -1,6 +1,7 @@
 /** pages/lab/CatalogPage.jsx — the tests the lab offers. A test has no price of its own: the hospital admin sets prices in Billing Setup, and each test points at one of
  *  those services. The lab sets what it is taken from and how long it takes. */
 import { useState } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
@@ -75,6 +76,9 @@ export default function CatalogPage() {
   const { data: types } = useApi(API_ENDPOINTS.LAB.SAMPLE_TYPES);
   const [dialog, setDialog] = useState(null);       // "new" or the test being edited
   const tests = data || [];
+  const [find, setFind] = useState("");
+  const shownTests = tests.filter((t) => !find.trim() || `${t.name} ${t.code || ""} ${t.sample_type || ""}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const [pageTests, pager] = useListPager(shownTests, 10, "lab tests");
 
   async function toggle(t) {
     try { await apiClient.patch(API_ENDPOINTS.LAB.CATALOG_ITEM(t.id), { is_active: !t.is_active }); toastSuccess(t.is_active ? "Test switched off." : "Test switched on."); refetch(); }
@@ -88,13 +92,20 @@ export default function CatalogPage() {
         <p style={{ margin: "-6px 0 14px", color: "var(--color-text-secondary)", maxWidth: "75ch" }}>
           Prices are set by the hospital admin in {isAdmin ? <Link to={ROUTES.ADMIN.SERVICES}>Prices & services</Link> : "Prices & services"}. Here you choose which of those services are lab tests and say what each is taken from and how long it takes.
         </p>
+        {tests.length > 10 && (
+          <div style={{ marginBottom: 12, maxWidth: 360 }}>
+            <label className="sr-only" htmlFor="find-test">Find a test</label>
+            <input id="find-test" type="search" className="form-input" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a test by name, code or sample" />
+          </div>
+        )}
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
           {isLoading ? <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
+            : tests.length > 0 && shownTests.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>No test matches that. <button className="btn-ghost btn-sm" onClick={() => setFind("")}>Clear</button></div>
             : tests.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>No tests yet. Add the first one.</div> : (
             <table className="data-table">
               <thead><tr><th>Test</th><th>Taken from</th><th>Price</th><th>Turnaround</th><th>Status</th><th style={{ width: 170 }}>Action</th></tr></thead>
               <tbody>
-                {tests.map((t) => (
+                {pageTests.map((t) => (
                   <tr key={t.id} style={{ opacity: t.is_active ? 1 : 0.55 }}>
                     <td style={{ fontWeight: 600 }}>{t.name}{t.code && <span style={{ color: "var(--color-text-muted)", fontWeight: 400 }}> ({t.code})</span>}{t.description && <div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)", fontWeight: 400 }}>{t.description}</div>}</td>
                     <td style={{ textTransform: "capitalize" }}>{t.sample_type}</td>
@@ -110,6 +121,7 @@ export default function CatalogPage() {
               </tbody>
             </table>
           )}
+          {!isLoading && pager}
         </div>
         {dialog && <TestDialog test={dialog === "new" ? null : dialog} sampleTypes={types || []} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refetch(); }} />}
       </PageShell>

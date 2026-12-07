@@ -1,6 +1,7 @@
 /** pages/lab/RequestsPage.jsx — the lab's work list. A doctor's order arrives on the visit's bill; once the patient has paid at the front desk, the lab attaches the
  *  report and delivers it, and it appears in the patient's My Reports. */
 import { useMemo, useRef, useState } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { CheckCircle2, CreditCard, FileUp, Search, TestTube2 } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
@@ -107,6 +108,7 @@ export default function RequestsPage() {
       && (!needle || [r.patient_name, r.patient_uhid, r.test_name, r.request_number].some((x) => (x || "").toLowerCase().includes(needle))));
   }, [allRows, q, f]);
   const shown = useMemo(() => rows.filter(TABS.find(([id]) => id === tab)[2]), [rows, tab]);
+  const [pageRows, pager] = useListPager(shown, 10, "lab requests");
   const clearFilters = () => { setQ(""); setF({ test: "", sample: "", urgency: "", days: "" }); };
 
   async function setStatus(r, status) {
@@ -154,7 +156,7 @@ export default function RequestsPage() {
             <table className="data-table">
               <thead><tr><th>Request</th><th>Patient</th><th>Test</th><th>Ordered</th><th>Payment</th><th>Status</th><th style={{ width: 260 }}>Action</th></tr></thead>
               <tbody>
-                {shown.map((r) => (
+                {pageRows.map((r) => (
                   <tr key={r.id}>
                     <td style={{ fontWeight: 600 }}>{r.request_number || r.id}{r.urgency === "urgent" && <span className="badge badge--danger" style={{ marginLeft: 6 }}>Urgent</span>}</td>
                     <td>{r.patient_name}<div style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>{r.patient_uhid}{r.patient_age != null ? ` · ${r.patient_age}y` : ""}</div></td>
@@ -179,6 +181,7 @@ export default function RequestsPage() {
               </tbody>
             </table>
           )}
+          {!isLoading && pager}
         </div>
         {open && <ReportDialog req={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); refetch(); }} />}
       </PageShell>

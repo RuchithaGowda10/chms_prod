@@ -1,5 +1,6 @@
 /** pages/lab/SampleTypesPage.jsx — what tests can be taken from (blood, urine, ...). */
 import { useState } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import { useApi } from "../../hooks/useApi";
@@ -13,6 +14,7 @@ export default function SampleTypesPage() {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const types = data || [];
+  const [pageTypes, pager] = useListPager(types, 10, "sample types");
 
   async function add(e) {
     e.preventDefault();
@@ -39,7 +41,7 @@ export default function SampleTypesPage() {
             <table className="data-table">
               <thead><tr><th>Name</th><th>Kind</th><th>Status</th><th /></tr></thead>
               <tbody>
-                {types.map((t) => (
+                {pageTypes.map((t) => (
                   <tr key={t.id} style={{ opacity: t.is_active ? 1 : 0.55 }}>
                     <td style={{ fontWeight: 600 }}>{t.name}</td>
                     <td>{t.is_system ? "Usual" : "Added by you"}</td>
@@ -50,6 +52,7 @@ export default function SampleTypesPage() {
               </tbody>
             </table>
           )}
+          {!isLoading && pager}
         </div>
       </PageShell>
     </AppShell>
