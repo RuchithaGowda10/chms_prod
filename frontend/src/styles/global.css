@@ -580,3 +580,19 @@ html.portal-patient .profile-edit-input:not(:focus) { border-color: var(--color-
 
 /* Text for screen readers only (a label the eye does not need) */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* A table never pushes the page sideways: its card scrolls instead (phones, narrow windows) */
+.card:has(> table), .fdc-panel:has(> table), .card:has(> .data-table), [role="tabpanel"]:has(> table) { overflow-x: auto !important; }
+
+/* Form rows that sit side by side on a desk screen stack on a phone */
+.form-row { display: grid; gap: 12px; align-items: end; }
+@media (max-width: 900px) { .form-row { grid-template-columns: 1fr !important; } }
+@media (max-width: 768px) { .page-header .page-actions { margin-left: 0; } }
+
+/* Phones: a page layout written as fixed columns (e.g. five stat cards in a row, or a 320px list beside a form) flows into as many
+   columns as fit instead of squeezing every column. Layouts that already adapt (auto-fit / auto-fill) are left alone. */
+@media (max-width: 640px) {
+  main [style*="grid-template-columns"]:not([style*="auto-fit"]):not([style*="auto-fill"]):not(.keep-grid) {
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)) !important;
+  }
+}

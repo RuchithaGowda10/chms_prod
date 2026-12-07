@@ -393,7 +393,7 @@ export function AppointmentsPageContent({ embedded = false }) {
         {/* ── Booking card ──────────────────────────────────────────── */}
         <div className="fdc-panel" style={{ marginBottom: 22, padding: 24 }}>
           <h2 style={{ fontSize: 15, fontWeight: 700, margin: "0 0 16px" }}>Book an appointment</h2>
-          <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.8fr 1.4fr auto", gap: 12, alignItems: "end" }}>
+          <div className="form-row" style={{ gridTemplateColumns: "1.4fr 0.8fr 1.4fr auto" }}>
 
             {/* Patient search */}
             <div ref={searchRef} style={{ position: "relative" }}>

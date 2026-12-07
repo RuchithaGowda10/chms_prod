@@ -393,6 +393,7 @@ function SidebarGroup({ label, iconKey, children, collapsed, pathname }) {
       <button
         onClick={() => !collapsed && setOpen(o => !o)}
         title={collapsed ? label : undefined}
+        aria-expanded={collapsed ? undefined : open}
         className={`sb-link${active ? " sb-link--active" : ""}`}
       >
         {LUCIDE_ICONS[iconKey] ? (
@@ -632,7 +633,7 @@ export function AppShell({ children }) {
 
       {/* ── Main area ────────────────────────────────────────────────────── */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
-        {isMobile && (
+        {isMobile && isPatient && (
           <div style={{ height: 52, flexShrink: 0, display: "flex", alignItems: "center", gap: 12, padding: "0 14px", background: "var(--color-surface)", borderBottom: "1px solid var(--color-border)" }}>
             <button type="button" onClick={() => setDrawerOpen(true)} aria-label="Open the menu" aria-expanded={drawerOpen}
               style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid var(--color-border)", background: "var(--color-bg)", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--color-text)" }}>
@@ -652,8 +653,13 @@ export function AppShell({ children }) {
             display: "flex", alignItems: "center", justifyContent: "space-between",
             padding: "0 24px", gap: 20, position: "relative", zIndex: 2,
           }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0, minWidth: 0 }}>
-              {user?.db_name && <HospitalBadge logo={user?.logo} name={user?.hospital_name} hospitalId={user?.hospital_id} />}
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 1, minWidth: 0 }}>
+              {isMobile && (
+                <button type="button" onClick={() => setDrawerOpen(true)} aria-label="Open the menu" aria-expanded={drawerOpen} className="fdc-menu-btn">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+                </button>
+              )}
+              {user?.db_name && !isMobile && <HospitalBadge logo={user?.logo} name={user?.hospital_name} hospitalId={user?.hospital_id} />}
               <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.25, minWidth: 0 }}>
                 <span className="fdc-hospital-name">{user?.db_name ? (user?.hospital_name || "Hospital") : "Atomwalk platform"}</span>
                 <span className="fdc-hospital-sub">Signed in as {roleLabel}</span>
