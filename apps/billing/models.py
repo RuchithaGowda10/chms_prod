@@ -105,6 +105,8 @@ class Invoice(models.Model):
     class Meta:
         db_table  = "invoice"
         constraints = [
+            models.UniqueConstraint(fields=["admission"], condition=models.Q(admission__isnull=False) & ~models.Q(status="cancelled"),
+                                    name="uniq_invoice_open_per_admission"),
             models.CheckConstraint(
                 check=models.Q(subtotal__gte=0, tax_amount__gte=0, total_amount__gte=0, paid_amount__gte=0, payer_amount__gte=0),
                 name="invoice_amounts_not_negative"),
@@ -136,6 +138,7 @@ class InvoiceItem(models.Model):
         db_table  = "invoice_item"
         constraints = [
             models.CheckConstraint(check=models.Q(quantity__gt=0, unit_price__gte=0, total__gte=0), name="invoice_item_values_valid"),
+            models.UniqueConstraint(fields=["invoice", "source"], condition=~models.Q(source=""), name="uniq_invoice_item_source"),
         ]
 
     def __str__(self):

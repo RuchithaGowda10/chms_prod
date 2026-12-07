@@ -4,10 +4,14 @@ The bill's automatic lines carry InvoiceItem.source and are rebuilt from the sta
 ("bed:<room type id>", priced by RoomType.bed_charge), the hospital's daily charges for every bed-day ("daily:<service id>", ipd_settings daily_charges),
 one line per medicine issue ("issue:<issue id>", priced by the medicine's own price-list service; a return lowers the issues before it) and one per finished procedure
 ("procedure:<procedure id>"). The source is the only link between a line and what it charges.
-Lines the desk added by hand (no source) are never touched."""
+Lines the desk added by hand (no source) are never touched.
+
+Two requests never update one stay's bill at the same time: every change below runs with the stay's row locked (_lock_stay), and the database
+refuses a second open bill for a stay or a second line with the same source on a bill."""
 import math
 from datetime import datetime, time, timedelta
 
+from django.db import transaction
 from django.utils import timezone
 
 from apps.billing.models import BillingService, Invoice, InvoiceItem
@@ -15,6 +19,12 @@ from apps.billing.services import ZERO, add_line, recompute_invoice_totals
 from apps.hospital_setup.models import Bed, NextNumber, RoomType
 
 BED, DAILY, ISSUE, PROCEDURE = "bed:", "daily:", "issue:", "procedure:"
+
+
+def _lock_stay(db, admission):
+    """Hold the stay's row for the rest of the transaction, so the bill's lines are rebuilt by one request at a time."""
+    from apps.ipd.models import Admission
+    Admission.objects.using(db).select_for_update().filter(pk=admission.pk).values_list("pk", flat=True).first()
 
 
 def stay_invoice(db, admission, user_id=None, create=True):
@@ -130,12 +140,21 @@ def sync_medicine_lines(db, admission, invoice, user_id=None):
 
 
 def charge_procedure(db, procedure, user_id=None):
-    """A finished procedure with a price-list service goes on its bill once: the stay's bill (IP) or the visit's open bill (OP)."""
+    """A finished procedure with a price-list service goes on its bill once: the stay's bill (IP) or the visit's open bill (OP). The procedure's own row is locked by its caller."""
+    source = f"{PROCEDURE}{procedure.pk}"
+    if procedure.service_id is None or procedure.status != "DN":
+        return None
+    with transaction.atomic(using=db):
+        if procedure.is_inpatient:
+            _lock_stay(db, procedure.admission)
+        if InvoiceItem.objects.using(db).filter(source=source).exists():
+            return None
+        return _charge_procedure(db, procedure, source, user_id)
+
+
+def _charge_procedure(db, procedure, source, user_id):
     from apps.billing.services import add_visit_charges
 
-    source = f"{PROCEDURE}{procedure.pk}"
-    if procedure.service_id is None or procedure.status != "DN" or InvoiceItem.objects.using(db).filter(source=source).exists():
-        return None
     if procedure.is_inpatient:
         invoice = stay_invoice(db, procedure.admission, user_id)
         line = add_line(invoice, db, {"quantity": 1, "description": procedure.procedure_name}, procedure.service, user_id)
@@ -153,6 +172,12 @@ def billed_sources(db, sources):
 
 def sync_stay_charges(db, admission, settings, user_id=None, until=None):
     """Bring the stay's automatic lines up to date: bed-days per room type, daily charges, medicine issues. Returns the bill."""
+    with transaction.atomic(using=db):
+        _lock_stay(db, admission)
+        return _sync_stay_charges(db, admission, settings, user_id, until)
+
+
+def _sync_stay_charges(db, admission, settings, user_id, until):
     invoice = stay_invoice(db, admission, user_id)
     if invoice.status == Invoice.STATUS_CANCELLED:
         return invoice
