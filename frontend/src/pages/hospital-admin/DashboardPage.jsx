@@ -132,7 +132,7 @@ export default function DashboardPage() {
     setLoading(true);
     try {
       const [opdRes, statsRes] = await Promise.allSettled([
-        apiClient.get(`${API_ENDPOINTS.OPD.APPOINTMENTS}?date=${TODAY}`),
+        apiClient.get(`${API_ENDPOINTS.OPD.APPOINTMENTS}?date=${TODAY}&page_size=100`),   // every visit today: the totals must not stop at the first page
         apiClient.get(`${API_ENDPOINTS.OPD.STATS}?days=14`),
       ]);
 
