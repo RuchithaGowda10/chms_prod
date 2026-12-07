@@ -131,7 +131,7 @@ export default function VitalsEntryForm({ appointmentId, initial, isMinor = fals
     <form onSubmit={handleSave}>
       <div className="card" style={{ padding: 20, marginBottom: 16 }}>
         <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12 }}>Chief complaint</div>
-        <textarea className="form-input" name="chief_complaint" value={form.chief_complaint} onChange={handleChange}
+        <textarea aria-label="Patient's main complaint in their own words" className="form-input" name="chief_complaint" value={form.chief_complaint} onChange={handleChange}
           placeholder="Patient's main complaint in their own words…" rows={2} style={{ resize: "vertical" }} />
       </div>
 
@@ -141,9 +141,9 @@ export default function VitalsEntryForm({ appointmentId, initial, isMinor = fals
           <div style={{ marginBottom: 16 }}>
             <div style={{ ...labelStyle, marginBottom: 8 }}>{bp.label} ({bp.unit || "mmHg"}){bp.required && <span style={{ color: "var(--color-danger, #c0392b)" }}> *</span>}</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 8, maxWidth: 240 }}>
-              <input className="form-input" type="number" name="systolic_bp" value={form.systolic_bp} onChange={handleChange} placeholder="Systolic" style={{ textAlign: "center" }} />
+              <input aria-label="Systolic" className="form-input" type="number" name="systolic_bp" value={form.systolic_bp} onChange={handleChange} placeholder="Systolic" style={{ textAlign: "center" }} />
               <span style={{ fontWeight: 700, color: "var(--color-text-muted)" }}>/</span>
-              <input className="form-input" type="number" name="diastolic_bp" value={form.diastolic_bp} onChange={handleChange} placeholder="Diastolic" style={{ textAlign: "center" }} />
+              <input aria-label="Diastolic" className="form-input" type="number" name="diastolic_bp" value={form.diastolic_bp} onChange={handleChange} placeholder="Diastolic" style={{ textAlign: "center" }} />
             </div>
             {!bpValid && <div className="field-error" style={{ marginTop: 4 }}>Systolic must be greater than diastolic.</div>}
           </div>

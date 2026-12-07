@@ -616,15 +616,15 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
                     {services.map(s => <option key={s.billing_service_id} value={s.billing_service_id}>{s.name} (₹{s.unit_price})</option>)}
                   </select>
                   {!newItem.service && (
-                    <input style={{ ...inputStyle, marginTop: 6 }} placeholder="Description" value={newItem.description}
+                    <input aria-label="Description" style={{ ...inputStyle, marginTop: 6 }} placeholder="Description" value={newItem.description}
                       onChange={e => setNewItem(f => ({ ...f, description: e.target.value }))} />
                   )}
                 </div>
-                <input style={inputStyle} type="number" min="1" value={newItem.quantity} placeholder="Qty"
+                <input aria-label="Qty" style={inputStyle} type="number" min="1" value={newItem.quantity} placeholder="Qty"
                   onChange={e => setNewItem(f => ({ ...f, quantity: e.target.value }))} />
-                <input style={inputStyle} type="number" min="0" step="0.01" value={newItem.unit_price} placeholder="Price"
+                <input aria-label="Price" style={inputStyle} type="number" min="0" step="0.01" value={newItem.unit_price} placeholder="Price"
                   onChange={e => setNewItem(f => ({ ...f, unit_price: e.target.value }))} />
-                <input style={inputStyle} type="number" min="0" step="0.01" value={newItem.tax_rate} placeholder="Tax %"
+                <input aria-label="Tax %" style={inputStyle} type="number" min="0" step="0.01" value={newItem.tax_rate} placeholder="Tax %"
                   onChange={e => setNewItem(f => ({ ...f, tax_rate: e.target.value }))} />
                 <button type="submit" disabled={addingItem} className="btn-outline btn-sm">
                   {addingItem ? "…" : "+ Add"}

@@ -290,7 +290,7 @@ export function QueuePageContent({ embedded = false }) {
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
             <div style={{ position: "relative", flex: "2 1 260px" }}>
               <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
-              <input className="form-input" style={{ paddingLeft: 30 }}
+              <input aria-label="Search patient, UHID, mobile, doctor, complaint, room, token" className="form-input" style={{ paddingLeft: 30 }}
                 placeholder="Search patient, UHID, mobile, doctor, complaint, room, token…"
                 value={search} onChange={e => setSearch(e.target.value)} />
             </div>

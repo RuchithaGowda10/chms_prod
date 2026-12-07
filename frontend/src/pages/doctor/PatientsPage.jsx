@@ -128,7 +128,7 @@ export default function DoctorPatientsPage() {
                 position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)",
                 display: "inline-flex", color: "var(--color-text-muted)", pointerEvents: "none",
               }}><Search size={16} /></span>
-              <input
+              <input aria-label="Search by name, UHID, or mobile number"
                 type="text"
                 value={query}
                 onChange={e => onQueryChange(e.target.value)}

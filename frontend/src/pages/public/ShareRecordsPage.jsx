@@ -699,7 +699,7 @@ function RecordsView({ token }) {
                 <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16 }}>
                   <label style={{ flex: 1, display: "flex", alignItems: "center", gap: 8, border: `1px solid ${ui.borderStrong}`, borderRadius: 8, padding: "7px 11px", minWidth: 0 }}>
                     <Search size={15} style={{ color: ui.faint, flexShrink: 0 }} />
-                    <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, hospital, doctor, ID"
+                    <input aria-label="Search name, hospital, doctor, ID" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, hospital, doctor, ID"
                       style={{ border: "none", outline: "none", background: "none", width: "100%", fontSize: 13 }} />
                   </label>
                   <div style={{ position: "relative" }}>

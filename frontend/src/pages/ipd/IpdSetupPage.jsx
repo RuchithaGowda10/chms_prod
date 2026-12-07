@@ -151,7 +151,7 @@ function BedsTab({ options }) {
             <option value="">Room…</option>
             {(options.rooms || []).map(r => <option key={r.room_id} value={r.room_id}>{r.name} · {r.room_type} · {r.floor}</option>)}
           </select>
-          <input className="form-input" placeholder="Bed number" value={bed.bed_number} onChange={e => setBed(b => ({ ...b, bed_number: e.target.value }))} />
+          <input aria-label="Bed number" className="form-input" placeholder="Bed number" value={bed.bed_number} onChange={e => setBed(b => ({ ...b, bed_number: e.target.value }))} />
           <button className="btn-primary" disabled={busy || !bed.room || !bed.bed_number.trim()}
             onClick={() => run(() => ipdApi.addBed(bed), () => { setBed(b => ({ ...b, bed_number: "" })); return load(); })}>Add bed</button>
           <span className="ipd-muted">Each active bed counts towards the licence's beds.</span>
@@ -236,7 +236,7 @@ function MedicinesSetup({ options }) {
       <div className="ipd-form">
         <label style={{ gridColumn: "span 2" }}>Name as charted<input className="form-input" value={form.name} onChange={e => set("name", e.target.value)} placeholder="Paracetamol 500 mg tablet" /></label>
         <label>Generic name<input className="form-input" value={form.generic_name} onChange={e => set("generic_name", e.target.value)} /></label>
-        <label>Strength<input className="form-input" value={form.strength} onChange={e => set("strength", e.target.value)} placeholder="500 mg" /></label>
+        <label>Strength<input aria-label="500 mg" className="form-input" value={form.strength} onChange={e => set("strength", e.target.value)} placeholder="500 mg" /></label>
         <label>Form
           <select className="form-input" value={form.form} onChange={e => set("form", e.target.value)}>
             {(options.forms || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -252,7 +252,7 @@ function MedicinesSetup({ options }) {
       </div>
 
       <div className="ipd-toolbar" style={{ marginTop: 14 }}>
-        <input className="form-input" placeholder="Search name, generic or code" value={q} onChange={e => setQ(e.target.value)} />
+        <input aria-label="Search name, generic or code" className="form-input" placeholder="Search name, generic or code" value={q} onChange={e => setQ(e.target.value)} />
       </div>
       <table className="data-table">
         <thead><tr><th>Medicine</th><th>Generic</th><th>Form</th><th>Price</th><th>Tax %</th><th></th></tr></thead>
@@ -351,7 +351,7 @@ function TemplatesTab({ settings, options, onSaved }) {
           {t.sections.map((x, j) => (
             <div key={j} className="ipd-item">
               <header>
-                <input className="form-input" style={{ fontWeight: 600, flex: 1 }} value={x.title} onChange={e => setSection(j, { title: e.target.value })} placeholder="Section title" />
+                <input aria-label="Section title" className="form-input" style={{ fontWeight: 600, flex: 1 }} value={x.title} onChange={e => setSection(j, { title: e.target.value })} placeholder="Section title" />
                 <label style={{ display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" checked={!!x.required} onChange={e => setSection(j, { required: e.target.checked })} /> Required</label>
                 <button className="btn-outline ipd-btn-sm" disabled={j === 0} onClick={() => move(j, -1)}>↑</button>
                 <button className="btn-outline ipd-btn-sm" disabled={j === t.sections.length - 1} onClick={() => move(j, 1)}>↓</button>

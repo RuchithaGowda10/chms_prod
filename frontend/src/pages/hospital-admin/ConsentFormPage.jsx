@@ -135,7 +135,7 @@ function QuestionRow({ q, index, first, last, open, onToggle, onChange, onMove, 
       {open && (
         <div style={{ padding: "6px 20px 20px 51px", borderTop: "1px solid var(--color-border)" }}>
           <div style={{ height: 14 }} />
-          <Field name="What the patient agrees to"><textarea className="form-input" rows={2} value={q.text} onChange={(e) => onChange({ text: e.target.value })} placeholder="I agree that…" /></Field>
+          <Field name="What the patient agrees to"><textarea aria-label="I agree that" className="form-input" rows={2} value={q.text} onChange={(e) => onChange({ text: e.target.value })} placeholder="I agree that…" /></Field>
           <Field name="Personal data it covers"><textarea className="form-input" rows={2} value={q.data} onChange={(e) => onChange({ data: e.target.value })} /></Field>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20 }}>
             <Field name="Purpose"><textarea className="form-input" rows={2} value={q.purpose} onChange={(e) => onChange({ purpose: e.target.value })} /></Field>

@@ -483,7 +483,7 @@ export default function PatientDoctorProfilePage() {
                   <div style={{ fontSize: "var(--font-size-sm)", fontWeight: 700, color: "var(--color-primary-text, var(--color-primary))" }}>
                     Add patient details
                   </div>
-                  <input
+                  <input aria-label="Full name"
                     className="form-input" placeholder="Full name"
                     value={memberForm.full_name}
                     onChange={e => setMemberForm(f => ({ ...f, full_name: e.target.value }))}

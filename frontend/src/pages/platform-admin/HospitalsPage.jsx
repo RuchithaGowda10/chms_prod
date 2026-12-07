@@ -109,7 +109,7 @@ export default function HospitalsPage() {
     <AppShell>
       <PageShell title="Hospitals">
         <div style={{ display: "flex", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
-          <input
+          <input aria-label="Search hospitals"
             value={search} onChange={e => setSearch(e.target.value)}
             placeholder="Search hospitals…"
             style={{

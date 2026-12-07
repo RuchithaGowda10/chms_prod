@@ -96,7 +96,7 @@ export function FavouritesBar({ currentItems, onApply, disabled }) {
       {!disabled && (
         namingOpen ? (
           <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-            <input
+            <input aria-label="Bundle name — e.g. Fever Bundle"
               className="form-input" value={name} onChange={e => setName(e.target.value)}
               placeholder="Bundle name — e.g. Fever Bundle" style={{ fontSize: 12, flex: 1 }}
               autoFocus

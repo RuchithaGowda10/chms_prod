@@ -114,7 +114,7 @@ export default function UsersPage() {
     <AppShell>
       <PageShell title="Users">
         <div style={{ display: "flex", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
-          <input
+          <input aria-label="Search name or email"
             value={search} onChange={e => setSearch(e.target.value)}
             placeholder="Search name or email…"
             style={{

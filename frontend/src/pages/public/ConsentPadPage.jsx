@@ -180,7 +180,7 @@ export default function ConsentPadPage() {
             <label style={{ display: "block", fontSize: 13, fontWeight: 600, marginBottom: 5 }}>{L.guardian_name_label}</label>
             <input style={{ ...input, marginBottom: 12 }} value={guardian.name} onChange={(e) => setGuardian({ ...guardian, name: e.target.value })} autoComplete="name" />
             <label style={{ display: "block", fontSize: 13, fontWeight: 600, marginBottom: 5 }}>{L.guardian_relation_label}</label>
-            <input style={input} value={guardian.relation} onChange={(e) => setGuardian({ ...guardian, relation: e.target.value })} placeholder="Mother, father, legal guardian…" />
+            <input aria-label="Mother, father, legal guardian" style={input} value={guardian.relation} onChange={(e) => setGuardian({ ...guardian, relation: e.target.value })} placeholder="Mother, father, legal guardian…" />
           </section>
         )}
 

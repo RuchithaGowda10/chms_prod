@@ -205,9 +205,9 @@ function ProvisionModal({ onClose, onProvisioned }) {
                 </label>
                 {form.solo_practitioner && (
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 6 }}>
-                    <input style={inputStyle(false)} value={form.admin_first_name}
+                    <input aria-label="Doctor's first name" style={inputStyle(false)} value={form.admin_first_name}
                       onChange={e => set("admin_first_name", e.target.value)} placeholder="Doctor's first name" />
-                    <input style={inputStyle(false)} value={form.admin_last_name}
+                    <input aria-label="Last name" style={inputStyle(false)} value={form.admin_last_name}
                       onChange={e => set("admin_last_name", e.target.value)} placeholder="Last name" />
                   </div>
                 )}
@@ -217,13 +217,13 @@ function ProvisionModal({ onClose, onProvisioned }) {
                 <label style={labelStyle}>Licence</label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                   <div>
-                    <input style={inputStyle(!!errors.max_users)} type="number" min={1} required
+                    <input aria-label="Users *" style={inputStyle(!!errors.max_users)} type="number" min={1} required
                       value={form.max_users} onChange={e => set("max_users", e.target.value)} placeholder="Users *" />
                     <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>Every staff login, the admin included.</div>
                     {errors.max_users && <div style={{ color: "var(--color-error)", fontSize: 12, marginTop: 4 }}>{errors.max_users}</div>}
                   </div>
                   <div>
-                    <input style={inputStyle(!!errors.max_branches)} type="number" min={1} required
+                    <input aria-label="Branches" style={inputStyle(!!errors.max_branches)} type="number" min={1} required
                       value={form.max_branches} onChange={e => set("max_branches", e.target.value)} placeholder="Branches" />
                     <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>Branches</div>
                   </div>
@@ -235,7 +235,7 @@ function ProvisionModal({ onClose, onProvisioned }) {
                 </label>
                 {form.ipd_enabled && (
                   <div style={{ marginTop: 6 }}>
-                    <input style={inputStyle(!!errors.max_beds)} type="number" min={1} required
+                    <input aria-label="Number of beds *" style={inputStyle(!!errors.max_beds)} type="number" min={1} required
                       value={form.max_beds} onChange={e => set("max_beds", e.target.value)} placeholder="Number of beds *" />
                     {errors.max_beds && <div style={{ color: "var(--color-error)", fontSize: 12, marginTop: 4 }}>{errors.max_beds}</div>}
                   </div>
@@ -617,7 +617,7 @@ export default function DashboardPage() {
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
           <div style={{ position: "relative", flex: "1 1 220px" }}>
             <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
-            <input
+            <input aria-label="Search hospitals"
               value={search} onChange={e => setSearch(e.target.value)}
               placeholder="Search hospitals…"
               style={{

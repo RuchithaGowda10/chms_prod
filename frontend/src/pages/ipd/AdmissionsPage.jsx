@@ -129,7 +129,7 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
         ) : (
           <Field label="Find the patient" hint="Name, mobile or UHID" wide>
             <div>
-              <input value={q} onChange={e => setQ(e.target.value)} placeholder="Type at least 2 letters" />
+              <input aria-label="Type at least 2 letters" value={q} onChange={e => setQ(e.target.value)} placeholder="Type at least 2 letters" />
               {found.slice(0, 8).map(p => (
                 <button key={p.patient_id} type="button" className="ipd-item" style={{ display: "block", width: "100%", textAlign: "left", marginTop: 6, cursor: "pointer" }} onClick={() => setPatient(p)}>
                   <b>{p.full_name}</b> <span className="ipd-muted">· {p.uhid} · {p.mobile || ""}</span>

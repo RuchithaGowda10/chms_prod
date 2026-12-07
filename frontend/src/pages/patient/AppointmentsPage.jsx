@@ -905,7 +905,7 @@ export default function PatientAppointmentsPage() {
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <div style={{ position: "relative", flex: "1 1 220px", minWidth: 200 }}>
                   <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
-                  <input
+                  <input aria-label="Search by doctor, hospital or reason"
                     type="text" className="form-input" placeholder="Search by doctor, hospital or reason…"
                     value={search} onChange={e => setSearch(e.target.value)}
                     style={{ width: "100%", boxSizing: "border-box", paddingLeft: 32 }}

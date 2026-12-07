@@ -123,7 +123,7 @@ export default function PatientHospitalDoctorsPage() {
               <Search size={16} style={{
                 position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)",
               }} />
-              <input
+              <input aria-label="Search doctors by name, specialization, or condition"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Search doctors by name, specialization, or condition"

@@ -268,7 +268,7 @@ function OrderDialog({ stay, options, onClose, onDone }) {
           </select>
         </Field>
         {!form.medicine && <Field label="Medicine" wide><input value={form.drug_name} onChange={e => set("drug_name", e.target.value)} /></Field>}
-        <Field label="Dose" required><input value={form.dosage} onChange={e => set("dosage", e.target.value)} placeholder="1 tab, 500 mg, 5 ml" /></Field>
+        <Field label="Dose" required><input aria-label="1 tab, 500 mg, 5 ml" value={form.dosage} onChange={e => set("dosage", e.target.value)} placeholder="1 tab, 500 mg, 5 ml" /></Field>
         <Field label="How often">
           <select value={form.frequency} onChange={e => set("frequency", e.target.value)}>
             {(options?.frequencies || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -407,7 +407,7 @@ function LabOrderDialog({ stay, tests, onClose, onDone }) {
       footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Cancel</button>
                <button className="btn-primary ad-btn" disabled={busy || picked.size === 0}
                  onClick={() => act(() => ipdApi.orderLab(stay.admission_id, { ...form, tests: [...picked] }), onDone)}>Order {picked.size || ""}</button></>}>
-      <Field label="Find a test"><input className="form-input" value={find} onChange={e => setFind(e.target.value)} placeholder="Name or code" /></Field>
+      <Field label="Find a test"><input aria-label="Name or code" className="form-input" value={find} onChange={e => setFind(e.target.value)} placeholder="Name or code" /></Field>
       <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--color-border)", borderRadius: 8, padding: 6, marginBottom: 10 }}>
         {shown.length === 0 && <div className="ipd-muted">No lab tests set up.</div>}
         {shown.map(t => (

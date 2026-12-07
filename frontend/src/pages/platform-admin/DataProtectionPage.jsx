@@ -69,7 +69,7 @@ function PatientRequests() {
                 <div style={{ padding: "8px 10px", borderRadius: 10, background: "var(--color-primary-light, #e9f1ec)", whiteSpace: "pre-wrap" }}><b>Your reply, {when(r.responded_at)}:</b> {r.response}</div>
               ) : (
                 <div>
-                  <textarea rows={3} maxLength={2000} placeholder="Write the reply the patient will see" value={drafts[r.id] || ""} onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: e.target.value }))}
+                  <textarea aria-label="Write the reply the patient will see" rows={3} maxLength={2000} placeholder="Write the reply the patient will see" value={drafts[r.id] || ""} onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: e.target.value }))}
                     style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: "1.5px solid var(--color-border-strong, #b8c2bd)", borderRadius: 10, font: "inherit", resize: "vertical" }} />
                   <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
                     <button type="button" className="btn-primary" onClick={() => reply(r)} disabled={busy === r.id || (drafts[r.id] || "").trim().length < 3} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Send size={15} /> {busy === r.id ? "Sending…" : "Send reply"}</button>

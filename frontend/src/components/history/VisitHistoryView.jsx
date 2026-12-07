@@ -222,7 +222,7 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ position: "relative", flex: "1 1 260px" }}>
             <Search size={15} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
-            <input
+            <input aria-label="Search by patient name, UHID, or AWPID"
               value={patient}
               onChange={e => setPatient(e.target.value)}
               placeholder="Search by patient name, UHID, or AWPID…"

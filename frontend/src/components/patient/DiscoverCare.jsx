@@ -127,11 +127,11 @@ export default function DiscoverCare({ q, setQ, spec, setSpec, tab, setTab }) {
               <>
                 <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)" }}>
                   Min. experience (yrs)
-                  <input type="number" min="0" max="60" value={minExp} onChange={e => setMinExp(e.target.value)} placeholder="Any" style={{ ...input, width: 84 }} />
+                  <input aria-label="Any" type="number" min="0" max="60" value={minExp} onChange={e => setMinExp(e.target.value)} placeholder="Any" style={{ ...input, width: 84 }} />
                 </label>
                 <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--font-size-sm)", color: "var(--color-text-secondary)" }}>
                   Max. fee (₹)
-                  <input type="number" min="0" value={maxFee} onChange={e => setMaxFee(e.target.value)} placeholder="Any" style={{ ...input, width: 96 }} />
+                  <input aria-label="Any" type="number" min="0" value={maxFee} onChange={e => setMaxFee(e.target.value)} placeholder="Any" style={{ ...input, width: 96 }} />
                 </label>
               </>
             )}

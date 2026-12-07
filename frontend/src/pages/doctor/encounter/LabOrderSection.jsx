@@ -65,7 +65,7 @@ export function LabOrderSection({ encounterId, isClosed }) {
                 <select className="form-input" value={urgency} onChange={(e) => setUrgency(e.target.value)} aria-label="Urgency" style={{ maxWidth: 130 }}>
                   <option value="routine">Routine</option><option value="urgent">Urgent</option>
                 </select>
-                <input className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes for the lab (optional)" />
+                <input aria-label="Notes for the lab (optional)" className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes for the lab (optional)" />
               </div>
               <button type="button" className="btn-primary" onClick={order} disabled={busy} style={{ fontSize: 13, padding: "6px 14px" }}>
                 {busy ? "Ordering…" : `Order and add ₹${total} to the bill`}

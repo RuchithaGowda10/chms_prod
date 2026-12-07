@@ -221,7 +221,7 @@ export function DropdownListEditor({
             onChange={e => setForm(f => ({ ...f, [identityField]: e.target.value }))}
           />
           {identityField === "value" && (
-            <input
+            <input aria-label="Label"
               style={{ ...inputStyle, width: 140 }}
               placeholder="Label"
               value={form.label || ""}

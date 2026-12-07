@@ -751,7 +751,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                         NICU ADMISSION
                       </label>
                       {bhForm.nicu_admission && (
-                        <input type="number" className="form-input" placeholder="Days in NICU" value={bhForm.nicu_days}
+                        <input aria-label="Days in NICU" type="number" className="form-input" placeholder="Days in NICU" value={bhForm.nicu_days}
                           onChange={e => updBhForm("nicu_days", e.target.value)}
                           style={{ width: "100%", boxSizing: "border-box", fontSize: 12 }} />
                       )}

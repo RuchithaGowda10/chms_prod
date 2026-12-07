@@ -75,7 +75,7 @@ export function FollowUpModal({ enc, encounterId, refetch, onClose }) {
               <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 4 }}>Patient wants a follow-up — ask a nurse to book it</div>
               <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>A nurse will see this on their worklist and coordinate the actual appointment with the patient/front desk.</div>
               {mode === "nurse" && (
-                <input
+                <input aria-label="Optional note for the nurse (e.g. 'in 2 weeks, after repeat labs')"
                   className="form-input" style={{ marginTop: 10 }}
                   placeholder="Optional note for the nurse (e.g. 'in 2 weeks, after repeat labs')"
                   value={note} onChange={(e) => setNote(e.target.value)}
@@ -94,7 +94,7 @@ export function FollowUpModal({ enc, encounterId, refetch, onClose }) {
               <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 4 }}>Not sure yet — just send a reminder</div>
               <div style={{ fontSize: 12, color: "var(--color-text-muted)" }}>The patient gets a reminder to book when it's due; they or front desk book it later.</div>
               {mode === "reminder" && (
-                <input
+                <input aria-label="Days from now"
                   className="form-input" type="number" min="1" style={{ marginTop: 10, maxWidth: 160 }}
                   placeholder="Days from now"
                   value={days} onChange={(e) => setDays(e.target.value)}

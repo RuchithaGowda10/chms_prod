@@ -120,9 +120,9 @@ function OverviewTab({ hospital, overview, onChanged }) {
                 Coordinates <span style={{ fontWeight: 400, color: "var(--color-text-muted)" }}>(powers "hospitals near me" on the patient app)</span>
               </label>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input style={inputStyle} type="number" step="any" placeholder="Latitude"
+                <input aria-label="Latitude" style={inputStyle} type="number" step="any" placeholder="Latitude"
                   value={form.latitude} onChange={e => set("latitude", e.target.value)} />
-                <input style={inputStyle} type="number" step="any" placeholder="Longitude"
+                <input aria-label="Longitude" style={inputStyle} type="number" step="any" placeholder="Longitude"
                   value={form.longitude} onChange={e => set("longitude", e.target.value)} />
                 <button
                   type="button"

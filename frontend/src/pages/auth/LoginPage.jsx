@@ -470,7 +470,7 @@ export default function LoginPage() {
 
                 <label style={labelStyle}>Username or Email</label>
                 <Field icon={IconUser} error={fieldErrors.username}>
-                  <input style={bareInput} value={platUsername}
+                  <input aria-label="admin or admin@example.com" style={bareInput} value={platUsername}
                     onChange={e => setPlatUsername(e.target.value)}
                     placeholder="admin or admin@example.com" required autoComplete="username" />
                 </Field>

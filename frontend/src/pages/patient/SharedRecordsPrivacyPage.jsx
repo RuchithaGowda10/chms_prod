@@ -440,7 +440,7 @@ export default function SharedRecordsPrivacyPage() {
               </select>
               <label style={{ position: "relative", flex: "1 1 160px", minWidth: 140, marginLeft: "auto" }}>
                 <Search size={13} style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="form-input" style={{ fontSize: "var(--font-size-sm)", padding: "7px 10px 7px 28px", width: "100%" }} />
+                <input aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="form-input" style={{ fontSize: "var(--font-size-sm)", padding: "7px 10px 7px 28px", width: "100%" }} />
               </label>
               <button className="btn-outline" style={{ fontSize: "var(--font-size-sm)", padding: "6px 10px" }} onClick={load}><RotateCw size={12} /></button>
             </div>

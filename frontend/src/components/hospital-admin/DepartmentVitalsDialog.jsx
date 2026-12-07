@@ -103,12 +103,12 @@ export default function DepartmentVitalsDialog({ department, onClose }) {
                       : it.type === "integer" || it.type === "decimal" ? (
                         <div style={{ display: "grid", gridTemplateColumns: "auto auto", gap: 4, alignItems: "center", fontSize: 12 }}>
                           <span>Allowed</span>
-                          <span><input className="form-input" style={small} type="number" step="any" value={it.min ?? ""} onChange={(e) => update(n, { min: e.target.value })} placeholder="min" /> – <input className="form-input" style={small} type="number" step="any" value={it.max ?? ""} onChange={(e) => update(n, { max: e.target.value })} placeholder="max" /></span>
+                          <span><input aria-label="min" className="form-input" style={small} type="number" step="any" value={it.min ?? ""} onChange={(e) => update(n, { min: e.target.value })} placeholder="min" /> – <input aria-label="max" className="form-input" style={small} type="number" step="any" value={it.max ?? ""} onChange={(e) => update(n, { max: e.target.value })} placeholder="max" /></span>
                           <span>Normal</span>
-                          <span><input className="form-input" style={small} type="number" step="any" value={it.normalLow ?? it.normal?.[0] ?? ""} onChange={(e) => update(n, { normalLow: e.target.value })} placeholder="low" /> – <input className="form-input" style={small} type="number" step="any" value={it.normalHigh ?? it.normal?.[1] ?? ""} onChange={(e) => update(n, { normalHigh: e.target.value })} placeholder="high" /></span>
+                          <span><input aria-label="low" className="form-input" style={small} type="number" step="any" value={it.normalLow ?? it.normal?.[0] ?? ""} onChange={(e) => update(n, { normalLow: e.target.value })} placeholder="low" /> – <input aria-label="high" className="form-input" style={small} type="number" step="any" value={it.normalHigh ?? it.normal?.[1] ?? ""} onChange={(e) => update(n, { normalHigh: e.target.value })} placeholder="high" /></span>
                         </div>
                       ) : it.type === "choice" ? (
-                        <input className="form-input" value={it.choicesText ?? (it.choices || []).join(", ")} placeholder="Alert, Voice, Pain, Unresponsive" onChange={(e) => update(n, { choicesText: e.target.value })} />
+                        <input aria-label="Alert, Voice, Pain, Unresponsive" className="form-input" value={it.choicesText ?? (it.choices || []).join(", ")} placeholder="Alert, Voice, Pain, Unresponsive" onChange={(e) => update(n, { choicesText: e.target.value })} />
                       ) : <span className="br-muted">—</span>}
                   </td>
                   <td style={cell}><input type="checkbox" checked={!!it.required} onChange={(e) => update(n, { required: e.target.checked })} aria-label={`${it.label} required`} /></td>

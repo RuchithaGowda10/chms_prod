@@ -231,7 +231,7 @@ export default function QuickRegisterModal({ open, onClose, onRegistered, branch
                   {formatAgeYM(knownDob) || "—"}
                 </div>
               ) : (
-                <input className="form-input" type="number" min="0" max="120" value={age}
+                <input aria-label="Years" className="form-input" type="number" min="0" max="120" value={age}
                   onChange={e => setAge(e.target.value)} placeholder="Years" />
               )}
             </div>

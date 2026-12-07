@@ -36,7 +36,7 @@ export function DiagnosisSearch({ onAdd, disabled, chiefComplaint, existingCodes
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <input
+      <input aria-label="Search ICD-10 code or description"
         className="form-input"
         disabled={disabled}
         value={q}

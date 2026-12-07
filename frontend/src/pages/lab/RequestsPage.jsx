@@ -66,10 +66,10 @@ function ReportDialog({ req, onClose, onDone }) {
       </div>
       {items.map((it, i) => (
         <div key={i} style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1.4fr auto auto", gap: 8, marginBottom: 6, alignItems: "center" }}>
-          <input style={field} placeholder="Parameter" value={it.parameter_name} onChange={(e) => setItem(i, "parameter_name", e.target.value)} />
-          <input style={field} placeholder="Value" value={it.result_value} onChange={(e) => setItem(i, "result_value", e.target.value)} />
-          <input style={field} placeholder="Unit" value={it.unit} onChange={(e) => setItem(i, "unit", e.target.value)} />
-          <input style={field} placeholder="Reference range" value={it.reference_range} onChange={(e) => setItem(i, "reference_range", e.target.value)} />
+          <input aria-label="Parameter" style={field} placeholder="Parameter" value={it.parameter_name} onChange={(e) => setItem(i, "parameter_name", e.target.value)} />
+          <input aria-label="Value" style={field} placeholder="Value" value={it.result_value} onChange={(e) => setItem(i, "result_value", e.target.value)} />
+          <input aria-label="Unit" style={field} placeholder="Unit" value={it.unit} onChange={(e) => setItem(i, "unit", e.target.value)} />
+          <input aria-label="Reference range" style={field} placeholder="Reference range" value={it.reference_range} onChange={(e) => setItem(i, "reference_range", e.target.value)} />
           <label style={{ display: "inline-flex", gap: 4, alignItems: "center", fontSize: "var(--font-size-sm)" }}><input type="checkbox" checked={it.is_abnormal} onChange={(e) => setItem(i, "is_abnormal", e.target.checked)} /> Abnormal</label>
           <button type="button" className="btn-outline" style={small} onClick={() => setItems((l) => l.filter((_, n) => n !== i))} aria-label="Remove this value">✕</button>
         </div>

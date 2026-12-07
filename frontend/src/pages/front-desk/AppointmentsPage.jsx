@@ -567,7 +567,7 @@ export function AppointmentsPageContent({ embedded = false }) {
               <div style={{ display: "flex", gap: 10, flex: "1 1 380px", justifyContent: "flex-end", flexWrap: "wrap" }}>
                 <div style={{ position: "relative", flex: "1 1 220px", maxWidth: 280 }}>
                   <Search size={14} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--color-text-muted)" }} />
-                  <input className="form-input" style={{ width: "100%", boxSizing: "border-box", paddingLeft: 32, fontSize: 13, fontWeight: 600 }}
+                  <input aria-label="Search doctor by name" className="form-input" style={{ width: "100%", boxSizing: "border-box", paddingLeft: 32, fontSize: 13, fontWeight: 600 }}
                     placeholder="Search doctor by name…"
                     value={doctorQuery} onChange={e => setDoctorQuery(e.target.value)} />
                 </div>
