@@ -533,6 +533,7 @@ export function AppShell({ children }) {
 
   return (
     <div style={{ display: "flex", height: "100vh", overflow: "hidden", background: "var(--color-bg)" }}>
+      <a href="#main-content" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to main content</a>
 
       {/* ── Sidebar ──────────────────────────────────────────────────────── */}
       {isMobile && drawerOpen && <div onClick={() => setDrawerOpen(false)} aria-hidden="true" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 40 }} />}
@@ -720,7 +721,7 @@ export function AppShell({ children }) {
         )}
 
         {/* Page content */}
-        <main style={{ flex: 1, overflowY: "auto", background: "var(--color-bg)" }}>
+        <main id="main-content" tabIndex={-1} style={{ flex: 1, overflowY: "auto", background: "var(--color-bg)", outline: "none" }}>
           {children}
         </main>
       </div>

@@ -596,3 +596,7 @@ html.portal-patient .profile-edit-input:not(:focus) { border-color: var(--color-
     grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)) !important;
   }
 }
+
+/* Keyboard users can jump past the menu straight to the page */
+.skip-link { position: absolute; left: 12px; top: -60px; z-index: 1000; padding: 10px 16px; border-radius: 10px; background: var(--color-surface); color: var(--color-text); font-weight: 600; box-shadow: var(--shadow-dropdown); }
+.skip-link:focus { top: 12px; text-decoration: none; }
