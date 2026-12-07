@@ -86,8 +86,23 @@ def _when(value):
     return value.isoformat() if value else None
 
 
+# A staff member's name lives on their login in the shared database: one query each. Lists name the same few people many times
+# (every note, dose, reading), so names are kept for a minute here instead of being read again for every row.
+_NAMES = {}
+_NAME_SECONDS = 60
+
+
 def _staff_name(staff):
-    return staff.get_full_name() if staff else ""
+    if not staff:
+        return ""
+    import time
+    key, now = str(staff.user_id), time.monotonic()
+    hit = _NAMES.get(key)
+    if hit and now - hit[1] < _NAME_SECONDS:
+        return hit[0]
+    name = staff.get_full_name()
+    _NAMES[key] = (name, now)
+    return name
 
 
 def _patient_rows(patients):
@@ -236,8 +251,11 @@ class OptionsView(IPDView):
         from apps.billing.models import BillingService
         from apps.hospital_setup.models import RoomType
         from apps.hospital_setup.rbac import role_q
-        staff = lambda role: [{"staff_id": s.pk, "name": s.get_full_name()}
-                              for s in StaffUser.objects.using(db).filter(role_q(role), is_active=True).order_by("first_name", "last_name")]
+        from apps.hospital_setup.staff_services import attach_logins
+        # names are on the logins (shared database), so load them in one query and sort here
+        staff = lambda role: sorted(({"staff_id": s.pk, "name": s.get_full_name()}
+                                     for s in attach_logins(StaffUser.objects.using(db).filter(role_q(role), is_active=True))),
+                                    key=lambda row: row["name"].lower())
         places = BranchDepartment.objects.using(db).filter(is_active=True, department__is_active=True).select_related("branch", "department")
         return success(data={
             "departments": [{"branch_department_id": p.pk, "name": p.department.name, "branch_id": p.branch_id, "branch": p.branch.name} for p in places],
@@ -377,18 +395,20 @@ class WardListView(IPDView):
         from apps.hospital_setup.room_utils import block_json, room_blocks, ward_nurses
         db = request.hospital_db
         now = timezone.localtime()
-        rooms = _in_branch(request, Room.objects.using(db), ROOM_BRANCH).filter(r_beds__isnull=False, is_active=True).distinct().select_related("floor")
+        from collections import Counter
+        from apps.hospital_setup.rbac import role_q
+        rooms = list(_in_branch(request, Room.objects.using(db), ROOM_BRANCH).filter(r_beds__isnull=False, is_active=True).distinct()
+                     .select_related("floor", "room_type"))
+        # the counts and the nurse list once for all rooms, not once per room
+        beds_in = Counter(Bed.objects.using(db).filter(room__in=rooms, is_active=True).values_list("room_id", flat=True))
+        busy_in = Counter(Admission.objects.using(db).filter(bed__room__in=rooms, bed__is_active=True).values_list("bed__room_id", flat=True))
+        nurse_ids = set(StaffUser.objects.using(db).filter(role_q("nurse")).values_list("pk", flat=True))
         out = []
         for room in rooms:
-            beds = list(room.r_beds.using(db).filter(is_active=True))
-            busy = Admission.objects.using(db).filter(bed__in=beds).count()
-            nurse_ids = set(StaffUser.objects.using(db).filter(pk__in=[b["doctor_id"] for b in room_blocks(db, room_id=room.pk)])
-                            .values_list("pk", flat=True))
-            from apps.hospital_setup.rbac import role_q
-            nurse_ids &= set(StaffUser.objects.using(db).filter(role_q("nurse")).values_list("pk", flat=True))
+            blocks = room_blocks(db, room_id=room.pk)
             out.append({"room_id": room.pk, "name": room.name, "room_type_id": room.room_type_id, "room_type": room.room_type.name, "floor": room.floor.name,
-                        "branch_id": room.floor.branch_id, "beds": len(beds), "occupied": busy, "nurses_now": [{"staff_id": n.pk, "name": _staff_name(n)} for n in ward_nurses(db, room.pk, now)],
-                        "shifts": [block_json(db, b) for b in room_blocks(db, room_id=room.pk) if b["doctor_id"] in nurse_ids]})
+                        "branch_id": room.floor.branch_id, "beds": beds_in[room.pk], "occupied": busy_in[room.pk], "nurses_now": [{"staff_id": n.pk, "name": _staff_name(n)} for n in ward_nurses(db, room.pk, now)],
+                        "shifts": [block_json(db, b) for b in blocks if b["doctor_id"] in nurse_ids]})
         return success(data=out)
 
     def post(self, request):
