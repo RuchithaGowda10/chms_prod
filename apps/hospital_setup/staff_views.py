@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
 
-from core.api.permissions import IsHospitalAdmin, IsHospitalStaff, IsDoctor, RequireFeature
+from core.api.permissions import IsHospitalAdmin, IsHospitalStaff, IsDoctor
 from core.api.response import success, created, error, not_found
 from core.api.pagination import paginate_list, paginate_queryset
 from core.validation import validate_data_uri, FileValidationError
@@ -147,12 +147,11 @@ class StaffInviteView(APIView):
 
         from apps.hospital_master.models import Hospital
         from apps.hospital_master.services import check_limit, LimitCheckFailed
-        resource = "doctors" if is_doctor else "staff"
         try:
             hospital = Hospital.objects.using("default").get(pk=request.hospital_id)
-            check_limit(hospital, db, resource)
+            check_limit(hospital, db, "users")
         except Hospital.DoesNotExist:
-            return error("Unable to verify your plan limits right now. Please try again shortly.", status=503)
+            return error("Unable to verify your licence right now. Please try again shortly.", status=503)
         except LimitCheckFailed as exc:
             return error(exc.message, status=exc.status)
 
@@ -335,23 +334,6 @@ class StaffDetailView(APIView):
             new_group, problem = _group_for(request.hospital_db, d["role"], d.get("custom_role_id"))
             if problem:
                 return error(problem, errors={"custom_role_id": "Invalid."})
-
-        # A role change that crosses the doctor / non-doctor line moves this
-        if new_group is not None and staff.is_active and new_group.pk != staff.user_group_id:
-            old_is_doctor = staff.get_role() in (ROLE_DOCTOR, ROLE_ALL)
-            new_is_doctor = new_group.role in (ROLE_DOCTOR, ROLE_ALL)
-            old_resource = "doctors" if old_is_doctor else "staff"
-            new_resource = "doctors" if new_is_doctor else "staff"
-            if new_resource != old_resource:
-                from apps.hospital_master.models import Hospital
-                from apps.hospital_master.services import check_limit, LimitCheckFailed
-                try:
-                    hospital = Hospital.objects.using("default").get(pk=request.hospital_id)
-                    check_limit(hospital, request.hospital_db, new_resource)
-                except Hospital.DoesNotExist:
-                    return error("Unable to verify your plan limits right now. Please try again shortly.", status=503)
-                except LimitCheckFailed as exc:
-                    return error(exc.message, status=exc.status)
 
         # employee_id is deliberately NOT in this list — it's auto-generated
         if not staff.employee_id:
@@ -549,14 +531,16 @@ class PermissionListView(APIView):
     permission_classes = [IsAuthenticated, IsHospitalAdmin]
 
     def get(self, request):
-        return success(data=[{"id": module, "code": module, "description": header} for module, (header, _roles) in MODULE_HEADERS.items()])
+        ipd = getattr(getattr(request.user, "subscription", None), "ipd_enabled", False)    # IPD is offered only when the licence includes it
+        return success(data=[{"id": module, "code": module, "description": header} for module, (header, _roles) in MODULE_HEADERS.items()
+                             if module != "ipd" or ipd])
 
 
 class RoleListCreateView(APIView):
     """GET /api/v1/org/roles/ — every user group with its role and modules; POST creates one."""
     def get_permissions(self):
         if self.request.method == "POST":
-            return [IsAuthenticated(), IsHospitalAdmin(), RequireFeature("feat_custom_roles")()]
+            return [IsAuthenticated(), IsHospitalAdmin()]
         return [IsAuthenticated(), IsHospitalAdmin()]
 
     def get(self, request):
@@ -583,7 +567,7 @@ class RoleListCreateView(APIView):
 
 class RoleDetailView(APIView):
     """PATCH/DELETE /api/v1/org/roles/{id}/ — rename, change the role or modules, switch off, or delete a user group."""
-    permission_classes = [IsAuthenticated, IsHospitalAdmin, RequireFeature("feat_custom_roles")]
+    permission_classes = [IsAuthenticated, IsHospitalAdmin]
 
     def _get(self, request, pk):
         return UserGroup.objects.using(request.hospital_db).filter(pk=pk).first()

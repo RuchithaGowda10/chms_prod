@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import "../../styles/admin-ui.css";
 
-const EMPTY_ROOM = { branch: "", floor_obj: "", name: "", room_type: "consultation", department: "" };
+const EMPTY_ROOM = { branch: "", floor_obj: "", name: "", room_type: "", department: "" };
 const EMPTY_FLOOR = { branch: "", name: "", level: "0" };
 
 // Room Type is a single hospital-configurable catalog (billing.OptionList,
@@ -32,10 +32,10 @@ const TYPE_COLOR_PALETTE = [
   { bg: "#fde8ef", text: "#e11d48" },
   { bg: "#e3f7f7", text: "#0d9488" },
 ];
-function roomTypeMeta(value, options) {
-  const idx = options.findIndex(t => t.value === value);
+function roomTypeMeta(id, options, fallback) {
+  const idx = options.findIndex(t => String(t.list_item_id) === String(id));
   const opt = idx >= 0 ? options[idx] : null;
-  const label = opt ? opt.label : (value || "—");
+  const label = opt ? opt.name : (fallback || "—");
   const color = TYPE_COLOR_PALETTE[(idx >= 0 ? idx : 0) % TYPE_COLOR_PALETTE.length];
   return { label, ...color };
 }
@@ -323,7 +323,7 @@ function RoomForm({ branches, floors, roomTypes, departments, initial, onSave, o
         <Field label="Room Number / Name *" value={form.name} onChange={set("name")} placeholder="e.g. OPD-01, Ward 1, ICU-A" required />
       </div>
       <Select label="Room Type *" value={form.room_type} onChange={set("room_type")}
-        options={roomTypes.map(t => ({ value: t.value, label: t.label }))}
+        options={roomTypes.map(t => ({ value: String(t.list_item_id), label: t.name }))}
         hint={roomTypes.length === 0 ? "No room types configured yet." : undefined} required />
       <Select label="Department (optional)" value={form.department} onChange={set("department")}
         options={departments.map(d => ({ value: String(d.department_id), label: d.name }))}
@@ -346,15 +346,15 @@ function RoomsTable({ rooms, roomTypes, onEdit, onDeactivate }) {
     const q = search.trim().toLowerCase();
     return rooms.filter(r => {
       if (q) {
-        const typeLabel = roomTypeMeta(r.room_type, roomTypes).label.toLowerCase();
+        const typeLabel = (r.room_type_name || "").toLowerCase();
         if (!r.name.toLowerCase().includes(q) && !typeLabel.includes(q)) return false;
       }
-      if (typeFilter && r.room_type !== typeFilter) return false;
+      if (typeFilter && String(r.room_type) !== typeFilter) return false;
       if (activeFilter === "active" && !r.is_active) return false;
       if (activeFilter === "inactive" && r.is_active) return false;
       return true;
     });
-  }, [rooms, roomTypes, search, typeFilter, activeFilter]);
+  }, [rooms, search, typeFilter, activeFilter]);
 
   useEffect(() => { setPage(1); }, [search, typeFilter, activeFilter, rooms.length]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -365,7 +365,7 @@ function RoomsTable({ rooms, roomTypes, onEdit, onDeactivate }) {
       <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
         <SearchInput value={search} onChange={setSearch} placeholder="Search rooms by name or type…" />
         <FilterSelect value={typeFilter} onChange={setTypeFilter} width={160}
-          options={[{ value: "", label: "All Room Types" }, ...roomTypes.map(t => ({ value: t.value, label: t.label }))]} />
+          options={[{ value: "", label: "All Room Types" }, ...roomTypes.map(t => ({ value: String(t.list_item_id), label: t.name }))]} />
         <FilterSelect value={activeFilter} onChange={setActiveFilter} width={130}
           options={[{ value: "active", label: "Active Only" }, { value: "all", label: "All Rooms" }, { value: "inactive", label: "Inactive Only" }]} />
       </div>
@@ -380,7 +380,7 @@ function RoomsTable({ rooms, roomTypes, onEdit, onDeactivate }) {
         <>
           <div className="rm-grid">
             {pageRows.map(room => {
-              const meta = roomTypeMeta(room.room_type, roomTypes);
+              const meta = roomTypeMeta(room.room_type, roomTypes, room.room_type_name);
               return (
                 <article key={room.room_id} className={`rm-card${room.is_active ? "" : " rm-card--off"}`}>
                   <span className="rm-icon"><DoorOpen size={18} aria-hidden="true" /></span>
@@ -546,7 +546,7 @@ export default function RoomsPage() {
     setSaving(true);
     try {
       await apiClient.post(API_ENDPOINTS.ORG.ROOMS, {
-        branch: Number(form.branch), name: form.name, room_type: form.room_type,
+        branch: Number(form.branch), name: form.name, room_type: Number(form.room_type),
         floor_obj: Number(form.floor_obj),
         department: form.department ? Number(form.department) : null,
       });
@@ -559,7 +559,7 @@ export default function RoomsPage() {
     setSaving(true);
     try {
       await apiClient.patch(API_ENDPOINTS.ORG.ROOM(editing.room_id), {
-        branch: Number(form.branch), name: form.name, room_type: form.room_type,
+        branch: Number(form.branch), name: form.name, room_type: Number(form.room_type),
         floor_obj: Number(form.floor_obj),
         department: form.department ? Number(form.department) : null,
       });
@@ -629,7 +629,7 @@ export default function RoomsPage() {
                 title="" compact
                 listEndpoint={API_ENDPOINTS.ORG.ROOM_TYPES}
                 itemEndpoint={API_ENDPOINTS.ORG.ROOM_TYPE}
-                identityField="value"
+                identityField="name"
                 showAddForm={roomTypeAddOpen}
                 onAdded={() => setRoomTypeAddOpen(false)}
                 onChange={fetchRoomTypes}
@@ -695,7 +695,7 @@ export default function RoomsPage() {
             <RoomForm branches={branches} floors={floors} roomTypes={roomTypes} departments={departments}
               initial={editing
                 ? { ...editing, branch: String(editing.branch), floor_obj: editing.floor_obj ? String(editing.floor_obj) : "",
-                    department: editing.department ? String(editing.department) : "" }
+                    department: editing.department ? String(editing.department) : "", room_type: String(editing.room_type) }
                 : { ...EMPTY_ROOM, branch: branchId, floor_obj: selectedFloorId }}
               onSave={editing ? handleUpdateRoom : handleCreateRoom}
               onCancel={() => { setModal(null); setEditing(null); }} saving={saving} />

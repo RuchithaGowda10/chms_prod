@@ -8,8 +8,9 @@ import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import { usePermissions } from "../../hooks/usePermissions";
 import API_ENDPOINTS from "../../config/api.config";
-import { Building2, Layers, MapPin, Pencil, Phone, Plus, Trash2, X } from "lucide-react";
+import { Activity, Building2, Layers, MapPin, Pencil, Phone, Plus, Trash2, X } from "lucide-react";
 import BranchDialog from "../../components/hospital-admin/BranchDialog";
+import DepartmentVitalsDialog from "../../components/hospital-admin/DepartmentVitalsDialog";
 import "../../styles/branches.css";
 
 function Departments({ branchId, branchName }) {
@@ -19,6 +20,7 @@ function Departments({ branchId, branchName }) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(null);
+  const [vitalsFor, setVitalsFor] = useState(null);           // the department whose vitals setup is open
 
   const load = useCallback(async () => {
     try {
@@ -64,9 +66,12 @@ function Departments({ branchId, branchName }) {
         : <div className="br-tags">{depts.map((d) => (
             <span key={d.department_id} className="br-tag br-tag--removable">
               {d.name}
+              <button type="button" className="br-tag-x" onClick={() => setVitalsFor(d)} aria-label={`Vitals recorded in ${d.name}`} title="Vitals recorded here"><Activity size={12} aria-hidden="true" /></button>
               <button type="button" className="br-tag-x" onClick={() => setRemoving(d)} aria-label={`Remove ${d.name}`} title="Remove"><X size={12} aria-hidden="true" /></button>
             </span>
           ))}</div>}
+
+      {vitalsFor && <DepartmentVitalsDialog department={vitalsFor} onClose={() => setVitalsFor(null)} />}
 
       {removing && (
         <Dialog title="Remove this department?" icon={Trash2} size="sm" busy={saving} onClose={() => { if (!saving) setRemoving(null); }}

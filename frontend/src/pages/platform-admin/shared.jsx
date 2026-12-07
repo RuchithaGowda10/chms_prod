@@ -4,21 +4,12 @@ import apiClient from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import { useToast } from "../../hooks/useToast";
 
-export const TIERS = ["starter", "growth", "pro", "enterprise"];
-
-export const TIER_LABEL = {
-  starter:    { label: "Starter",    color: "#64748b" },
-  growth:     { label: "Growth",     color: "#0ea5e9" },
-  pro:        { label: "Pro",        color: "#7c3aed" },
-  enterprise: { label: "Enterprise", color: "#b45309" },
-};
-
-export const TIER_LIMITS = {
-  starter:    "3 doctors, 1 branch",
-  growth:     "10 doctors, 1 branch, lab + pharmacy",
-  pro:        "50 doctors, 5 branches, AI voice, patient app",
-  enterprise: "Unlimited, all features",
-};
+// A hospital's licence: how many users (staff logins, the admin included) and branches, and whether IPD is included (with its beds).
+// There are no plans: every other feature is open to every hospital.
+export function licenceText(sub) {
+  if (!sub) return "No licence";
+  return `${sub.max_users} users · ${sub.max_branches} branch${sub.max_branches === 1 ? "" : "es"} · ${sub.ipd_enabled ? `IPD, ${sub.max_beds} beds` : "OPD only"}`;
+}
 
 // Subscription lifecycle status — separate from the is_active kill switch.
 export const SUB_STATUS_META = {
@@ -52,8 +43,8 @@ export function SubStatusBadge({ status }) {
   );
 }
 
-export function TierBadge({ tier }) {
-  const t = TIER_LABEL[tier] || { label: tier, color: "#64748b" };
+export function IpdBadge({ subscription }) {
+  const t = subscription?.ipd_enabled ? { label: "IPD + OPD", color: "#7c3aed" } : { label: "OPD only", color: "#64748b" };
   return (
     <span style={{
       display: "inline-block", padding: "2px 10px", borderRadius: 20,
@@ -100,11 +91,56 @@ export async function fetchAuditLog(hospitalId) {
   return res.data || [];
 }
 
-// Slide-over drawer for viewing/editing one hospital's tier, subscription
+// The licence form: users, branches, the IPD toggle and beds. It cannot go below what the hospital already uses (the server checks too).
+export function LicenceEditor({ hospital, onSaved }) {
+  const sub = hospital.subscription || {};
+  const [form, setForm] = useState({ max_users: sub.max_users ?? "", max_branches: sub.max_branches ?? 1, ipd_enabled: !!sub.ipd_enabled, max_beds: sub.max_beds || "" });
+  const [saving, setSaving] = useState(false);
+  const { toastSuccess, toastApiError } = useToast();
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const changed = String(form.max_users) !== String(sub.max_users ?? "") || String(form.max_branches) !== String(sub.max_branches ?? "")
+    || form.ipd_enabled !== !!sub.ipd_enabled || (form.ipd_enabled && String(form.max_beds) !== String(sub.max_beds ?? ""));
+  const usage = hospital.usage || {};
+  const input = { width: 84, padding: "6px 8px", borderRadius: 8, fontSize: 13, border: "1.5px solid var(--color-border)", background: "var(--color-surface)", color: "var(--color-text)" };
+
+  async function save() {
+    setSaving(true);
+    try {
+      await apiClient.patch(API_ENDPOINTS.PLATFORM.HOSPITAL(hospital.hospital_id), {
+        max_users: form.max_users, max_branches: form.max_branches, ipd_enabled: form.ipd_enabled, max_beds: form.ipd_enabled ? form.max_beds : 0,
+      });
+      toastSuccess("Licence updated.");
+      onSaved?.();
+    } catch (err) {
+      toastApiError(err, "Failed to update the licence.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "end" }}>
+        <label style={{ fontSize: 12 }}>Users<br /><input type="number" min={Math.max(1, usage.users || 0)} value={form.max_users} onChange={(e) => set("max_users", e.target.value)} style={input} /></label>
+        <label style={{ fontSize: 12 }}>Branches<br /><input type="number" min={Math.max(1, usage.branches || 0)} value={form.max_branches} onChange={(e) => set("max_branches", e.target.value)} style={input} /></label>
+        <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6, paddingBottom: 6 }}>
+          <input type="checkbox" checked={form.ipd_enabled} onChange={(e) => set("ipd_enabled", e.target.checked)} /> IPD inclusive
+        </label>
+        {form.ipd_enabled && (
+          <label style={{ fontSize: 12 }}>Beds<br /><input type="number" min={Math.max(1, usage.beds || 0)} value={form.max_beds} onChange={(e) => set("max_beds", e.target.value)} style={input} /></label>
+        )}
+        <button onClick={save} disabled={saving || !changed} className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>{saving ? "…" : "Apply"}</button>
+      </div>
+      <div style={{ fontSize: 11.5, color: "var(--color-text-muted)" }}>
+        Users count every staff login, the hospital admin included. Without IPD the hospital gets OPD only; switching IPD off later hides it but keeps its records.
+      </div>
+    </div>
+  );
+}
+
+// Slide-over drawer for viewing/editing one hospital's licence and subscription status
 export function HospitalDetailDrawer({ hospital, onClose, onChanged }) {
-  const [tierPick, setTierPick] = useState(hospital.subscription?.license_tier || "starter");
   const [statusPick, setStatusPick] = useState(hospital.subscription?.status || "trial");
-  const [savingTier, setSavingTier] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
   const [auditLog, setAuditLog] = useState(null);
   const { toastSuccess, toastApiError } = useToast();
@@ -113,21 +149,6 @@ export function HospitalDetailDrawer({ hospital, onClose, onChanged }) {
     fetchAuditLog(hospital.hospital_id).then(setAuditLog).catch(() => setAuditLog([]));
      
   }, [hospital.hospital_id]);
-
-  async function applyTier() {
-    if (tierPick === hospital.subscription?.license_tier) return;
-    setSavingTier(true);
-    try {
-      await apiClient.patch(API_ENDPOINTS.PLATFORM.HOSPITAL(hospital.hospital_id), { tier: tierPick });
-      toastSuccess(`Tier changed to ${TIER_LABEL[tierPick]?.label || tierPick}.`);
-      fetchAuditLog(hospital.hospital_id).then(setAuditLog);
-      onChanged();
-    } catch (err) {
-      toastApiError(err, "Failed to change tier.");
-    } finally {
-      setSavingTier(false);
-    }
-  }
 
   async function applyStatus() {
     if (statusPick === hospital.subscription?.status) return;
@@ -169,27 +190,20 @@ export function HospitalDetailDrawer({ hospital, onClose, onChanged }) {
 
         <div style={{ display: "flex", gap: 8, margin: "12px 0 20px" }}>
           <StatusBadge isActive={hospital.is_active} />
-          <TierBadge tier={hospital.subscription?.license_tier} />
+          <IpdBadge subscription={hospital.subscription} />
           <SubStatusBadge status={hospital.subscription?.status} />
         </div>
 
         <div style={{ display: "flex", gap: 24, marginBottom: 20 }}>
-          <UsageBar label="Doctors" used={usage.doctors} max={hospital.subscription?.max_doctors} />
+          <UsageBar label="Users" used={usage.users} max={hospital.subscription?.max_users} />
           <UsageBar label="Branches" used={usage.branches} max={hospital.subscription?.max_branches} />
+          {hospital.subscription?.ipd_enabled && <UsageBar label="Beds" used={usage.beds} max={hospital.subscription?.max_beds} />}
         </div>
 
         <div style={{ display: "grid", gap: 18, marginBottom: 20 }}>
           <div>
-            <div className="stat-label" style={{ marginBottom: 6 }}>Change tier</div>
-            <div style={{ display: "flex", gap: 6 }}>
-              <select value={tierPick} onChange={e => setTierPick(e.target.value)} style={selectStyle}>
-                {TIERS.map(t => <option key={t} value={t}>{TIER_LABEL[t].label}</option>)}
-              </select>
-              <button onClick={applyTier} disabled={savingTier || tierPick === hospital.subscription?.license_tier}
-                className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
-                {savingTier ? "…" : "Apply"}
-              </button>
-            </div>
+            <div className="stat-label" style={{ marginBottom: 6 }}>Licence</div>
+            <LicenceEditor hospital={hospital} onSaved={() => { fetchAuditLog(hospital.hospital_id).then(setAuditLog); onChanged(); }} />
           </div>
           <div>
             <div className="stat-label" style={{ marginBottom: 6 }}>Subscription status</div>

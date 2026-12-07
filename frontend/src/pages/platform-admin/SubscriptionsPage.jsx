@@ -1,79 +1,16 @@
 /** pages/platform-admin/SubscriptionsPage.jsx */
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Building2, Check, X } from "lucide-react";
+import { AlertTriangle, Building2 } from "lucide-react";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
-import ROUTES        from "../../config/routes.config";
 import {
-  TIERS, TIER_LABEL, SUB_STATUS_META, ATTENTION_STATUSES,
-  TierBadge, HospitalDetailDrawer,
+  SUB_STATUS_META, ATTENTION_STATUSES, licenceText,
+  IpdBadge, HospitalDetailDrawer,
 } from "./shared";
 
 const STATUS_ORDER = ["frozen", "suspended", "read_only", "grace", "trial", "active"];
-
-const FEATURE_ROWS = [
-  { key: "feat_pharmacy",     label: "Pharmacy" },
-  { key: "feat_whatsapp",     label: "WhatsApp" },
-  { key: "feat_multi_branch", label: "Multi-branch" },
-  { key: "feat_ai_voice",     label: "AI Voice Transcription" },
-  { key: "feat_patient_app",  label: "Patient Portal App" },
-  { key: "feat_analytics",    label: "Analytics" },
-  { key: "feat_video",        label: "Video Consults" },
-  { key: "feat_face_recog",   label: "Face Recognition" },
-];
-
-function PlanComparisonTable({ plans }) {
-  const navigate = useNavigate();
-  if (!plans) return <div style={{ color: "var(--color-text-muted)", fontSize: 13.5 }}>Loading plans…</div>;
-  const cellStyle = { padding: "10px 14px", textAlign: "center", borderTop: "1px solid var(--color-border)" };
-  return (
-    <div className="card" style={{ padding: 0, overflow: "hidden", marginBottom: 28 }}>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              <th style={{ textAlign: "left", padding: "12px 14px", fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--color-text-muted)" }}>Feature</th>
-              {plans.map(p => (
-                <th key={p.tier} style={{ padding: "12px 14px", textAlign: "center", cursor: "pointer" }}
-                  onClick={() => navigate(`${ROUTES.PLATFORM.HOSPITALS}?tier=${p.tier}`)}
-                  title={`View hospitals on the ${TIER_LABEL[p.tier]?.label} plan`}>
-                  <div style={{ fontWeight: 700, fontSize: 13.5, color: TIER_LABEL[p.tier]?.color, textDecoration: "underline", textDecorationStyle: "dotted", textUnderlineOffset: 3 }}>
-                    {TIER_LABEL[p.tier]?.label}
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style={{ padding: "10px 14px", fontSize: 13, borderTop: "1px solid var(--color-border)" }}>Max Doctors</td>
-              {plans.map(p => <td key={p.tier} style={cellStyle}>{p.max_doctors === 0 ? "Unlimited" : p.max_doctors}</td>)}
-            </tr>
-            <tr>
-              <td style={{ padding: "10px 14px", fontSize: 13, borderTop: "1px solid var(--color-border)" }}>Max Branches</td>
-              {plans.map(p => <td key={p.tier} style={cellStyle}>{p.max_branches === 0 ? "Unlimited" : p.max_branches}</td>)}
-            </tr>
-            {FEATURE_ROWS.map(f => (
-              <tr key={f.key}>
-                <td style={{ padding: "10px 14px", fontSize: 13, borderTop: "1px solid var(--color-border)" }}>{f.label}</td>
-                {plans.map(p => (
-                  <td key={p.tier} style={cellStyle}>
-                    {p[f.key]
-                      ? <Check size={15} style={{ color: "var(--color-success)" }} />
-                      : <X size={15} style={{ color: "var(--color-text-muted)", opacity: 0.4 }} />}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
 
 function HospitalRow({ hospital, onManage }) {
   const usage = hospital.usage || {};
@@ -90,9 +27,10 @@ function HospitalRow({ hospital, onManage }) {
           {hospital.city}{hospital.state ? `, ${hospital.state}` : ""}
         </div>
       </div>
-      <TierBadge tier={hospital.subscription?.license_tier} />
-      <div style={{ fontSize: 12, color: "var(--color-text-muted)", width: 80, textAlign: "right" }}>
-        {usage.doctors ?? "—"}{hospital.subscription?.max_doctors ? ` / ${hospital.subscription.max_doctors}` : ""} docs
+      <IpdBadge subscription={hospital.subscription} />
+      <div style={{ fontSize: 12, color: "var(--color-text-muted)", width: 230, textAlign: "right" }}>
+        {licenceText(hospital.subscription)}
+        <div>{usage.users ?? "—"} users · {usage.branches ?? "—"} branches in use</div>
       </div>
     </div>
   );
@@ -103,14 +41,6 @@ export default function SubscriptionsPage() {
   const [hospitals, setHospitals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
-  const [plans, setPlans] = useState(null);
-
-  useEffect(() => {
-    api.get(API_ENDPOINTS.PLATFORM.PLANS)
-      .then(({ data: res }) => setPlans(res.data))
-      .catch(() => setPlans(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -130,33 +60,30 @@ export default function SubscriptionsPage() {
     acc[s] = hospitals.filter(t => t.subscription?.status === s);
     return acc;
   }, {});
-  const tierCounts = TIERS.reduce((acc, t) => {
-    acc[t] = hospitals.filter(x => x.subscription?.license_tier === t).length;
+  const ipdOn = hospitals.filter(x => x.subscription?.ipd_enabled).length;
+  const licenceTotals = hospitals.reduce((acc, x) => {
+    acc.users += x.subscription?.max_users || 0;
+    acc.beds += x.subscription?.max_beds || 0;
     return acc;
-  }, {});
+  }, { users: 0, beds: 0 });
   const attentionTotal = ATTENTION_STATUSES.reduce((sum, s) => sum + grouped[s].length, 0);
 
   return (
     <AppShell>
       <PageShell title="Subscriptions">
-        <div className="dot-label" style={{ marginBottom: 10 }}>Plans</div>
-        <PlanComparisonTable plans={plans} />
 
         {loading ? (
           <div style={{ textAlign: "center", padding: 60, color: "var(--color-text-muted)" }}>Loading…</div>
         ) : (
           <>
-            {/* Tier distribution strip */}
+            {/* Licences: every feature is open to every hospital; a licence sets users, branches and whether IPD is included */}
             <div className="card" style={{ padding: "18px 22px", marginBottom: 24 }}>
-              <div className="stat-label" style={{ marginBottom: 12 }}>Tier distribution</div>
-              <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
-                {TIERS.map(t => (
-                  <div key={t} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: "50%", background: TIER_LABEL[t].color, display: "inline-block" }} />
-                    <span style={{ fontSize: 13.5 }}>{TIER_LABEL[t].label}</span>
-                    <span style={{ fontWeight: 700, fontSize: 13.5 }}>{tierCounts[t]}</span>
-                  </div>
-                ))}
+              <div className="stat-label" style={{ marginBottom: 12 }}>Licences</div>
+              <div style={{ display: "flex", gap: 22, flexWrap: "wrap", fontSize: 13.5 }}>
+                <span>IPD + OPD <strong>{ipdOn}</strong></span>
+                <span>OPD only <strong>{hospitals.length - ipdOn}</strong></span>
+                <span>Users licensed <strong>{licenceTotals.users.toLocaleString()}</strong></span>
+                <span>Beds licensed <strong>{licenceTotals.beds.toLocaleString()}</strong></span>
               </div>
             </div>
 

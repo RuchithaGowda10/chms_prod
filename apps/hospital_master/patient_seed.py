@@ -149,6 +149,9 @@ class SeedError(Exception):
 
 def _kwargs(model, fields, remap, codes_to_pk):
     out = {}
+    if label(model) == "hospital_patients.Vitals" and "values" not in fields:      # a seed written when the readings were separate columns
+        from apps.hospital_setup.vitals_config import legacy_values
+        fields = {**fields, "values": legacy_values(fields)}
     for f in model._meta.concrete_fields:
         if f.primary_key or f.name not in fields:
             continue

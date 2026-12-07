@@ -10,7 +10,6 @@ from apps.hospital_master.platform_views import (
     HospitalStaffDetailView,
     HospitalStaffResetPasswordView,
     PlatformUserListView,
-    PlanListView,
     PrivacyContactSettingsView,
     RightsRequestDetailView,
     RightsRequestListView,
@@ -38,7 +37,6 @@ urlpatterns = [
     path("breaches/<int:pk>/drafts/", BreachDraftsView.as_view(), name="platform-breach-drafts"),
     path("rights-requests/", RightsRequestListView.as_view(), name="platform-rights-requests"),
     path("rights-requests/<int:pk>/", RightsRequestDetailView.as_view(), name="platform-rights-request-detail"),
-    path("plans/",          PlanListView.as_view(), name="platform-plans"),
     path("users/",          PlatformUserListView.as_view(), name="platform-users"),
 
     path("hospitals/",        HospitalListCreateView.as_view(), name="platform-hospital-list"),

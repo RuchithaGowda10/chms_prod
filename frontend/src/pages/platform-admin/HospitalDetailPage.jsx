@@ -8,8 +8,8 @@ import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import API_ENDPOINTS from "../../config/api.config";
 import {
-  TIERS, TIER_LABEL, SUB_STATUS_META,
-  StatusBadge, SubStatusBadge, TierBadge, UsageBar, AuditLogTrail, fetchAuditLog,
+  SUB_STATUS_META,
+  StatusBadge, SubStatusBadge, IpdBadge, UsageBar, LicenceEditor, AuditLogTrail, fetchAuditLog,
 } from "./shared";
 import { STAFF_ROLE_LABELS as ROLE_LABELS } from "../../constants/labels";
 import { CitySelect } from "../../components/common/CitySelect";
@@ -302,7 +302,6 @@ function UsersTab({ hospitalId }) {
 function SubscriptionTab({ hospital, onChanged }) {
   const api = apiClient;
   const { toastSuccess, toastApiError } = useToast();
-  const [tierPick, setTierPick] = useState(hospital.subscription?.license_tier || "starter");
   const [statusPick, setStatusPick] = useState(hospital.subscription?.status || "trial");
   const [saving, setSaving] = useState(false);
   const usage = hospital.usage || {};
@@ -316,11 +315,8 @@ function SubscriptionTab({ hospital, onChanged }) {
   async function apply() {
     setSaving(true);
     try {
-      const payload = {};
-      if (tierPick !== hospital.subscription?.license_tier) payload.tier = tierPick;
-      if (statusPick !== hospital.subscription?.status) payload.status = statusPick;
-      if (Object.keys(payload).length === 0) { setSaving(false); return; }
-      await api.patch(API_ENDPOINTS.PLATFORM.HOSPITAL(hospital.hospital_id), payload);
+      if (statusPick === hospital.subscription?.status) { setSaving(false); return; }
+      await api.patch(API_ENDPOINTS.PLATFORM.HOSPITAL(hospital.hospital_id), { status: statusPick });
       toastSuccess("Subscription updated.");
       onChanged();
     } catch (err) {
@@ -333,14 +329,13 @@ function SubscriptionTab({ hospital, onChanged }) {
   return (
     <div style={{ display: "grid", gap: 20, maxWidth: 480 }}>
       <div style={{ display: "flex", gap: 24 }}>
-        <UsageBar label="Doctors" used={usage.doctors} max={hospital.subscription?.max_doctors} />
+        <UsageBar label="Users" used={usage.users} max={hospital.subscription?.max_users} />
         <UsageBar label="Branches" used={usage.branches} max={hospital.subscription?.max_branches} />
+        {hospital.subscription?.ipd_enabled && <UsageBar label="Beds" used={usage.beds} max={hospital.subscription?.max_beds} />}
       </div>
       <div>
-        <div className="stat-label" style={{ marginBottom: 6 }}>Tier</div>
-        <select value={tierPick} onChange={e => setTierPick(e.target.value)} style={selectStyle}>
-          {TIERS.map(t => <option key={t} value={t}>{TIER_LABEL[t].label}</option>)}
-        </select>
+        <div className="stat-label" style={{ marginBottom: 6 }}>Licence</div>
+        <LicenceEditor hospital={hospital} onSaved={onChanged} />
       </div>
       <div>
         <div className="stat-label" style={{ marginBottom: 6 }}>Status</div>
@@ -349,7 +344,7 @@ function SubscriptionTab({ hospital, onChanged }) {
         </select>
       </div>
       <button onClick={apply} disabled={saving} className="btn-primary" style={{ width: 140 }}>
-        {saving ? "Saving…" : "Save changes"}
+        {saving ? "Saving…" : "Save status"}
       </button>
     </div>
   );
@@ -418,7 +413,7 @@ export default function HospitalDetailPage() {
               </div>
               <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
                 <StatusBadge isActive={hospital.is_active} />
-                <TierBadge tier={hospital.subscription?.license_tier} />
+                <IpdBadge subscription={hospital.subscription} />
                 <SubStatusBadge status={hospital.subscription?.status} />
               </div>
             </div>

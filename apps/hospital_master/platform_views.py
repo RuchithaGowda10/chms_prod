@@ -14,10 +14,9 @@ from core.api.response import success, created, error, not_found
 from core.api.pagination import paginate_list
 from apps.hospital_master.models import Hospital, Subscription, HospitalAuditLog
 from apps.hospital_master.services import create_hospital_database, run_hospital_migrations, drop_hospital_database
-from apps.hospital_master.services import TIER_FEATURE_DEFAULTS
 from apps.hospital_master.services import get_usage_counts
 from apps.hospital_master.services import parameters_of
-from apps.hospital_setup.models import DEMO_PASSWORD, INITIAL_PASSWORD, ROLE_ALL, ROLE_DOCTOR, StaffUser
+from apps.hospital_setup.models import DEMO_PASSWORD, INITIAL_PASSWORD, StaffUser
 from apps.hospital_setup.rbac import ROLE_LABELS, acts_as_q, api_role, resolve_acts_as, role_q, system_role
 from apps.hospital_setup.staff_services import attach_logins, create_staff, last_logins, set_login_password
 from apps.hospital_setup.models import Branch
@@ -36,19 +35,11 @@ def _hospital_to_dict(hospital):
     try:
         sub = Subscription.objects.get(hospital=hospital)
         subscription = {
-            "license_tier": sub.license_tier,
             "status": sub.status,
-            "max_doctors": sub.max_doctors,
+            "max_users": sub.max_users,
             "max_branches": sub.max_branches,
-            "max_staff": sub.max_staff,
-            "feat_whatsapp": sub.feat_whatsapp,
-            "feat_multi_branch": sub.feat_multi_branch,
-            "feat_ai_voice": sub.feat_ai_voice,
-            "feat_patient_app": sub.feat_patient_app,
-            "feat_analytics": sub.feat_analytics,
-            "feat_video": sub.feat_video,
-            "feat_face_recog": sub.feat_face_recog,
-            "feat_custom_roles": sub.feat_custom_roles,
+            "ipd_enabled": sub.ipd_enabled,
+            "max_beds": sub.max_beds,
         }
     except Subscription.DoesNotExist:
         subscription = None
@@ -72,12 +63,48 @@ def _hospital_to_dict(hospital):
 
 
 def _usage_counts(hospital):
-    """Live doctor/branch/staff counts from the hospital's own database, for"""
+    """Live users / branches / beds counts from the hospital's own database, shown against its licence."""
     try:
         return get_usage_counts(hospital.db_name)
     except Exception as exc:
         logger.warning("Usage count failed for %s: %s", hospital.db_name, exc)
-        return {"doctors": None, "branches": None, "staff": None}
+        return {"users": None, "branches": None, "beds": None}
+
+
+def _licence_from(d, current=None):
+    """The licence in a create or edit request: ({max_users, max_branches, ipd_enabled, max_beds}, None) or (None, error response). Fields not
+    sent keep `current`'s values; on create users are required."""
+    def number(key, default):
+        if key not in d or d.get(key) in (None, ""):
+            return default
+        try:
+            return int(d.get(key))
+        except (TypeError, ValueError):
+            return "bad"
+
+    out = {
+        "max_users": number("max_users", current.max_users if current else None),
+        "max_branches": number("max_branches", current.max_branches if current else 1),
+        "ipd_enabled": (str(d.get("ipd_enabled")).lower() in ("1", "true", "yes", "on")) if "ipd_enabled" in d else (current.ipd_enabled if current else False),
+        "max_beds": number("max_beds", current.max_beds if current else 0),
+    }
+    if out["max_users"] is None:
+        return None, error("Enter how many users the hospital may have.", errors={"max_users": "Required."})
+    for key, label in (("max_users", "Users"), ("max_branches", "Branches"), ("max_beds", "Beds")):
+        if out[key] == "bad" or out[key] < 0:
+            return None, error(f"{label} must be a whole number.", errors={key: "Invalid."})
+    if out["max_users"] < 1 or out["max_branches"] < 1:
+        return None, error("Users and branches must be at least 1.", errors={"max_users": "At least 1."})
+    if out["ipd_enabled"] and out["max_beds"] < 1:
+        return None, error("Enter the number of beds for an IPD-inclusive hospital.", errors={"max_beds": "Required with IPD."})
+    if not out["ipd_enabled"]:
+        out["max_beds"] = 0
+    return out, None
+
+
+def _licence_text(licence):
+    return (f"{licence['max_users']} users, {licence['max_branches']} branches, "
+            + (f"IPD with {licence['max_beds']} beds" if licence["ipd_enabled"] else "OPD only"))
 
 
 def _log_change(hospital, action, before, after, actor_email):
@@ -95,7 +122,7 @@ class HospitalListCreateView(APIView):
 
     def get(self, request):
         search = (request.query_params.get("search") or "").strip()
-        tier_filter = (request.query_params.get("tier") or "").strip()
+        ipd_filter = (request.query_params.get("ipd") or "").strip()            # "on" / "off"
         status_filter = (request.query_params.get("status") or "").strip()
 
         hospitals = Hospital.objects.all().order_by("-created_at")
@@ -103,34 +130,34 @@ class HospitalListCreateView(APIView):
             hospitals = hospitals.filter(name__icontains=search) | hospitals.filter(city__icontains=search)
             hospitals = hospitals.order_by("-created_at")
 
-        # Stats are computed over the full search-matched set (before tier/
+        # Stats are computed over the full search-matched set (before the IPD / status filters)
         all_matching = list(hospitals)
-        tier_counts = {}
+        ipd_counts = {"on": 0, "off": 0}
         status_counts = {}
         subs_by_hospital = {}
         for t in all_matching:
             try:
                 sub = Subscription.objects.get(hospital=t)
                 subs_by_hospital[t.pk] = sub
-                tier_counts[sub.license_tier] = tier_counts.get(sub.license_tier, 0) + 1
+                ipd_counts["on" if sub.ipd_enabled else "off"] += 1
                 status_counts[sub.status] = status_counts.get(sub.status, 0) + 1
             except Subscription.DoesNotExist:
                 pass
         stats = {
             "total": len(all_matching),
             "active": sum(1 for t in all_matching if t.is_active),
-            "tiers": tier_counts,
+            "ipd": ipd_counts,
             "statuses": status_counts,
         }
 
-        if tier_filter:
+        if ipd_filter in ("on", "off"):
             hospitals = [t for t in all_matching
-                       if subs_by_hospital.get(t.pk) and subs_by_hospital[t.pk].license_tier == tier_filter]
+                       if subs_by_hospital.get(t.pk) and subs_by_hospital[t.pk].ipd_enabled == (ipd_filter == "on")]
         if status_filter:
-            base = hospitals if tier_filter else all_matching
+            base = hospitals if ipd_filter in ("on", "off") else all_matching
             hospitals = [t for t in base
                        if subs_by_hospital.get(t.pk) and subs_by_hospital[t.pk].status == status_filter]
-        if not tier_filter and not status_filter:
+        if ipd_filter not in ("on", "off") and not status_filter:
             hospitals = all_matching
 
         page_items, meta = paginate_list(request, hospitals)
@@ -187,9 +214,9 @@ class HospitalListCreateView(APIView):
         admin_first_name = (d.get("admin_first_name") or "").strip()[:150] or "Hospital"
         admin_last_name = (d.get("admin_last_name") or "").strip()[:150] or ("" if solo and d.get("admin_first_name") else "Admin")
 
-        tier = (d.get("tier") or "starter").strip()
-        if tier not in TIER_FEATURE_DEFAULTS:
-            return error(f"Invalid tier. Choose: {', '.join(TIER_FEATURE_DEFAULTS)}")
+        licence, problem = _licence_from(d)
+        if problem:
+            return problem
 
         # ── Derive hospital_code and db_name ─────────────────────────────────────
         hospital_code = (d.get("hospital_code") or slugify(name)).strip().lower()[:20]
@@ -215,8 +242,7 @@ class HospitalListCreateView(APIView):
         logger.info("Hospital created: %s (id=%s)", name, hospital.pk)
 
         # ── Step 2: Create Subscription ───────────────────────────────────────
-        feats = TIER_FEATURE_DEFAULTS[tier]
-        Subscription.objects.create(hospital=hospital, license_tier=tier, status="active", **feats)
+        Subscription.objects.create(hospital=hospital, status="active", **licence)
 
         # ── Step 3: Provision PostgreSQL database ─────────────────────────────
         try:
@@ -268,7 +294,7 @@ class HospitalListCreateView(APIView):
             _teardown_failed_hospital(hospital)
             return error(f"Failed to create the hospital admin: {exc}", status=500)
 
-        _log_change(hospital, "created", "", f"{tier} tier", getattr(request.user, "email", "") or "")
+        _log_change(hospital, "created", "", _licence_text(licence), getattr(request.user, "email", "") or "")
 
         response_data = {
             **_hospital_to_dict(hospital),
@@ -393,24 +419,30 @@ class HospitalDetailView(APIView):
                         "Active" if hospital.is_active else "Suspended",
                         actor_email)
 
-        new_tier = d.get("tier")
-        if new_tier:
-            if new_tier not in TIER_FEATURE_DEFAULTS:
-                return error(f"Invalid tier. Choose: {', '.join(TIER_FEATURE_DEFAULTS)}")
-            feats = TIER_FEATURE_DEFAULTS[new_tier]
-            try:
-                sub = Subscription.objects.get(hospital=hospital)
-                before_tier = sub.license_tier
-                sub.license_tier = new_tier
-                for k, v in feats.items():
+        # The licence: users, branches, IPD and beds. It cannot go below what the hospital already uses.
+        if any(k in d for k in ("max_users", "max_branches", "ipd_enabled", "max_beds")):
+            sub = Subscription.objects.filter(hospital=hospital).first()
+            licence, problem = _licence_from(d, current=sub)
+            if problem:
+                return problem
+            usage = _usage_counts(hospital)
+            for key, used_key, label in (("max_users", "users", "users"), ("max_branches", "branches", "branches"), ("max_beds", "beds", "beds")):
+                used = usage.get(used_key)
+                if used and licence[key] < used and (key != "max_beds" or licence["ipd_enabled"]):
+                    return error(f"The hospital already has {used} active {label}; the licence cannot be set below that.", errors={key: "Below current use."})
+            before = sub and {"max_users": sub.max_users, "max_branches": sub.max_branches, "ipd_enabled": sub.ipd_enabled, "max_beds": sub.max_beds}
+            if sub is None:
+                sub = Subscription.objects.create(hospital=hospital, status="active", **licence)
+            else:
+                for k, v in licence.items():
                     setattr(sub, k, v)
                 sub.save()
-            except Subscription.DoesNotExist:
-                before_tier = None
-                Subscription.objects.create(hospital=hospital, license_tier=new_tier,
-                                            status="active", **feats)
-            updated_fields.append("subscription")
-            _log_change(hospital, "tier_change", before_tier, new_tier, actor_email)
+            updated_fields.append("licence")
+            if before is None or before["ipd_enabled"] != licence["ipd_enabled"]:
+                _log_change(hospital, "ipd_change", "On" if before and before["ipd_enabled"] else "Off",
+                            "On" if licence["ipd_enabled"] else "Off", actor_email)
+            if before is None or any(before[k] != licence[k] for k in ("max_users", "max_branches", "max_beds")):
+                _log_change(hospital, "limits_change", _licence_text(before) if before else "", _licence_text(licence), actor_email)
 
         # Manually move a hospital through the subscription lifecycle — e.g.
         new_status = d.get("status")
@@ -421,7 +453,7 @@ class HospitalDetailView(APIView):
             try:
                 sub = Subscription.objects.get(hospital=hospital)
             except Subscription.DoesNotExist:
-                return error("This hospital has no subscription record yet — set a tier first.")
+                return error("This hospital has no subscription record yet — set its licence first.")
             before_status = sub.status
             sub.status = new_status
             sub.save(update_fields=["status"])
@@ -433,7 +465,7 @@ class HospitalDetailView(APIView):
 
 
 class HospitalAuditLogView(APIView):
-    """GET /api/v1/platform/hospitals/{id}/audit-log/ — history of tier/status/"""
+    """GET /api/v1/platform/hospitals/{id}/audit-log/ — history of licence, IPD, status, active and code changes."""
     permission_classes = [IsAuthenticated, IsPlatformAdmin]
 
     def get(self, request, pk):
@@ -616,19 +648,11 @@ class HospitalStaffDetailView(APIView):
             valid_roles = dict(ROLE_LABELS)
             if new_role not in valid_roles:
                 return error(f"Invalid role. Choose: {', '.join(valid_roles)}")
-        final_role = new_role or api_role(staff)
-        # Checks acts_as too — a custom role bundling "doctor" must count
-        old_is_doctor = staff.get_role() in (ROLE_DOCTOR, ROLE_ALL)
-        old_resource = "doctors" if old_is_doctor else "staff"
-        new_resource = "doctors" if final_role in ("doctor", "all") else "staff"
-        needs_limit_check = (
-            (not was_active and final_active) or
-            (was_active and final_active and old_resource != new_resource)
-        )
-        if needs_limit_check:
+        # Reactivating a login uses one more of the licence's users; a role change does not
+        if not was_active and final_active:
             from apps.hospital_master.services import check_limit, LimitCheckFailed
             try:
-                check_limit(hospital, hospital.db_name, new_resource)
+                check_limit(hospital, hospital.db_name, "users")
             except LimitCheckFailed as exc:
                 return error(exc.message, status=exc.status)
 
@@ -710,17 +734,6 @@ class PlatformUserListView(APIView):
         results.sort(key=lambda r: (r["hospital_name"], r["full_name"]))
         page_items, meta = paginate_list(request, results, default_page_size=50, max_page_size=200)
         return success(data={"results": page_items, "pagination": meta})
-
-
-class PlanListView(APIView):
-    """GET /api/v1/platform/plans/ — the 4 license tiers' feature sets and"""
-    permission_classes = [IsAuthenticated, IsPlatformAdmin]
-
-    def get(self, request):
-        return success(data=[{
-            "tier": tier,
-            **feats,
-        } for tier, feats in TIER_FEATURE_DEFAULTS.items()])
 
 
 class PrivacyContactSettingsView(APIView):

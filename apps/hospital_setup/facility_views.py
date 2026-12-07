@@ -17,6 +17,7 @@ from apps.hospital_setup.models import Branch, BranchDepartment, Department, Flo
 from apps.hospital_setup.models import StaffBranchAssignment, StaffUser
 from apps.hospital_setup import room_utils
 from apps.hospital_setup.branch_utils import ensure_default_place
+from apps.hospital_setup.vitals_config import TYPES as VITAL_TYPES, clean_config as clean_vitals_config, department_config
 from apps.hospital_setup.rbac import acts_as_q
 
 logger = logging.getLogger(__name__)
@@ -213,6 +214,34 @@ class DepartmentDetailView(APIView):
         return success(message="Department deactivated.")
 
 
+class DepartmentVitalsView(APIView):
+    """GET /api/v1/org/departments/{id}/vitals/ — {department_id, name, items: the vitals this department captures, types: what a new one can be}
+    PUT /api/v1/org/departments/{id}/vitals/ — {items: [...]}: save the list (standard items keep their fixed settings; they can be renamed,
+    reordered, switched off or made required, never removed)."""
+    permission_classes = [IsAuthenticated, IsHospitalAdmin]
+
+    def _payload(self, dept):
+        return {"department_id": dept.pk, "name": dept.name, "items": department_config(dept), "types": list(VITAL_TYPES)}
+
+    def get(self, request, pk):
+        dept = Department.objects.using(request.hospital_db).filter(pk=pk).first()
+        if not dept:
+            return not_found("Department not found.")
+        return success(data=self._payload(dept))
+
+    def put(self, request, pk):
+        db = request.hospital_db
+        dept = Department.objects.using(db).filter(pk=pk).first()
+        if not dept:
+            return not_found("Department not found.")
+        items, errors = clean_vitals_config(request.data.get("items"))
+        if errors:
+            return error("Some vitals need fixing.", errors=errors)
+        dept.vitals_config = items
+        dept.save(using=db, update_fields=["vitals_config", "updated_at"])
+        return success(data=self._payload(dept), message="Vitals setup saved.")
+
+
 class BranchDepartmentDetailView(APIView):
     """PATCH /api/v1/org/branch-departments/{id}/ — {floor}: put a department on a floor of its branch (null for no floor)"""
     permission_classes = [IsAuthenticated, IsHospitalAdmin]
@@ -308,6 +337,7 @@ class RoomTypeListCreateView(DropdownListCreateView):
     """GET/POST /api/v1/org/room-types/"""
     model = RoomType
     serializer_class = RoomTypeSerializer
+    identity_field = model_field = "name"
     identity_field = "value"
     model_field = "value"
 
@@ -316,15 +346,16 @@ class RoomTypeDetailView(DropdownDetailView):
     """PATCH/DELETE /api/v1/org/room-types/{id}/"""
     model = RoomType
     serializer_class = RoomTypeSerializer
+    identity_field = model_field = "name"
     identity_field = "value"
     model_field = "value"
     # Nothing in the backend branches on a specific room type value
     system_can_deactivate = True
 
 
-def _room_type_option(db, value):
-    """The active room type a room's room_type names, or None."""
-    return RoomType.objects.using(db).filter(value=value, is_active=True).first()
+def _room_type_option(db, room_type):
+    """The room type chosen for a room, if it is an active one of this hospital."""
+    return RoomType.objects.using(db).filter(pk=getattr(room_type, "pk", room_type), is_active=True).first()
 
 
 def _place_of_department(db, branch_id, department):
@@ -346,7 +377,7 @@ class RoomListCreateView(APIView):
 
     def get(self, request):
         qs = (Room.objects.using(request.hospital_db).filter(is_active=True)
-              .select_related("floor__branch", "branch_department__department"))
+              .select_related("floor__branch", "branch_department__department", "room_type"))
         branch_id = request.query_params.get("branch_id")
         if branch_id:
             qs = qs.filter(floor__branch_id=branch_id)
@@ -368,8 +399,7 @@ class RoomListCreateView(APIView):
         if Room.objects.using(db).filter(floor=floor, name__iexact=s.validated_data["name"], is_active=True).exists():
             return error("A room with this name already exists on this floor.", errors={"name": "Already in use."})
 
-        room_type = s.validated_data.get("room_type", "consultation")
-        type_option = _room_type_option(db, room_type)
+        type_option = _room_type_option(db, s.validated_data["room_type"])
         if not type_option:
             return error("Not a configured room type for this hospital.", errors={"room_type": "Invalid choice."})
 
@@ -377,9 +407,9 @@ class RoomListCreateView(APIView):
         if problem:
             return error(problem, errors={"department": "Not offered at this branch."})
         room = Room(floor=floor, branch_department=place,
-                    name=s.validated_data["name"], room_type=room_type)
+                    name=s.validated_data["name"], room_type=type_option)
         room.save(using=db)
-        room = Room.objects.using(db).select_related("floor__branch", "branch_department__department").get(pk=room.pk)
+        room = Room.objects.using(db).select_related("floor__branch", "branch_department__department", "room_type").get(pk=room.pk)
         return created(data=RoomSerializer(room).data, message="Room created.")
 
 
@@ -389,7 +419,7 @@ class RoomDetailView(APIView):
 
     def _get(self, request, pk):
         try:
-            return (Room.objects.using(request.hospital_db).select_related("floor__branch", "branch_department__department").get(pk=pk))
+            return (Room.objects.using(request.hospital_db).select_related("floor__branch", "branch_department__department", "room_type").get(pk=pk))
         except Room.DoesNotExist:
             return None
 
@@ -402,9 +432,9 @@ class RoomDetailView(APIView):
         if not s.is_valid():
             return error("Validation error.", errors=s.errors)
         data = dict(s.validated_data)
-        effective_room_type = data.get("room_type", room.room_type)
         if "room_type" in data:
-            if not _room_type_option(db, data["room_type"]):
+            data["room_type"] = _room_type_option(db, data["room_type"])
+            if data["room_type"] is None:
                 return error("Not a configured room type for this hospital.", errors={"room_type": "Invalid choice."})
         floor = data.get("floor", room.floor)
         if "department" in data or "floor" in data:

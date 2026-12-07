@@ -1,0 +1,65 @@
+/** pages/ipd/common.jsx — what the IPD pages share: the options (lists, rules, staff, departments), who may do what, tabs, and small pieces. */
+import { useEffect, useState } from "react";
+import { useAuth } from "../../hooks/useAuth";
+import { ipdApi, STAY_STATUS } from "../../api/ipd";
+import "../../styles/ipd.css";
+
+let cachedOptions = null;
+
+/** The IPD options, fetched once per page load. */
+export function useIpdOptions() {
+  const [options, setOptions] = useState(cachedOptions);
+  useEffect(() => {
+    if (cachedOptions) return;
+    ipdApi.options().then(o => { cachedOptions = o; setOptions(o); }).catch(() => setOptions({ lists: {}, settings: {} }));
+  }, []);
+  return options;
+}
+
+export function refreshIpdOptions() { cachedOptions = null; }
+
+/** What the signed-in user may do on IPD pages (mirrors apps/ipd/views.py). */
+export function useIpdRole() {
+  const { user } = useAuth();
+  const acts = new Set([user?.role, ...(user?.acts_as || [])]);
+  if (user?.role === "all") ["doctor", "nurse", "front_desk", "hospital_admin"].forEach(r => acts.add(r));
+  const admin = acts.has("hospital_admin");
+  return {
+    userId: user?.user_id,
+    isDoctor: acts.has("doctor") || admin, isNurse: acts.has("nurse") || admin, isDesk: acts.has("front_desk") || admin, isAdmin: admin,
+    doctorOnly: acts.has("doctor"), nurseOnly: acts.has("nurse"),
+  };
+}
+
+export function Tabs({ tabs, value, onChange }) {
+  return (
+    <div className="ipd-tabs" role="tablist">
+      {tabs.map(t => (
+        <button key={t.value} type="button" role="tab" className="ipd-tab" aria-selected={value === t.value} onClick={() => onChange(t.value)}>
+          {t.label}{t.count != null ? ` (${t.count})` : ""}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function StayBadge({ status, awaitingBed }) {
+  const s = awaitingBed ? { label: "Awaiting bed", badge: "badge--info" } : (STAY_STATUS[status] || { label: status, badge: "badge--neutral" });
+  return <span className={`badge ${s.badge}`}>{s.label}</span>;
+}
+
+export function PatientLine({ patient }) {
+  if (!patient) return <span className="ipd-muted">—</span>;
+  return <span><b>{patient.name}</b> <span className="ipd-muted">· {patient.uhid}{patient.gender ? ` · ${patient.gender}` : ""}</span></span>;
+}
+
+export const labelOf = (list, value) => (list || []).find(o => o.value === value)?.label || value || "—";
+export const money = (v) => v == null ? "—" : `₹${Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export function openPdf(base64, fileName) {
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const w = window.open(url, "_blank");
+  if (!w) { const a = document.createElement("a"); a.href = url; a.download = fileName || "document.pdf"; a.click(); }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

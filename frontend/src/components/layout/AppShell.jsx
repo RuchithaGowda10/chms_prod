@@ -160,6 +160,8 @@ const NAV_BY_ROLE = {
       { label: "Lab Tests", iconKey: "lab", to: ROUTES.LAB.CATALOG },
     ]},
     { type: "link",    label: "Billing Setup", iconKey: "billing", to: ROUTES.ADMIN.SERVICES },
+    { type: "link",    label: "IPD Setup",    iconKey: "admission", to: ROUTES.IPD.SETUP, ipd: true },
+    { type: "link",    label: "Bed Board",    iconKey: "admission", to: ROUTES.IPD.BEDS, ipd: true },
     { type: "link",    label: "Compliance",   iconKey: "compliance", to: ROUTES.ADMIN.COMPLIANCE },
     { type: "section", label: "System" },
     { type: "link",    label: "Document Templates", iconKey: "billing", to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
@@ -175,6 +177,10 @@ const NAV_BY_ROLE = {
     { type: "link",    label: "My Queue",     iconKey: "queue",     to: ROUTES.DOCTOR.QUEUE },
     { type: "link",    label: "Patients",     iconKey: "patient",   to: ROUTES.DOCTOR.PATIENTS },
     { type: "link",    label: "History",      iconKey: "history",   to: ROUTES.DOCTOR.HISTORY },
+    { type: "section", label: "IPD", ipd: true },
+    { type: "link",    label: "Inpatients",   iconKey: "admission", to: ROUTES.IPD.ADMISSIONS, ipd: true, alsoActive: ["/ipd/stay"] },
+    { type: "link",    label: "Bed Board",    iconKey: "room",      to: ROUTES.IPD.BEDS, ipd: true },
+    { type: "link",    label: "Theatre",      iconKey: "tasks",     to: ROUTES.IPD.THEATRE, ipd: true },
     // NOTE: no separate "Laboratory" or "Prescriptions" links here — both
     { type: "section", label: "Account" },
     { type: "link",    label: "My Profile",    iconKey: "settings",     to: ROUTES.DOCTOR.MY_PROFILE },
@@ -197,6 +203,9 @@ const NAV_BY_ROLE = {
     { type: "link",  label: "Vitals",     iconKey: "vitals",    to: ROUTES.NURSE.VITALS },
     { type: "link",  label: "Tasks",      iconKey: "tasks",     to: ROUTES.NURSE.TASKS },
     { type: "link",  label: "History",    iconKey: "history",   to: ROUTES.NURSE.HISTORY },
+    { type: "link",  label: "Ward",       iconKey: "admission", to: ROUTES.IPD.ADMISSIONS, ipd: true, alsoActive: ["/ipd/stay"] },
+    { type: "link",  label: "Bed Board",  iconKey: "room",      to: ROUTES.IPD.BEDS, ipd: true },
+    { type: "link",  label: "Theatre",    iconKey: "tasks",     to: ROUTES.IPD.THEATRE, ipd: true },
     { type: "link",  label: "My Profile", iconKey: "settings",  to: ROUTES.NURSE.MY_PROFILE },
   ],
 
@@ -207,6 +216,8 @@ const NAV_BY_ROLE = {
 
     { type: "link",    label: "OPD",                   iconKey: "fd_opd_queue",         to: ROUTES.FRONT_DESK.OPD },
     { type: "link",    label: "Billing",               iconKey: "fd_billing",           to: ROUTES.FRONT_DESK.BILLING },
+    { type: "link",    label: "Admissions",            iconKey: "fd_admission_requests", to: ROUTES.IPD.ADMISSIONS, ipd: true, alsoActive: ["/ipd/stay"] },
+    { type: "link",    label: "Bed Board",             iconKey: "fd_bed_board",         to: ROUTES.IPD.BEDS, ipd: true },
 
     { type: "section", label: "Patients & records" },
     { type: "link",    label: "Patients",              iconKey: "fd_search",            to: ROUTES.FRONT_DESK.PATIENTS },
@@ -450,7 +461,8 @@ export function AppShell({ children }) {
     : user?.role === "custom"
     ? buildCustomNav(user?.acts_as)
     : (NAV_BY_ROLE[user?.role] || []);
-  const navItems = [...baseNav, ...buildModuleNav(user?.granted_modules, baseNav)];
+  // IPD entries only when the licence includes IPD
+  const navItems = [...baseNav, ...buildModuleNav(user?.granted_modules, baseNav)].filter(item => !item.ipd || user?.ipd_enabled);
 
   function handleLogout() {
     logout();

@@ -1,0 +1,43 @@
+/* IPD pages: bed board, admissions, the stay (ward) page, theatre and setup */
+.ipd-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.ipd-toolbar .form-input { max-width: 260px; }
+.ipd-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border); margin-bottom: 16px; overflow-x: auto; }
+.ipd-tab { padding: 10px 14px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--color-text-muted); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+.ipd-tab[aria-selected="true"] { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+.ipd-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.ipd-pill { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: var(--color-surface); border: 1px solid var(--color-border); }
+.ipd-ward { margin-bottom: 20px; }
+.ipd-ward h3 { font-size: 14px; margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
+.ipd-ward h3 small { font-weight: 400; color: var(--color-text-muted); }
+.ipd-beds { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.ipd-bed { border: 1.5px solid var(--color-border); border-radius: 12px; padding: 10px 12px; background: var(--color-surface); display: grid; gap: 4px; min-height: 92px; text-align: left; font: inherit; }
+.ipd-bed b { font-size: 14px; }
+.ipd-bed small { font-size: 12px; color: var(--color-text-muted); }
+.ipd-bed--free { border-color: #9fd3b4; background: #f2fbf5; }
+.ipd-bed--occupied { border-color: #9cc0e6; background: #f1f6fd; cursor: pointer; }
+.ipd-bed--held { border-color: #e6cf8f; background: #fdf9ec; cursor: pointer; }
+.ipd-bed--cleaning { border-color: #e7b98f; background: #fdf4ec; }
+.ipd-bed--blocked { border-color: #d8a0a0; background: #fbf0f0; }
+.ipd-bed .ipd-bed-actions { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.ipd-btn-sm { font-size: 12px !important; padding: 4px 10px !important; }
+.ipd-head { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; margin-bottom: 16px; }
+.ipd-head h2 { margin: 0 0 4px; font-size: 20px; }
+.ipd-head .ipd-meta { font-size: 13px; color: var(--color-text-muted); display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ipd-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.ipd-list { display: grid; gap: 10px; }
+.ipd-item { border: 1px solid var(--color-border); border-radius: 12px; padding: 10px 14px; background: var(--color-surface); }
+.ipd-item--void { opacity: .55; text-decoration: line-through; }
+.ipd-item header { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--color-text-muted); margin-bottom: 4px; }
+.ipd-item p { margin: 0; white-space: pre-wrap; font-size: 14px; }
+.ipd-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; align-items: end; margin-bottom: 14px; }
+.ipd-form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.ipd-form .ipd-wide { grid-column: 1 / -1; }
+.ipd-dose { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); cursor: pointer; margin: 2px; }
+.ipd-dose--GV { background: #eaf7ef; border-color: #9fd3b4; cursor: default; }
+.ipd-dose--HD, .ipd-dose--RF, .ipd-dose--MS { background: #fdf1ec; border-color: #e7b98f; cursor: default; }
+.ipd-dose--late { border-color: var(--color-error); color: var(--color-error); }
+.ipd-muted { color: var(--color-text-muted); font-size: 13px; }
+.ipd-total { display: flex; justify-content: flex-end; gap: 18px; font-size: 14px; margin-top: 10px; }
+.ipd-checklist { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.ipd-section-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--color-primary); margin: 18px 0 8px; }
+@media (max-width: 720px) { .ipd-head { grid-template-columns: 1fr; } .ipd-actions { justify-content: flex-start; } }

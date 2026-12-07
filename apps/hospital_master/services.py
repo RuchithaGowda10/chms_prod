@@ -4,8 +4,8 @@ import logging
 import threading
 from django.db import connections
 from django.conf import settings
-from apps.hospital_setup.models import ROLE_ALL, ROLE_DOCTOR, StaffUser
-from apps.hospital_setup.models import Branch
+from apps.hospital_setup.models import StaffUser
+from apps.hospital_setup.models import Bed, Branch
 
 
 logger = logging.getLogger(__name__)
@@ -149,90 +149,59 @@ def run_hospital_migrations(db_name: str):
 
 logger = logging.getLogger(__name__)
 LIMIT_LABELS = {
-    "doctors":  "doctor",
-    "branches": "branch",
-    "staff":    "staff member",
+    "users":    ("user", "users"),
+    "branches": ("branch", "branches"),
+    "beds":     ("bed", "beds"),
 }
-def get_usage_counts(db_name):
-    """Live counts from one hospital's own database: {doctors, branches, staff}."""
-    active = StaffUser.objects.using(db_name).filter(is_active=True)
-    doctors = active.filter(user_group__role__in=(ROLE_DOCTOR, ROLE_ALL)).count()
-    branches = Branch.objects.using(db_name).filter(is_active=True).count()
-    staff = active.exclude(user_group__role__in=(ROLE_DOCTOR, ROLE_ALL)).count()
+LIMIT_FIELDS = {"users": "max_users", "branches": "max_branches", "beds": "max_beds"}
 
-    return {"doctors": doctors, "branches": branches, "staff": staff}
+
+def get_usage_counts(db_name):
+    """Live counts from one hospital's own database: {users, branches, beds}. Users are the active staff logins, the hospital admin included."""
+    users = StaffUser.objects.using(db_name).filter(is_active=True).count()
+    branches = Branch.objects.using(db_name).filter(is_active=True).count()
+    beds = Bed.objects.using(db_name).filter(is_active=True).count()
+    return {"users": users, "branches": branches, "beds": beds}
+
+
 class LimitCheckFailed(Exception):
     """Raised by check_limit() — carries a user-facing message and HTTP status."""
     def __init__(self, message, status=403):
         super().__init__(message)
         self.message = message
         self.status = status
-def check_limit(hospital, db_name, resource, increment=1):
-    """Raises LimitCheckFailed if adding `increment` more of `resource`"""
+
+
+def subscription_of(hospital_id):
+    """The hospital's subscription row, or None."""
     from apps.hospital_master.models import Subscription
+    return Subscription.objects.using("default").filter(hospital_id=hospital_id).first()
 
-    try:
-        sub = Subscription.objects.using("default").get(hospital=hospital)
-    except Subscription.DoesNotExist:
+
+def ipd_enabled(hospital_id):
+    """Whether the hospital's licence includes IPD."""
+    sub = subscription_of(hospital_id)
+    return bool(sub and sub.ipd_enabled)
+
+
+def check_limit(hospital, db_name, resource, increment=1):
+    """Raises LimitCheckFailed if adding `increment` more of `resource` ("users", "branches" or "beds") would pass the hospital's licence."""
+    sub = subscription_of(hospital.pk)
+    if sub is None:
         logger.error("check_limit: no Subscription for hospital_id=%s", hospital.pk)
-        raise LimitCheckFailed(
-            "Unable to verify your plan limits right now. Please try again shortly.",
-            status=503,
-        )
+        raise LimitCheckFailed("Unable to verify your licence right now. Please try again shortly.", status=503)
+    if resource == "beds" and not sub.ipd_enabled:
+        raise LimitCheckFailed("IPD is not included in this hospital's licence.", status=403)
 
-    limit_field = {"doctors": "max_doctors", "branches": "max_branches", "staff": "max_staff"}[resource]
-    limit = getattr(sub, limit_field)
-    if limit <= 0:
-        return  # 0 = unlimited on this tier
-
+    limit = getattr(sub, LIMIT_FIELDS[resource])
     try:
         usage = get_usage_counts(db_name)
     except Exception as exc:
         logger.error("check_limit: usage count failed for %s (%s): %s", db_name, resource, exc)
+        raise LimitCheckFailed("Unable to verify your current usage right now. Please try again shortly.", status=503)
+
+    if usage[resource] + increment > limit:
+        one, many = LIMIT_LABELS[resource]
         raise LimitCheckFailed(
-            "Unable to verify your current usage right now. Please try again shortly.",
-            status=503,
-        )
-
-    current = usage[resource]
-    if current + increment > limit:
-        label = LIMIT_LABELS[resource]
-        plural = "" if limit == 1 else "s"
-        raise LimitCheckFailed(
-            f"{label.capitalize()} limit reached ({limit} {label}{plural} allowed on the "
-            f"{sub.license_tier} plan). Please upgrade your plan to add more.",
-            status=403,
-        )
-
-
-# The patient portal is on in every plan: a clinic cannot take online bookings or share records without it.
-TIER_FEATURE_DEFAULTS = {
-    "starter": {
-        "feat_whatsapp": False,
-        "feat_multi_branch": False, "feat_ai_voice": False, "feat_patient_app": True,
-        "feat_analytics": False, "feat_video": False, "feat_face_recog": False,
-        "feat_custom_roles": False,
-        "max_doctors": 3, "max_branches": 1, "max_staff": 5,
-    },
-    "growth": {
-        "feat_whatsapp": True,
-        "feat_multi_branch": False, "feat_ai_voice": False, "feat_patient_app": True,
-        "feat_analytics": False, "feat_video": False, "feat_face_recog": False,
-        "feat_custom_roles": False,
-        "max_doctors": 10, "max_branches": 1, "max_staff": 15,
-    },
-    "pro": {
-        "feat_whatsapp": True,
-        "feat_multi_branch": True, "feat_ai_voice": True, "feat_patient_app": True,
-        "feat_analytics": True, "feat_video": False, "feat_face_recog": False,
-        "feat_custom_roles": False,
-        "max_doctors": 50, "max_branches": 5, "max_staff": 75,
-    },
-    "enterprise": {
-        "feat_whatsapp": True,
-        "feat_multi_branch": True, "feat_ai_voice": True, "feat_patient_app": True,
-        "feat_analytics": True, "feat_video": True, "feat_face_recog": True,
-        "feat_custom_roles": True,
-        "max_doctors": 9999, "max_branches": 999, "max_staff": 9999,
-    },
-}
+            f"{many.capitalize()} limit reached: this hospital's licence allows {limit} {one if limit == 1 else many}. "
+            "Contact Atomwalk support to raise it.", status=403)

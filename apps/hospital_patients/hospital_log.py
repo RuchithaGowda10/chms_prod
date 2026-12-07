@@ -69,8 +69,9 @@ def connect(apps):
     for sender, receiver in [
         (HospitalPatient, _log(HospitalEvent.TYPE_REGISTRATION, patient=lambda r: r.pk, created_by=lambda r: r.created_by_id)),
         (Appointment, _log(HospitalEvent.TYPE_APPOINTMENT, patient=lambda r: r.patient_id, branch_department=lambda r: r.branch_department_id)),
-        (Vitals, _log(HospitalEvent.TYPE_VITALS, patient=lambda r: r.appointment.patient_id, branch_department=lambda r: r.appointment.branch_department_id,
-                      created_by=lambda r: r.recorded_by_id)),
+        # OP only: an inpatient's readings come every few hours, so the timeline picks one per day when it is read instead
+        (Vitals, _log(HospitalEvent.TYPE_VITALS, patient=lambda r: r.patient_id, branch_department=lambda r: r.appointment.branch_department_id,
+                      created_by=lambda r: r.recorded_by_id, only_if=lambda r: r.visit_type == "OP")),
         (OPDEncounter, _log(HospitalEvent.TYPE_CONSULTATION, patient=lambda r: r.appointment.patient_id, once="_was_signed",
                             branch_department=lambda r: r.appointment.branch_department_id, created_by=lambda r: r.appointment.doctor_id,
                             only_if=lambda r: r.signed_at is not None)),

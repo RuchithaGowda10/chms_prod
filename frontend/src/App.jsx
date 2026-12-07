@@ -70,6 +70,13 @@ const LabSampleTypes = lazy(() => import("./pages/lab/SampleTypesPage"));
 // Lab-order choice picker now lives inline in NurseTasksPage — see Tasks page.
 
 // Front Desk
+// IPD (shown only when the licence includes IPD)
+const IpdBedBoard   = lazy(() => import("./pages/ipd/BedBoardPage"));
+const IpdAdmissions = lazy(() => import("./pages/ipd/AdmissionsPage"));
+const IpdStay       = lazy(() => import("./pages/ipd/StayPage"));
+const IpdTheatre    = lazy(() => import("./pages/ipd/TheatrePage"));
+const IpdSetup      = lazy(() => import("./pages/ipd/IpdSetupPage"));
+
 const FrontDeskDashboard      = lazy(() => import("./pages/front-desk/DashboardPage"));
 const FrontDeskArrival        = lazy(() => import("./pages/front-desk/ArrivalPage"));
 const FrontDeskTriage         = lazy(() => import("./pages/front-desk/TriagePage"));
@@ -108,6 +115,19 @@ function ProtectedRoute({ children, roles = [] }) {
     return <Navigate to={getDefaultRoute(user)} replace />;
   }
   // key=pathname resets the boundary's error state on navigation — without
+  return <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>;
+}
+
+const IPD_ROLES = [ROLES.DOCTOR, ROLES.NURSE, ROLES.FRONT_DESK, ROLES.HOSPITAL_ADMIN];
+
+/** An IPD page: the licence must include IPD, and the user acts as one of `roles` or their user group was granted the "ipd" module. */
+function IpdRoute({ children, roles = IPD_ROLES }) {
+  const { user, isLoading } = useAuth();
+  const location = useLocation();
+  if (isLoading) return <PageLoader />;
+  if (!user) return <Navigate to={ROUTES.LOGIN} replace />;
+  const allowed = roleAllowed(user, roles, location.pathname) || (user.granted_modules || []).includes("ipd") || (user.modules || []).includes("ipd");
+  if (!user.ipd_enabled || !allowed) return <Navigate to={getDefaultRoute(user)} replace />;
   return <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>;
 }
 
@@ -291,6 +311,13 @@ export default function App() {
             element={<ProtectedRoute roles={[ROLES.NURSE]}><NurseHistory /></ProtectedRoute>} />
           <Route path={ROUTES.NURSE.MY_PROFILE}
             element={<ProtectedRoute roles={[ROLES.NURSE]}><SharedMyProfile /></ProtectedRoute>} />
+
+          {/* IPD */}
+          <Route path={ROUTES.IPD.BEDS}       element={<IpdRoute><IpdBedBoard /></IpdRoute>} />
+          <Route path={ROUTES.IPD.ADMISSIONS} element={<IpdRoute><IpdAdmissions /></IpdRoute>} />
+          <Route path="/ipd/stay/:id"         element={<IpdRoute><IpdStay /></IpdRoute>} />
+          <Route path={ROUTES.IPD.THEATRE}    element={<IpdRoute roles={[ROLES.DOCTOR, ROLES.NURSE, ROLES.HOSPITAL_ADMIN]}><IpdTheatre /></IpdRoute>} />
+          <Route path={ROUTES.IPD.SETUP}      element={<IpdRoute roles={[ROLES.HOSPITAL_ADMIN]}><IpdSetup /></IpdRoute>} />
 
           {/* Front Desk — also accessible to hospital admin for oversight */}
           <Route path={ROUTES.FRONT_DESK.DASHBOARD}

@@ -31,7 +31,13 @@ class ServiceCategory(models.Model):
 
 
 class BillingService(models.Model):
-    """Hospital-configured price list for services, procedures, etc."""
+    """Hospital-configured price list for services, procedures, medicines, etc. A medicine is a service with a form (tablet, syrup, ...): it is filed
+    under the "Medicines" category, chosen on ward medicine orders and OPD prescriptions, and charged per unit issued."""
+    FORM_TABLET, FORM_CAPSULE, FORM_SYRUP, FORM_INJECTION, FORM_INFUSION, FORM_OINTMENT, FORM_DROPS, FORM_INHALER, FORM_OTHER =         "TB", "CP", "SY", "IN", "IF", "OI", "DR", "IH", "OT"
+    FORM_CHOICES = [(FORM_TABLET, "Tablet"), (FORM_CAPSULE, "Capsule"), (FORM_SYRUP, "Syrup"), (FORM_INJECTION, "Injection"), (FORM_INFUSION, "Infusion"),
+                    (FORM_OINTMENT, "Ointment"), (FORM_DROPS, "Drops"), (FORM_INHALER, "Inhaler"), (FORM_OTHER, "Other")]
+    MEDICINE_CATEGORY = "Medicines"
+
     name       = models.CharField(max_length=200)
     code       = models.CharField(max_length=50, blank=True)
     category   = models.ForeignKey(ServiceCategory, on_delete=models.PROTECT, null=True, blank=True, related_name="sc_services")
@@ -41,6 +47,9 @@ class BillingService(models.Model):
     package_uses       = models.PositiveSmallIntegerField(default=0)    # a package: how many uses it sells (0: not a package)
     package_valid_days = models.PositiveSmallIntegerField(default=0)    # a package: days it can be used for (0: no limit)
     is_registration_fee = models.BooleanField(default=False)    # the one service added automatically to a new patient's first bill
+    form         = models.CharField(max_length=2, choices=FORM_CHOICES, blank=True)    # a medicine: its form (empty: not a medicine)
+    generic_name = models.CharField(max_length=200, blank=True)    # a medicine: e.g. "Paracetamol"
+    strength     = models.CharField(max_length=50, blank=True)     # a medicine: e.g. "500 mg", "125 mg/5 ml"
     is_active  = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -57,6 +66,10 @@ class BillingService(models.Model):
     def __str__(self):
         return f"{self.name} ({settings.CURRENCY_SYMBOL}{self.unit_price})"
 
+    @property
+    def is_medicine(self):
+        return bool(self.form)
+
 
 class Invoice(models.Model):
     """A bill for one patient at one branch, with its lines, payments and totals."""
@@ -70,6 +83,7 @@ class Invoice(models.Model):
     patient         = models.ForeignKey(HospitalPatient, on_delete=models.PROTECT,
                                         related_name="p_invoices")
     appointment     = models.ForeignKey(Appointment, on_delete=models.PROTECT, null=True, blank=True, related_name="a_invoices")    # the visit this bill is for (none for a bill made without one)
+    admission       = models.ForeignKey("ipd.Admission", on_delete=models.PROTECT, null=True, blank=True, related_name="ad_invoices")    # the stay this bill is for (IPD)
     branch          = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="b_invoices")
     invoice_number  = models.CharField(max_length=30, unique=True)
     status          = models.CharField(max_length=20, default=STATUS_DRAFT, db_index=True)
@@ -94,6 +108,9 @@ class Invoice(models.Model):
             models.CheckConstraint(
                 check=models.Q(subtotal__gte=0, tax_amount__gte=0, total_amount__gte=0, paid_amount__gte=0, payer_amount__gte=0),
                 name="invoice_amounts_not_negative"),
+            models.CheckConstraint(check=models.Q(appointment__isnull=True) | models.Q(admission__isnull=True), name="invoice_visit_or_stay"),
+            models.UniqueConstraint(fields=["admission"], condition=models.Q(admission__isnull=False) & ~models.Q(status="cancelled"),
+                                    name="uniq_open_invoice_per_admission"),    # one running bill per stay; a cancelled one can be replaced
         ]
 
     def __str__(self):
@@ -113,6 +130,7 @@ class InvoiceItem(models.Model):
     total       = models.DecimalField(max_digits=12, decimal_places=2)
     added_by    = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_lines_added")    # who put it on the bill when it was not front desk (the doctor)
     package     = models.ForeignKey("PatientPackage", on_delete=models.PROTECT, null=True, blank=True, related_name="pp_lines")    # a line covered by a package: the use it consumes
+    source      = models.CharField(max_length=60, blank=True, db_index=True)    # IPD lines the system keeps up to date: "bed:<room type id>", "daily:<service id>", "issue:<issue id>", "procedure:<procedure id>"; empty for a line added by hand
 
     class Meta:
         db_table  = "invoice_item"

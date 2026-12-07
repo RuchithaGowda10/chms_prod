@@ -14,11 +14,10 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from core.api.response import success, error
 from apps.hospital_master.models import Hospital, Subscription
-from apps.hospital_master.services import TIER_FEATURE_DEFAULTS
 from apps.hospital_setup.models import StaffUser
 from apps.hospital_setup.branch_utils import PLACE_PREFETCH, primary_branch_id
 from core.api.permissions import granted_modules
-from apps.hospital_setup.rbac import api_role, default_modules, get_effective_modules, granted_module_names, jwt_acts_as
+from apps.hospital_setup.rbac import api_role, default_modules, get_effective_modules, granted_module_names, jwt_acts_as, role_q
 from apps.hospital_setup.staff_services import check_login_password, login_of, set_login_password
 from apps.hospital_master.models import GlobalStaffUserIndexCatalog
 
@@ -141,10 +140,10 @@ class StaffLoginView(APIView):
             "db_name":      db_name,
             "hospital_id":    hospital_id,
             "hospital_name": hospital.name,
-            "license_tier": subscription.license_tier,
+            "ipd_enabled":  subscription.ipd_enabled,
             "is_platform":  False,
             "branch_id":    primary_branch_id(staff, db_name),
-            "modules":      sorted(get_effective_modules(staff, db_name)),
+            "modules":      sorted(m for m in get_effective_modules(staff, db_name) if m != "ipd" or subscription.ipd_enabled),
             "granted_modules": sorted(granted_module_names(staff, db_name)),
         }
 
@@ -199,7 +198,7 @@ class PlatformLoginView(APIView):
             "is_platform": True,
             "db_name":     None,
             "hospital_id":   None,
-            "license_tier": "enterprise",
+            "ipd_enabled": True,
         }
 
         return success(data=_login_tokens(payload), message="Platform login successful.")
@@ -405,17 +404,16 @@ class MeView(APIView):
 
 
 class PermissionsView(APIView):
-    """GET /api/v1/auth/me/permissions/ — subscription feature flags."""
+    """GET /api/v1/auth/me/permissions/ — the hospital's licence (users, branches, IPD and beds) with live usage, and the user's modules."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         if request.is_platform:
-            # Platform admin gets everything — pulled from the enterprise tier's
+            # The platform admin is not held to any hospital's licence
             return success(data={
-                **TIER_FEATURE_DEFAULTS["enterprise"],
-                "license_tier": "enterprise", "subscription_status": "active",
-                "max_doctors": 0, "max_branches": 0, "max_staff": 0,
-                "usage": {"doctors": None, "branches": None, "staff": None},
+                "subscription_status": "active", "ipd_enabled": True,
+                "max_users": 0, "max_branches": 0, "max_beds": 0,
+                "usage": {"users": None, "branches": None, "beds": None},
             })
 
         try:
@@ -424,29 +422,24 @@ class PermissionsView(APIView):
         except (Hospital.DoesNotExist, Subscription.DoesNotExist):
             return error("Subscription not found.")
 
-        # Live usage against the tier's limits — lets the frontend disable
+        # Live usage against the licence, so the screens can say "12 of 20 users" and disable "Invite" at the limit
         from apps.hospital_master.services import get_usage_counts
         try:
             usage = get_usage_counts(request.hospital_db)
+            # not a limit: the staff screen uses it to tell a solo practitioner (the only doctor) apart
+            usage["doctors"] = StaffUser.objects.using(request.hospital_db).filter(role_q("doctor"), is_active=True).count()
         except Exception:
-            usage = {"doctors": None, "branches": None, "staff": None}
+            usage = {"users": None, "branches": None, "beds": None}
 
+        modules = default_modules(request.user.role) | granted_modules(request)
         return success(data={
-            "feat_whatsapp":     sub.feat_whatsapp,
-            "feat_multi_branch": sub.feat_multi_branch,
-            "feat_ai_voice":     sub.feat_ai_voice,
-            "feat_patient_app":  sub.feat_patient_app,
-            "feat_analytics":    sub.feat_analytics,
-            "feat_video":        sub.feat_video,
-            "feat_face_recog":   sub.feat_face_recog,
-            "feat_custom_roles": sub.feat_custom_roles,
-            "license_tier":      sub.license_tier,
             "subscription_status": sub.status,
-            "max_doctors":       sub.max_doctors,
+            "ipd_enabled":       sub.ipd_enabled,
+            "max_users":         sub.max_users,
             "max_branches":      sub.max_branches,
-            "max_staff":         sub.max_staff,
+            "max_beds":          sub.max_beds,
             "usage":             usage,
-            "modules":           sorted(default_modules(request.user.role) | granted_modules(request)),
+            "modules":           sorted(m for m in modules if m != "ipd" or sub.ipd_enabled),
             "granted_modules":   sorted(granted_modules(request)),
         })
 

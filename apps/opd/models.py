@@ -247,17 +247,25 @@ class Prescription(models.Model):
         return f"Rx {self.rx_number or self.pk} — {self.status}"
 
 
-class PrescriptionItem(models.Model):
+class MedicineFields(models.Model):
+    """The fields of one prescribed medicine, shared by an OPD prescription line and an inpatient medication order (no table of its own)."""
+    drug_name    = models.CharField(max_length=255)
+    generic_name = models.CharField(max_length=255, blank=True)
+    dosage       = models.CharField(max_length=50)
+    frequency    = models.CharField(max_length=10, choices=Prescription.FREQUENCY_CHOICES)
+    route        = models.CharField(max_length=15, choices=Prescription.ROUTE_CHOICES, default="oral")
+    instructions = models.TextField(blank=True)
+
+    class Meta:
+        abstract = True
+
+
+class PrescriptionItem(MedicineFields):
     opd_prescription_item_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     prescription  = models.ForeignKey(Prescription, on_delete=models.CASCADE, related_name="rx_items")
-    drug_name     = models.CharField(max_length=255)
-    generic_name  = models.CharField(max_length=255, blank=True)
-    dosage        = models.CharField(max_length=50)
-    frequency     = models.CharField(max_length=10, choices=Prescription.FREQUENCY_CHOICES)
-    route         = models.CharField(max_length=15, choices=Prescription.ROUTE_CHOICES, default="oral")
+    medicine      = models.ForeignKey("billing.BillingService", on_delete=models.SET_NULL, null=True, blank=True, related_name="bs_rx_items")    # a medicine from the price list (optional; drug_name is still filled)
     duration_days = models.IntegerField(null=True, blank=True)
     quantity      = models.IntegerField(null=True, blank=True)
-    instructions  = models.TextField(blank=True)
 
     class Meta:
         db_table = "opd_prescription_item"

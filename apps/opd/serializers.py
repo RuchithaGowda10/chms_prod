@@ -27,6 +27,13 @@ class VitalsSerializer(serializers.Serializer):
     blood_sugar_rbs = serializers.IntegerField(required=False, allow_null=True, validators=_within(10, 1500))
     head_circumference_cm = serializers.DecimalField(max_digits=4, decimal_places=1, required=False, allow_null=True, validators=_within(Decimal("15"), Decimal("80")))
     nurse_notes = serializers.CharField(required=False, allow_blank=True)
+    # The department's own readings: sent as {code: value}, read back as {code: {"v", "unit", "label"}}; checked against the setup in record_vitals
+    extra_values = serializers.JSONField(required=False)
+
+    def validate_extra_values(self, value):
+        if value is not None and not isinstance(value, dict):
+            raise serializers.ValidationError("Send the readings as {code: value}.")
+        return value or {}
 
     def validate(self, data):
         high, low = data.get("systolic_bp"), data.get("diastolic_bp")

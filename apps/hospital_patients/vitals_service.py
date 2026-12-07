@@ -7,8 +7,10 @@ import logging
 from datetime import datetime, time
 
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
 from apps.documents.lib_vitals import bmi
+from apps.hospital_setup.vitals_config import appointment_config, clean_extra
 from apps.documents.models import GrowthMeasurement
 from apps.hospital_patients.models import Vitals
 from core.utils import age_years_months
@@ -29,10 +31,16 @@ def _with_bmi(row):
 
 
 def save_visit(appointment, db, hospital_id, user_id, data, *, shared_patient, is_minor):
-    """Store what the nurse recorded for a visit."""
-    row, _ = Vitals.objects.using(db).update_or_create(
-        appointment=appointment,
-        defaults={"recorded_by_id": user_id, **{f: data[f] for f in FIELDS if f in data}})
+    """Store what the nurse recorded for a visit. Only the readings sent are changed; `extra_values` (already checked) replaces the department's own readings."""
+    row = Vitals.objects.using(db).filter(appointment=appointment, visit_type=Vitals.VISIT_OP).first() \
+        or Vitals(appointment=appointment, visit_type=Vitals.VISIT_OP, patient_id=appointment.patient_id)
+    row.recorded_by_id = user_id
+    for f in FIELDS:
+        if f in data:
+            setattr(row, f, data[f])
+    if "extra_values" in data:
+        row.extra_values = data["extra_values"]
+    row.save(using=db)
     if is_minor and shared_patient is not None:
         growth = {f: data[f] for f in GROWTH if f in data}
         if any(v is not None for v in growth.values()):
@@ -45,8 +53,9 @@ def save_visit(appointment, db, hospital_id, user_id, data, *, shared_patient, i
 
 
 def visits_vitals(appointment_ids, db):
-    """{appointment id: that visit's vitals} for the visits that have any."""
-    return {v.appointment_id: _with_bmi(v) for v in Vitals.objects.using(db).filter(appointment_id__in=list(appointment_ids))}
+    """{appointment id: that visit's vitals} for the visits that have any (its OP readings; the newest if there were ever more than one)."""
+    rows = Vitals.objects.using(db).filter(appointment_id__in=list(appointment_ids), visit_type=Vitals.VISIT_OP, status=Vitals.STATUS_VALID).order_by("recorded_at")
+    return {v.appointment_id: _with_bmi(v) for v in rows}
 
 
 def visit_vitals(appointment_id, db):
@@ -64,11 +73,19 @@ def attach_vitals(appointments, db):
 
 def recorded(appointment_ids, db):
     """Which of these appointments have vitals recorded."""
-    return set(Vitals.objects.using(db).filter(appointment_id__in=list(appointment_ids)).values_list("appointment_id", flat=True))
+    return set(Vitals.objects.using(db).filter(appointment_id__in=list(appointment_ids), visit_type=Vitals.VISIT_OP, status=Vitals.STATUS_VALID)
+               .values_list("appointment_id", flat=True))
 
 
 def record_vitals(appointment, db, hospital_id, user_id, data):
-    """Store the vitals of this appointment. Returns (the visit's vitals, whether they are new)."""
+    """Store the vitals of this appointment. Returns (the visit's vitals, whether they are new).
+    The department's own readings (data["extra_values"], {code: value}) are checked against its setup first; a wrong one raises a 400."""
+    if "extra_values" in data:
+        data = {**data}
+        extra, errors = clean_extra(appointment_config(appointment), data["extra_values"] or {})
+        if errors:
+            raise ValidationError({"extra_values": errors})
+        data["extra_values"] = extra
     details = appointment.patient.get_patient_details()
     age = age_years_months(details["date_of_birth"])
     new = appointment.pk not in recorded([appointment.pk], db)
@@ -90,7 +107,7 @@ def _hospital_vitals(awpid, limit=None):
             ensure_hospital_db(db)
             patient_id = HospitalPatient.objects.using(db).filter(awpid=awpid).values_list("pk", flat=True).first()
             if patient_id is not None:
-                rows = Vitals.objects.using(db).filter(appointment__patient_id=patient_id).order_by("-recorded_at")
+                rows = Vitals.objects.using(db).filter(patient_id=patient_id, status=Vitals.STATUS_VALID).order_by("-recorded_at")
                 found += [(hospital.pk, _with_bmi(v)) for v in (rows[:limit] if limit else rows)]
         except Exception:
             logger.warning("vitals: skipped %s for %s", db, awpid, exc_info=True)

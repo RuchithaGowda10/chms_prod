@@ -82,13 +82,15 @@ class RoomSerializer(PkModelSerializer):
     floor           = serializers.CharField(source="floor.name", read_only=True)
     department      = serializers.PrimaryKeyRelatedField(queryset=Department.objects.all(), required=False, allow_null=True)
     department_name = serializers.SerializerMethodField()
+    room_type       = serializers.PrimaryKeyRelatedField(queryset=RoomType.objects.all())
+    room_type_name  = serializers.CharField(source="room_type.name", read_only=True)
 
     class Meta:
         model  = Room
         fields = ["room_id", "branch", "branch_name", "floor", "floor_obj", "floor_name",
-                  "department", "department_name", "name", "room_type",
+                  "department", "department_name", "name", "room_type", "room_type_name",
                   "is_active"]
-        read_only_fields = ["room_id", "branch", "branch_name", "floor", "floor_name", "department_name"]
+        read_only_fields = ["room_id", "branch", "branch_name", "floor", "floor_name", "department_name", "room_type_name"]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -104,5 +106,5 @@ class RoomTypeSerializer(PkModelSerializer):
 
     class Meta:
         model  = RoomType
-        fields = ["list_item_id", "value", "label", "is_active", "is_system", "sort_order"]
-        read_only_fields = ["is_system"]
+        fields = ["list_item_id", "name", "bed_charge", "is_active", "is_system", "sort_order"]
+        read_only_fields = ["is_system", "bed_charge"]

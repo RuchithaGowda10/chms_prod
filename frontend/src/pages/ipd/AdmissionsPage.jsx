@@ -1,0 +1,236 @@
+/** pages/ipd/AdmissionsPage.jsx — the admission desk and the inpatient list. Doctors ask for a stay; the front desk admits it (IP number, deposit,
+ *  bed) or cancels it; everyone opens a stay from here. Nurses see the stays on their ward first. */
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { BedDouble, ClipboardPlus, XCircle } from "lucide-react";
+import { AppShell } from "../../components/layout/AppShell";
+import { PageShell } from "../../components/common/PageShell";
+import { Dialog, Field, Section } from "../../components/common/Dialog";
+import { useToast } from "../../hooks/useToast";
+import { http, unwrap } from "../../api/http";
+import { ipdApi, fmtDateTime } from "../../api/ipd";
+import { ROUTES } from "../../config/routes.config";
+import { PatientLine, StayBadge, Tabs, labelOf, useIpdOptions, useIpdRole } from "./common";
+
+const VIEWS = [
+  { value: "RQ", label: "Requests" },
+  { value: "AD,DI", label: "In hospital" },
+  { value: "DC,CN", label: "Discharged" },
+];
+
+export default function AdmissionsPage() {
+  const role = useIpdRole();
+  const options = useIpdOptions();
+  const { toastApiError } = useToast();
+  const [view, setView] = useState(role.isDesk && !role.doctorOnly ? "RQ" : "AD,DI");
+  const [mine, setMine] = useState(role.doctorOnly || role.nurseOnly);
+  const [q, setQ] = useState("");
+  const [rows, setRows] = useState(null);
+  const [dialog, setDialog] = useState(null);     // {kind: "request"|"admit"|"cancel", stay}
+
+  const load = useCallback(() => {
+    const params = { status: view, q: q || undefined };
+    if (mine && role.doctorOnly) params.doctor = "me";
+    if (mine && role.nurseOnly) params.ward = "mine";
+    ipdApi.admissions(params).then(setRows).catch(e => toastApiError(e, "Could not load the stays."));
+  }, [view, q, mine, role.doctorOnly, role.nurseOnly, toastApiError]);
+  useEffect(() => { load(); }, [load]);
+
+  const done = () => { setDialog(null); load(); };
+
+  return (
+    <AppShell>
+      <PageShell title={role.nurseOnly ? "Ward" : "Inpatients"}
+        action={role.doctorOnly && <button className="btn-primary" onClick={() => setDialog({ kind: "request" })}><ClipboardPlus size={15} /> Request admission</button>}>
+        <Tabs tabs={VIEWS} value={view} onChange={setView} />
+        <div className="ipd-toolbar">
+          <input className="form-input" placeholder="IP number or UHID" value={q} onChange={e => setQ(e.target.value)} />
+          {(role.doctorOnly || role.nurseOnly) && (
+            <label className="ipd-muted"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} /> {role.doctorOnly ? "My patients only" : "My ward only"}</label>
+          )}
+        </div>
+        <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+          <table className="data-table">
+            <thead><tr><th>Patient</th><th>IP No.</th><th>Status</th><th>Bed</th><th>Department / Doctor</th><th>Type</th><th>{view === "RQ" ? "Requested" : "Admitted"}</th><th /></tr></thead>
+            <tbody>
+              {rows?.length === 0 && <tr><td colSpan={8} className="ipd-muted">Nothing here.</td></tr>}
+              {(rows || []).map(a => (
+                <tr key={a.admission_id}>
+                  <td><Link to={ROUTES.IPD.STAY(a.admission_id)}><PatientLine patient={a.patient} /></Link>{a.is_readmission && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Re-admission</span>}{a.is_mlc && <span className="badge badge--error" style={{ marginLeft: 6 }}>MLC</span>}</td>
+                  <td>{a.admission_number || "—"}</td>
+                  <td><StayBadge status={a.status} awaitingBed={a.awaiting_bed} /></td>
+                  <td>{a.bed?.label || "—"}</td>
+                  <td>{a.department}<div className="ipd-muted">Dr. {a.attending_doctor}</div></td>
+                  <td>{labelOf(options?.lists?.admission_type, a.admission_type)}</td>
+                  <td>{fmtDateTime(view === "RQ" ? a.requested_at : a.admitted_at)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {a.status === "RQ" && role.isDesk && <button className="btn-primary ipd-btn-sm" onClick={() => setDialog({ kind: "admit", stay: a })}>Admit</button>}{" "}
+                    {["RQ", "AD"].includes(a.status) && (role.isDesk || role.isDoctor) && <button className="btn-outline ipd-btn-sm" onClick={() => setDialog({ kind: "cancel", stay: a })}>Cancel</button>}{" "}
+                    <Link className="btn-outline ipd-btn-sm" to={ROUTES.IPD.STAY(a.admission_id)}>Open</Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {dialog?.kind === "request" && <RequestDialog options={options} onClose={() => setDialog(null)} onDone={done} />}
+        {dialog?.kind === "admit" && <AdmitDialog stay={dialog.stay} options={options} onClose={() => setDialog(null)} onDone={done} />}
+        {dialog?.kind === "cancel" && <CancelDialog stay={dialog.stay} options={options} onClose={() => setDialog(null)} onDone={done} />}
+      </PageShell>
+    </AppShell>
+  );
+}
+
+/** The doctor asks for a stay: the patient, the department and doctor, why, and how they came. */
+export function RequestDialog({ options, onClose, onDone, patient: given }) {
+  const { toastSuccess, toastApiError } = useToast();
+  const role = useIpdRole();
+  const [patient, setPatient] = useState(given || null);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState([]);
+  const [form, setForm] = useState({ admission_type: "planned", admission_source: given ? "opd" : "emergency", branch_department: "", attending_doctor: role.doctorOnly ? role.userId : "",
+                                     reason: "", is_mlc: false, attendant_name: "", attendant_phone: "", expected_discharge_date: "" });
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return; }
+    const t = setTimeout(() => http.get("/api/v1/patients/search/", { params: { q } }).then(r => setFound(unwrap(r)?.results || [])).catch(() => setFound([])), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  async function save() {
+    setBusy(true);
+    try {
+      const r = await ipdApi.requestAdmission({ ...form, patient: patient.patient_id, expected_discharge_date: form.expected_discharge_date || null });
+      toastSuccess(r.message || "Admission requested."); onDone(r.data);
+    } catch (e) { toastApiError(e, "Could not request the admission."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog title="Request admission" subtitle="The front desk admits the patient and gives a bed." icon={ClipboardPlus} onClose={onClose} busy={busy} size="lg"
+      footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Cancel</button>
+               <button className="btn-primary ad-btn" onClick={save} disabled={busy || !patient || !form.branch_department || !form.attending_doctor || !form.reason.trim()}>Request</button></>}>
+      <Section title="Patient">
+        {patient ? (
+          <Field label="Patient" wide><div><b>{patient.full_name || patient.name}</b> · {patient.uhid} {!given && <button className="btn-outline ipd-btn-sm" onClick={() => setPatient(null)}>Change</button>}</div></Field>
+        ) : (
+          <Field label="Find the patient" hint="Name, mobile or UHID" wide>
+            <div>
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder="Type at least 2 letters" />
+              {found.slice(0, 8).map(p => (
+                <button key={p.patient_id} type="button" className="ipd-item" style={{ display: "block", width: "100%", textAlign: "left", marginTop: 6, cursor: "pointer" }} onClick={() => setPatient(p)}>
+                  <b>{p.full_name}</b> <span className="ipd-muted">· {p.uhid} · {p.mobile || ""}</span>
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+      </Section>
+      <Section title="Stay">
+        <Field label="Department" required>
+          <select value={form.branch_department} onChange={e => set("branch_department", e.target.value)}>
+            <option value="">Choose…</option>
+            {(options?.departments || []).map(d => <option key={d.branch_department_id} value={d.branch_department_id}>{d.name} · {d.branch}</option>)}
+          </select>
+        </Field>
+        <Field label="Attending doctor" required>
+          <select value={form.attending_doctor} onChange={e => set("attending_doctor", e.target.value)}>
+            <option value="">Choose…</option>
+            {(options?.doctors || []).map(d => <option key={d.staff_id} value={d.staff_id}>Dr. {d.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Admission type">
+          <select value={form.admission_type} onChange={e => set("admission_type", e.target.value)}>
+            {(options?.lists?.admission_type || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Came from" hint={form.admission_source === "opd" ? "The patient's latest OPD visit is linked." : undefined}>
+          <select value={form.admission_source} onChange={e => set("admission_source", e.target.value)}>
+            {(options?.lists?.admission_source || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Reason for admission" required wide><textarea value={form.reason} onChange={e => set("reason", e.target.value)} /></Field>
+        <Field label="Expected discharge"><input type="date" value={form.expected_discharge_date} onChange={e => set("expected_discharge_date", e.target.value)} /></Field>
+        <Field label="Medico-legal case"><label><input type="checkbox" checked={form.is_mlc} onChange={e => set("is_mlc", e.target.checked)} /> MLC</label></Field>
+        <Field label="Attendant"><input value={form.attendant_name} onChange={e => set("attendant_name", e.target.value)} /></Field>
+        <Field label="Attendant phone"><input value={form.attendant_phone} onChange={e => set("attendant_phone", e.target.value)} /></Field>
+      </Section>
+    </Dialog>
+  );
+}
+
+/** The front desk admits: a free bed now (or later from the bed board) and the deposit the hospital asks for that kind of room. */
+function AdmitDialog({ stay, options, onClose, onDone }) {
+  const { toastSuccess, toastApiError } = useToast();
+  const [beds, setBeds] = useState([]);
+  const [bed, setBed] = useState("");
+  const [deposit, setDeposit] = useState({ amount: "", payment_mode: "", transaction_ref: "" });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { ipdApi.beds({ branch: stay.branch_id }).then(b => setBeds((b?.beds || []).filter(x => x.occupancy === "free"))).catch(() => setBeds([])); }, [stay.branch_id]);
+  const typeId = beds.find(b => String(b.bed_id) === String(bed))?.room_type_id;
+  const depositRule = options?.settings?.deposit || {};
+  const asked = depositRule.required && typeId ? depositRule.by_room_type?.[String(typeId)] : null;
+
+  async function save() {
+    setBusy(true);
+    try {
+      const body = { bed: bed || undefined, deposit: deposit.amount ? deposit : undefined };
+      const r = await ipdApi.admit(stay.admission_id, body);
+      toastSuccess(`${r.message || "Admitted."} ${r.data?.admission_number || ""}`); onDone();
+    } catch (e) { toastApiError(e, "Could not admit."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Dialog title={`Admit ${stay.patient.name}`} subtitle={`${stay.department} · Dr. ${stay.attending_doctor}. ${stay.reason}`} icon={BedDouble} onClose={onClose} busy={busy}
+      footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Cancel</button>
+               <button className="btn-primary ad-btn" onClick={save} disabled={busy}>Admit</button></>}>
+      <Section title="Bed" hint="Leave empty to admit now and give a bed later from the bed board.">
+        <Field label="Free bed" wide>
+          <select value={bed} onChange={e => setBed(e.target.value)}>
+            <option value="">No bed yet</option>
+            {beds.map(b => <option key={b.bed_id} value={b.bed_id}>{b.label} · {b.room_type}</option>)}
+          </select>
+        </Field>
+      </Section>
+      <Section title="Deposit" hint={asked ? `This kind of room asks a deposit of ₹${asked}.` : "Optional advance, kept on the stay's bill."}>
+        <Field label="Amount"><input type="number" min="0" value={deposit.amount} onChange={e => setDeposit(d => ({ ...d, amount: e.target.value }))} /></Field>
+        <Field label="Paid by">
+          <select value={deposit.payment_mode} onChange={e => setDeposit(d => ({ ...d, payment_mode: e.target.value }))}>
+            <option value="">Choose…</option>
+            {(options?.lists?.payment_mode || [{ value: "cash", label: "Cash" }, { value: "upi", label: "UPI" }, { value: "card", label: "Card" }])
+              .map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Reference" wide><input value={deposit.transaction_ref} onChange={e => setDeposit(d => ({ ...d, transaction_ref: e.target.value }))} /></Field>
+      </Section>
+    </Dialog>
+  );
+}
+
+function CancelDialog({ stay, options, onClose, onDone }) {
+  const { toastSuccess, toastApiError } = useToast();
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try { const r = await ipdApi.cancel(stay.admission_id, { reason, note }); toastSuccess(r.message || "Cancelled."); onDone(); }
+    catch (e) { toastApiError(e, "Could not cancel."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Dialog title="Cancel admission" subtitle={`${stay.patient.name} · ${stay.admission_number || "requested"}`} icon={XCircle} onClose={onClose} busy={busy} size="sm"
+      footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Back</button>
+               <button className="btn-primary ad-btn ad-btn--danger" onClick={save} disabled={busy || !reason}>Cancel admission</button></>}>
+      <Field label="Reason" required wide>
+        <select value={reason} onChange={e => setReason(e.target.value)}>
+          <option value="">Choose…</option>
+          {(options?.lists?.admission_cancel || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+      <Field label="Note" wide><input value={note} onChange={e => setNote(e.target.value)} /></Field>
+    </Dialog>
+  );
+}

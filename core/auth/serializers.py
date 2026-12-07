@@ -55,15 +55,3 @@ class ChangePasswordSerializer(serializers.Serializer):
                 {"confirm_password": "Passwords do not match."}
             )
         return data
-
-
-class PermissionsSerializer(serializers.Serializer):
-    feat_whatsapp     = serializers.BooleanField()
-    feat_multi_branch = serializers.BooleanField()
-    feat_ai_voice     = serializers.BooleanField()
-    feat_patient_app  = serializers.BooleanField()
-    feat_analytics    = serializers.BooleanField()
-    feat_video        = serializers.BooleanField()
-    feat_face_recog   = serializers.BooleanField()
-    license_tier      = serializers.CharField()
-    subscription_status = serializers.CharField()

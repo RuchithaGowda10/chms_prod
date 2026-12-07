@@ -6,6 +6,7 @@
 from django.db import models
 from django.utils import timezone
 from apps.hospital_setup.models import BranchDepartment, StaffUser, hospital_folder
+from apps.hospital_setup.vitals_config import VitalsReadings
 
 # ────────────────────────────────────────────────────────────────────────────
 # PATIENT
@@ -42,35 +43,48 @@ class HospitalPatient(models.Model):
 
 # ────────────────────────────────────────────────────────────────────────────
 # VISIT RECORD
-# Readings taken at a visit. The visit (appointment) already says which patient, so the patient is not repeated here.
+# Readings taken at a visit (OP: one row per visit, updated on a re-save) or during an inpatient stay (IP: a new row each time; comes with IPD).
+# The patient is kept on the row so a patient's readings over time are one query.
 # ────────────────────────────────────────────────────────────────────────────
 
-class Vitals(models.Model):
-    appointment           = models.OneToOneField("opd.Appointment", on_delete=models.PROTECT, related_name="a_vitals")
-    recorded_by           = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_vitals_recorded")
-    recorded_at           = models.DateTimeField(default=timezone.now, blank=True)
-    systolic_bp           = models.PositiveSmallIntegerField(null=True, blank=True)
-    diastolic_bp          = models.PositiveSmallIntegerField(null=True, blank=True)
-    pulse_rate            = models.PositiveSmallIntegerField(null=True, blank=True)
-    temperature           = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
-    spo2                  = models.PositiveSmallIntegerField(null=True, blank=True)
-    respiratory_rate      = models.PositiveSmallIntegerField(null=True, blank=True)
-    blood_sugar_rbs       = models.PositiveSmallIntegerField(null=True, blank=True)
-    weight_kg             = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
-    height_cm             = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
-    head_circumference_cm = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
-    nurse_notes           = models.TextField(blank=True)
-    updated_at            = models.DateTimeField(auto_now=True)
+class Vitals(VitalsReadings, models.Model):
+    """One set of readings, all in `values` ({code: {"v": value, "unit": ..., "label": ...}}). VitalsReadings (apps/hospital_setup/vitals_config.py)
+    lets code read the standard ones as vitals.weight_kg etc. and the department's own ones as vitals.extra_values."""
+    VISIT_OP, VISIT_IP = "OP", "IP"
+    VISIT_CHOICES = [(VISIT_OP, "Outpatient"), (VISIT_IP, "Inpatient")]
+    STATUS_VALID, STATUS_ENTERED_IN_ERROR = "OK", "EE"
+    STATUS_CHOICES = [(STATUS_VALID, "Valid"), (STATUS_ENTERED_IN_ERROR, "Entered in error")]
+
+    visit_type  = models.CharField(max_length=2, choices=VISIT_CHOICES, default=VISIT_OP)
+    appointment = models.ForeignKey("opd.Appointment", on_delete=models.PROTECT, null=True, blank=True, related_name="a_vitals")    # the visit, when OP
+    admission   = models.ForeignKey("ipd.Admission", on_delete=models.PROTECT, null=True, blank=True, related_name="ad_vitals")    # the stay, when IP
+    patient     = models.ForeignKey(HospitalPatient, on_delete=models.PROTECT, related_name="p_vitals")
+    recorded_by = models.ForeignKey(StaffUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="u_vitals_recorded")
+    recorded_at = models.DateTimeField(default=timezone.now, blank=True)
+    values      = models.JSONField(default=dict, blank=True)
+    nurse_notes = models.TextField(blank=True)
+    status      = models.CharField(max_length=2, choices=STATUS_CHOICES, default=STATUS_VALID)    # never edited or deleted: a wrong reading is marked EE
+    error_reason = models.CharField(max_length=255, blank=True)
+    updated_at  = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "hospital_vitals"
         constraints = [
-            models.CheckConstraint(check=models.Q(spo2__isnull=True) | models.Q(spo2__lte=100), name="vitals_spo2_at_most_100"),
+            models.CheckConstraint(check=~models.Q(visit_type="OP") | models.Q(appointment__isnull=False), name="vitals_op_has_visit"),
+            models.CheckConstraint(check=~models.Q(visit_type="IP") | models.Q(admission__isnull=False, appointment__isnull=True), name="vitals_ip_has_stay"),
+            models.CheckConstraint(check=~models.Q(status="EE") | ~models.Q(error_reason=""), name="vitals_error_has_reason"),
         ]
+        indexes = [models.Index(fields=["patient", "recorded_at"], name="vitals_patient_time_idx")]
         ordering = ["-recorded_at"]
 
     def __str__(self):
-        return f"Vitals of appointment {self.appointment_id} at {self.recorded_at:%Y-%m-%d %H:%M}"
+        return f"Vitals {self.visit_type} of patient {self.patient_id} at {self.recorded_at:%Y-%m-%d %H:%M}"
+
+    def save(self, *args, **kwargs):
+        """The patient comes from the visit when it is not given (every OP save path, and seed files written before the column existed)."""
+        if self.patient_id is None and self.appointment_id:
+            self.patient_id = self.appointment.patient_id
+        super().save(*args, **kwargs)
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -88,6 +102,9 @@ class HospitalEvent(models.Model):
     TYPE_LAB          = "lab"
     TYPE_BILLING      = "billing"
     TYPE_ADMISSION    = "admission"
+    TYPE_TRANSFER     = "transfer"          # IPD: moved to another bed or department
+    TYPE_DISCHARGE    = "discharge"         # IPD: the stay ended
+    TYPE_PROCEDURE    = "procedure"         # a procedure or surgery, OP or IP
     TYPE_CHOICES = [
         (TYPE_REGISTRATION, "Registration"),
         (TYPE_APPOINTMENT,  "Appointment"),
@@ -97,6 +114,9 @@ class HospitalEvent(models.Model):
         (TYPE_LAB,          "Lab"),
         (TYPE_BILLING,      "Billing"),
         (TYPE_ADMISSION,    "Admission"),
+        (TYPE_TRANSFER,     "Transfer"),
+        (TYPE_DISCHARGE,    "Discharge"),
+        (TYPE_PROCEDURE,    "Procedure"),
     ]
 
     patient           = models.ForeignKey(HospitalPatient, on_delete=models.PROTECT, related_name="p_events")

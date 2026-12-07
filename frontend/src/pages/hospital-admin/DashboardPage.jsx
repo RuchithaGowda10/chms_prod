@@ -113,12 +113,12 @@ export default function DashboardPage() {
   const { data: meData } = useApi(API_ENDPOINTS.ORG.MY_PROFILE);
   const photo = meData?.photo;
 
-  // Live branch/doctor/staff counts + tier limits — same source of truth as
+  // Live branch/doctor/staff counts against the licence — same source of truth as the Staff and Branches pages
   const { permissions, isLoading: permsLoading, refresh: refreshPermissions } = usePermissions();
   const orgStats = {
     branches: permissions?.usage?.branches ?? 0,
     doctors:  permissions?.usage?.doctors  ?? 0,
-    staff:    permissions?.usage?.staff    ?? 0,
+    staff:    Math.max(0, (permissions?.usage?.users ?? 0) - (permissions?.usage?.doctors ?? 0)),
   };
   const orgStatsFailed = !permsLoading && !permissions?.usage;
 
@@ -164,7 +164,6 @@ export default function DashboardPage() {
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
   const setupDone = orgStats.branches > 0 && (orgStats.staff > 0 || orgStats.doctors > 0);
-  const tier = user?.license_tier || "starter";
 
   const greeting = () => {
     const h = new Date().getHours();
@@ -199,7 +198,7 @@ export default function DashboardPage() {
                 {greeting()}, <em style={{ fontStyle: "italic", color: "var(--color-primary)" }}>{firstName}</em>
               </div>
               <div className="page-greeting-sub">
-                {dateStr} · <span style={{ textTransform: "capitalize", fontWeight: 600, color: "var(--color-accent)" }}>{tier} plan</span>
+                {dateStr}{permissions && <> · <span style={{ fontWeight: 600, color: "var(--color-accent)" }}>{permissions.ipd_enabled ? "IPD + OPD" : "OPD only"}</span></>}
               </div>
             </div>
           </div>
@@ -280,13 +279,13 @@ export default function DashboardPage() {
           {/* Overview KPIs */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, alignContent: "start" }}>
             <KpiCard label="Branches" value={orgStats.branches} loading={permsLoading}
-              sub={permissions?.max_branches > 0 ? `of ${permissions.max_branches} on the ${permissions.license_tier} plan` : undefined}
+              sub={permissions?.max_branches > 0 ? `of ${permissions.max_branches} in your licence` : undefined}
               dotClass="dot-label--green" />
             <KpiCard label="Doctors"  value={orgStats.doctors}  loading={permsLoading}
-              sub={permissions?.max_doctors > 0 ? `of ${permissions.max_doctors} on the ${permissions.license_tier} plan` : undefined}
+              sub={permissions?.max_users > 0 ? `${permissions.usage?.users ?? "—"} of ${permissions.max_users} users in your licence` : undefined}
               dotClass="dot-label--blue" />
             <KpiCard label="Staff"    value={orgStats.staff}    loading={permsLoading}
-              sub={permissions?.max_staff > 0 ? `of ${permissions.max_staff} non-doctors` : "Non-doctors"}
+              sub="Non-doctors"
               dotClass="dot-label--gold" />
           </div>
 

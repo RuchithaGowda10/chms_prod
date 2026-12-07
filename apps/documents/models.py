@@ -105,6 +105,7 @@ class MedicalDocument(models.Model):
             LAB_REPORT = "lab_report"
             INVOICE = "invoice"
             CONSENT = "consent"
+            DISCHARGE = "discharge"             # the discharge summary the system generates at the end of a stay
 
     IN_PROGRESS = (Status.QUEUED, Status.EXTRACTING, Status.CLASSIFYING)
     CREATED_BY_PATIENT, CREATED_BY_HOSPITAL = "P", "H"
@@ -159,6 +160,7 @@ class DocumentExtraction(models.Model):
     class Engine(models.TextChoices):
         PDF_TEXT = "pdf_text"
         OCR = "ocr"
+        ISSUED = "issued"                       # written by the system itself (a generated discharge summary): nothing was read from a file
 
     document = models.OneToOneField(MedicalDocument, on_delete=models.CASCADE, related_name="d_extraction")
     extracted_text = models.TextField(blank=True)

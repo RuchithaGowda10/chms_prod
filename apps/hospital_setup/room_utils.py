@@ -99,7 +99,7 @@ def get_block(db_name, block_id):
 def block_json(db_name, block):
     room = Room.objects.using(db_name).select_related("floor").get(pk=block["room_id"])
     return {
-        "schedule_block_id": block["schedule_block_id"], "room": room.pk, "room_name": room.name, "floor": room.floor, "doctor": block["doctor_id"],
+        "schedule_block_id": block["schedule_block_id"], "room": room.pk, "room_name": room.name, "floor": room.floor.name, "doctor": block["doctor_id"],
         "doctor_name": block["doctor"].get_full_name(), "day_of_week": block["day_of_week"],
         "day_label": dict(StaffBranchAssignment.DAY_CHOICES)[block["day_of_week"]],
         "start_time": block["start_time"].strftime("%H:%M:%S"), "end_time": block["end_time"].strftime("%H:%M:%S"), "is_active": block["is_active"],
@@ -165,3 +165,29 @@ def get_doctor_home_room(db_name, doctor_user_id):
     """A doctor's "home" room, ignoring day and time: any active block's room."""
     blocks = room_blocks(db_name, doctor_id=doctor_user_id)
     return Room.objects.using(db_name).select_related("floor").get(pk=blocks[0]["room_id"]) if blocks else None
+
+
+# ── nurses on wards: a nurse's ward for a shift is a room block on a ward room, the same windows a doctor's consulting room uses ──
+
+def _on_at(block, at):
+    """True when the block covers this moment (a night shift that runs past midnight, 20:00-08:00, counts on both days)."""
+    day, now = at.weekday(), at.time().replace(microsecond=0)
+    start, end = block["start_time"], block["end_time"]
+    if start < end:
+        return block["day_of_week"] == day and start <= now < end
+    return (block["day_of_week"] == day and now >= start) or (block["day_of_week"] == (day - 1) % 7 and now < end)
+
+
+def ward_nurses(db_name, room_id, at):
+    """The nurses on a ward (room) at a moment: [StaffUser]."""
+    from apps.hospital_setup.rbac import role_q
+    from apps.hospital_setup.models import StaffUser
+
+    nurse_ids = set(StaffUser.objects.using(db_name).filter(role_q("nurse"), is_active=True).values_list("pk", flat=True))
+    return [b["doctor"] for b in room_blocks(db_name, room_id=room_id) if b["doctor_id"] in nurse_ids and _on_at(b, at)]
+
+
+def nurse_wards(db_name, nurse_id, at):
+    """The ward rooms a nurse is on at a moment: [Room]. A nurse with no ward block sees every ward (a small hospital does not set shifts)."""
+    ids = [b["room_id"] for b in room_blocks(db_name, doctor_id=nurse_id) if _on_at(b, at)]
+    return list(Room.objects.using(db_name).filter(pk__in=ids)) if ids else None

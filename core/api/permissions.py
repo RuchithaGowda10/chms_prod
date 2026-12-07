@@ -2,9 +2,6 @@
 
 from rest_framework.permissions import BasePermission
 
-# ─── Tier ordering ─────────────────────────────────────────────────────────────
-TIER_ORDER = ["starter", "growth", "pro", "enterprise"]
-
 # ─── Role constants ────────────────────────────────────────────────────────────
 ROLE_PLATFORM_ADMIN = "platform_admin"
 ROLE_HOSPITAL_ADMIN = "hospital_admin"
@@ -90,49 +87,19 @@ class IsDoctorOrFrontDesk(BasePermission):
         return request.user.is_authenticated and _acts_as(request.user, ROLE_DOCTOR, ROLE_FRONT_DESK)
 
 
-def RequireTier(minimum_tier: str):
-    """Factory — returns a DRF permission class enforcing a minimum license tier."""
-    if minimum_tier not in TIER_ORDER:
-        raise ValueError(f"Invalid tier '{minimum_tier}'. Must be one of: {TIER_ORDER}")
+class RequireIPD(BasePermission):
+    """The hospital's licence includes IPD (Subscription.ipd_enabled). A gate: it also holds for staff given a module beyond their role."""
+    is_gate = True
+    message = "IPD is not included in this hospital's licence."
 
-    class TierPermission(BasePermission):
-        message = (
-            f"This feature requires the '{minimum_tier}' license tier or higher. "
-            "Please upgrade your subscription to access this feature."
-        )
-
-        def has_permission(self, request, view):
-            sub = getattr(request.user, "subscription", None)
-            user_tier = sub.license_tier if sub else "starter"
-            if user_tier not in TIER_ORDER:
-                return False
-            return TIER_ORDER.index(user_tier) >= TIER_ORDER.index(minimum_tier)
-
-    TierPermission.is_gate = True
-    TierPermission.__name__ = f"RequiresTier_{minimum_tier.capitalize()}"
-    return TierPermission
-
-
-def RequireFeature(flag_name: str):
-    """Factory — returns a DRF permission class enforcing a boolean feature gate"""
-    class FeaturePermission(BasePermission):
-        message = (
-            f"This hospital's plan doesn't include this feature ({flag_name}). "
-            "Contact Atomwalk support to upgrade."
-        )
-
-        def has_permission(self, request, view):
-            sub = getattr(request.user, "subscription", None)
-            return bool(sub) and bool(getattr(sub, flag_name, False))
-
-    FeaturePermission.is_gate = True
-    FeaturePermission.__name__ = f"RequiresFeature_{flag_name}"
-    return FeaturePermission
+    def has_permission(self, request, view):
+        sub = getattr(request.user, "subscription", None)
+        return bool(sub and sub.ipd_enabled)
 
 
 # ─── Modules ───────────────────────────────────────────────────────────────────
 # A user group can be granted modules beyond its role (UserPermission). A granted module opens that module's endpoints to the group's
-# staff whatever their role; the plan's feature and tier gates still apply. A role's own access does not depend on modules.
+# staff whatever their role; the licence gates (RequireIPD) still apply. A role's own access does not depend on modules.
 
 def granted_modules(request):
     """The modules the signed-in staff member's user group was granted, read from the hospital database once per request."""
@@ -151,7 +118,7 @@ def granted_modules(request):
 
 
 def in_module(view_class, *modules):
-    """The same view, also open to staff whose user group was granted one of `modules`. Only the plan's gates are still checked for them."""
+    """The same view, also open to staff whose user group was granted one of `modules`. Only the licence gates are still checked for them."""
     class ModuleView(view_class):
         def check_permissions(self, request):
             if granted_modules(request).intersection(modules):

@@ -16,6 +16,7 @@ from django.core.validators import RegexValidator
 from django.db import models, transaction
 from django.utils.functional import cached_property
 
+from apps.hospital_setup.vitals_config import default_vitals_config
 # ────────────────────────────────────────────────────────────────────────────
 # CONSTANTS
 # The roles a user group can have, the modules a group can be given access to, and the password every new login starts with.
@@ -43,6 +44,7 @@ MODULE_HEADERS = {
     "staff":      ("Staff: users, user groups, permissions, schedules", ()),
     "compliance": ("Compliance: record corrections, audit log", (ROLE_FRONT_DESK,)),
     "reports":    ("Reports: counts and summaries", (ROLE_DOCTOR, ROLE_FRONT_DESK)),
+    "ipd":        ("IPD: admissions, beds, ward rounds, medication, discharge (only when the licence includes IPD)", (ROLE_DOCTOR, ROLE_NURSE, ROLE_FRONT_DESK)),
 }
 MODULES = tuple(MODULE_HEADERS)
 
@@ -111,7 +113,7 @@ class NextNumber(models.Model):
 
     # prefix and zero-padding a counter starts with; the hospital can change them on its row afterwards
     DEFAULTS = {"uhid": ("UHID-", 6), "invoice": ("INV-", 6), "prescription": ("RX-", 6), "queue": ("Q-", 4), "employee_id": ("EMP-", 6),
-                "lab_test": ("LT-", 4), "lab_request": ("LR-", 6), "lab_report": ("LAB-", 6)}
+                "lab_test": ("LT-", 4), "lab_request": ("LR-", 6), "lab_report": ("LAB-", 6), "admission": ("IP-", 6)}
 
     @classmethod
     def next(cls, branch_id, entity, using):
@@ -152,6 +154,7 @@ class Floor(models.Model):
 class Department(models.Model):
     name       = models.CharField(max_length=100)
     department_code = models.CharField(max_length=10, unique=True, null=True, blank=True)
+    vitals_config = models.JSONField(default=default_vitals_config, blank=True)   # the vitals this department captures (apps/hospital_setup/vitals_config.py)
     is_active  = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -191,7 +194,7 @@ class Room(models.Model):
     floor      = models.ForeignKey(Floor, on_delete=models.PROTECT, related_name="f_rooms")
     branch_department = models.ForeignKey(BranchDepartment, on_delete=models.SET_NULL, null=True, blank=True, related_name="bdp_rooms")
     name       = models.CharField(max_length=100)
-    room_type  = models.CharField(max_length=20, default="consultation")
+    room_type  = models.ForeignKey("RoomType", on_delete=models.PROTECT, related_name="rt_rooms")    # consultation, procedure, ward, ...
     is_active  = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -203,6 +206,28 @@ class Room(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.floor.name}, {self.floor.branch.name})"
+
+
+class Bed(models.Model):
+    """A bed in a ward (a room), counted against the licence's beds. It is occupied or held while an open admission points at it; status only says whether
+    it can be used: discharge leaves it cleaning (CL) until housekeeping marks it available again."""
+    STATUS_AVAILABLE, STATUS_CLEANING, STATUS_BLOCKED = "AV", "CL", "BL"
+    STATUS_CHOICES = [(STATUS_AVAILABLE, "Available"), (STATUS_CLEANING, "Cleaning"), (STATUS_BLOCKED, "Blocked")]
+
+    room         = models.ForeignKey(Room, on_delete=models.PROTECT, related_name="r_beds")
+    bed_number   = models.CharField(max_length=20)                    # text: wards number beds like "A-12"
+    status       = models.CharField(max_length=2, choices=STATUS_CHOICES, default=STATUS_AVAILABLE, db_index=True)
+    is_active    = models.BooleanField(default=True)
+    created_at   = models.DateTimeField(auto_now_add=True)
+    updated_at   = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table  = "bed"
+        constraints = [models.UniqueConstraint(fields=["room", "bed_number"], name="uniq_bed_room_number")]
+        ordering  = ["room__name", "bed_number"]
+
+    def __str__(self):
+        return f"{self.room.name} / Bed {self.bed_number}"
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -379,10 +404,25 @@ class UserPermission(models.Model):
 # appointment types are opd.AppointmentType; invoice statuses are constants on billing.Invoice.
 # not reviewed
 class OptionList(models.Model):
-    """The hospital's editable list of the payment modes it accepts, one row per mode."""
+    """The hospital's editable dropdown lists, one row per choice: payment modes, sample types and the IPD lists."""
     LIST_PAYMENT_MODE     = "payment_mode"
     LIST_SAMPLE_TYPE      = "sample_type"            # what a lab test is taken from: blood, urine, ...
-    LIST_TYPE_CHOICES = [(LIST_PAYMENT_MODE, "Payment Mode"), (LIST_SAMPLE_TYPE, "Sample Type")]
+    LIST_ADMISSION_TYPE   = "admission_type"         # IPD: planned, emergency, day care, ...
+    LIST_ADMISSION_SOURCE = "admission_source"       # IPD: where the patient came from: OPD, emergency, referral, ...
+    LIST_CANCEL_REASON    = "admission_cancel"       # IPD: why an admission request was cancelled
+    LIST_DOSE_SKIP_REASON = "dose_skip_reason"       # IPD: why a ward dose was not given
+    LIST_TYPE_CHOICES = [(LIST_PAYMENT_MODE, "Payment Mode"), (LIST_SAMPLE_TYPE, "Sample Type"), (LIST_ADMISSION_TYPE, "Admission Type"),
+                         (LIST_ADMISSION_SOURCE, "Admission Source"), (LIST_CANCEL_REASON, "Admission Cancel Reason"),
+                         (LIST_DOSE_SKIP_REASON, "Dose Skip Reason")]
+    # the IPD lists a hospital starts with, created on first use; the hospital edits them afterwards
+    IPD_DEFAULTS = {
+        LIST_ADMISSION_TYPE:   [("planned", "Planned"), ("emergency", "Emergency"), ("day_care", "Day care"), ("maternity", "Maternity")],
+        LIST_ADMISSION_SOURCE: [("opd", "OPD"), ("emergency", "Emergency"), ("referral", "Referred from outside"), ("transfer", "Transfer from another hospital")],
+        LIST_CANCEL_REASON:    [("patient_declined", "Patient declined"), ("no_bed", "No bed available"), ("treated_opd", "Treated as OPD"),
+                                ("referred_out", "Referred elsewhere"), ("other", "Other")],
+        LIST_DOSE_SKIP_REASON: [("patient_refused", "Patient refused"), ("nil_by_mouth", "Nil by mouth"), ("not_available", "Medicine not available"),
+                                ("held_by_doctor", "Held by doctor"), ("patient_away", "Patient away from ward"), ("other", "Other")],
+    }
 
     list_type    = models.CharField(max_length=20, choices=LIST_TYPE_CHOICES)
     value        = models.CharField(max_length=20)
@@ -405,9 +445,10 @@ class OptionList(models.Model):
 
 
 class RoomType(models.Model):
-    """The kinds of room the hospital has (consultation, procedure, ...): its own editable list, chosen when a room is created."""
-    value        = models.CharField(max_length=20, unique=True)
-    label        = models.CharField(max_length=50)
+    """The kinds of room the hospital has (Consultation, Procedure, General Ward, ICU, ...): its own editable list, chosen when a room is created.
+    A ward type carries the price of one bed-day in its beds."""
+    name         = models.CharField(max_length=50, unique=True)
+    bed_charge   = models.ForeignKey("billing.BillingService", on_delete=models.SET_NULL, null=True, blank=True, related_name="bs_room_types")    # IPD: one bed-day in this kind of room
     is_active    = models.BooleanField(default=True)
     is_system    = models.BooleanField(default=False)
     sort_order   = models.PositiveSmallIntegerField(default=0)
@@ -416,10 +457,10 @@ class RoomType(models.Model):
 
     class Meta:
         db_table  = "room_type"
-        ordering  = ["sort_order", "label"]
+        ordering  = ["sort_order", "name"]
 
     def __str__(self):
-        return self.label
+        return self.name
 
 
 # ────────────────────────────────────────────────────────────────────────────

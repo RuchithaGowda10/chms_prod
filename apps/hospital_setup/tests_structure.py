@@ -70,11 +70,11 @@ class RoomsOnFloorsTests(HospitalDBTestCase):
         self.other, self.other_place = make_branch(self.db, "South")
         self.floor = self.place.floor
         self.admin = make_staff(self.db, "hospital_admin", phone="9000000001")
-        RoomType.objects.using(self.db).get_or_create(value="consultation", defaults={"label": "Consultation"})
+        self.room_type, _ = RoomType.objects.using(self.db).get_or_create(name="Consultation")
 
     def create(self, **data):
         return self.call_view(RoomListCreateView.as_view(), "post", "/x/", user_id=self.admin.pk, role="hospital_admin",
-                              data={"name": "Room 1", "room_type": "consultation", **data})
+                              data={"name": "Room 1", "room_type": self.room_type.pk, **data})
 
     def test_a_room_takes_its_branch_from_its_floor(self):
         response = self.create(floor_obj=self.floor.pk)

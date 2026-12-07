@@ -6,9 +6,8 @@ import { PageShell } from "../../components/common/PageShell";
 import { Dialog, Section, Field } from "../../components/common/Dialog";
 import apiClient      from "../../services/api.client";
 import { useToast }   from "../../hooks/useToast";
-import { usePermissions } from "../../hooks/usePermissions";
 import API_ENDPOINTS  from "../../config/api.config";
-import { Lock, Pencil, Plus, ShieldCheck, Trash2, UserCog } from "lucide-react";
+import { Pencil, Plus, ShieldCheck, Trash2, UserCog } from "lucide-react";
 import "../../styles/branches.css";
 import "../../styles/roles.css";
 
@@ -69,8 +68,6 @@ function GroupDialog({ initial, permissions, onSave, onClose, saving }) {
 
 export default function RolesPage() {
   const { toastSuccess, toastApiError } = useToast();
-  const { permissions: subPermissions } = usePermissions();
-  const canCustomRoles = !!subPermissions?.feat_custom_roles;
 
   const [roles, setRoles] = useState(null);
   const [catalog, setCatalog] = useState([]);
@@ -113,14 +110,9 @@ export default function RolesPage() {
     <AppShell>
       <PageShell
         title="User Groups"
-        action={<button type="button" className="btn-primary ad-btn" onClick={() => setDialog("create")} disabled={!canCustomRoles}
-          title={!canCustomRoles ? "Extra user groups need the enterprise plan." : undefined}><Plus size={16} aria-hidden="true" /> Add user group</button>}
+        action={<button type="button" className="btn-primary ad-btn" onClick={() => setDialog("create")}><Plus size={16} aria-hidden="true" /> Add user group</button>}
       >
         <div className="ad-page">
-          {!canCustomRoles && (
-            <div className="ad-notice"><Lock size={16} aria-hidden="true" /> Your plan has one user group for each role. Upgrade to enterprise to add your own.</div>
-          )}
-
           {roles === null ? (
             <div className="br-muted" style={{ padding: 40, textAlign: "center" }}>Loading…</div>
           ) : (
@@ -134,8 +126,8 @@ export default function RolesPage() {
                       <span className="rl-role">{roleLabel(g.role)}{g.is_active ? "" : " · switched off"}</span>
                     </div>
                     <div className="br-card-actions">
-                      <button type="button" className="br-icon-btn" onClick={() => setDialog(g)} disabled={!canCustomRoles} aria-label={`Edit ${g.name}`} title={canCustomRoles ? "Edit" : "Needs the enterprise plan"}><Pencil size={15} aria-hidden="true" /></button>
-                      <button type="button" className="br-icon-btn br-icon-btn--danger" onClick={() => setRemoving(g)} disabled={!canCustomRoles} aria-label={`Delete ${g.name}`} title={canCustomRoles ? "Delete" : "Needs the enterprise plan"}><Trash2 size={15} aria-hidden="true" /></button>
+                      <button type="button" className="br-icon-btn" onClick={() => setDialog(g)} aria-label={`Edit ${g.name}`} title="Edit"><Pencil size={15} aria-hidden="true" /></button>
+                      <button type="button" className="br-icon-btn br-icon-btn--danger" onClick={() => setRemoving(g)} aria-label={`Delete ${g.name}`} title="Delete"><Trash2 size={15} aria-hidden="true" /></button>
                     </div>
                   </header>
                   {g.permission_codes.length === 0 ? (

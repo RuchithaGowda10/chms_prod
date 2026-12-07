@@ -49,6 +49,7 @@ class LabRequest(models.Model):
     patient        = models.ForeignKey(HospitalPatient, on_delete=models.PROTECT, related_name="p_lab_requests")
     encounter      = models.ForeignKey(OPDEncounter, on_delete=models.PROTECT, null=True, blank=True, related_name="e_lab_requests")    # empty when the front desk added the test
     appointment    = models.ForeignKey(Appointment, on_delete=models.SET_NULL, null=True, blank=True, related_name="a_lab_requests")
+    admission      = models.ForeignKey("ipd.Admission", on_delete=models.PROTECT, null=True, blank=True, related_name="ad_lab_requests")    # the stay it was ordered in (IPD)
     test           = models.ForeignKey(LabTest, on_delete=models.PROTECT, related_name="lt_requests")
     requested_by   = models.ForeignKey(StaffUser, on_delete=models.PROTECT, null=True, blank=True, related_name="u_lab_requests_made")    # the doctor, or the front desk member who added it
     branch         = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="b_lab_requests")

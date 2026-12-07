@@ -11,7 +11,7 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.views import APIView
 from rest_framework.response import Response
 
-from core.api.permissions import IsHospitalStaff as IsHospitalStaff, IsDoctor, IsDoctorOrNurse, RequireFeature
+from core.api.permissions import IsHospitalStaff as IsHospitalStaff, IsDoctor, IsDoctorOrNurse
 from core.api.pagination import paginate_queryset
 from core.api.response import error as api_error, not_found as api_not_found, forbidden as api_forbidden, success
 
@@ -24,8 +24,10 @@ from apps.hospital_setup.models import StaffUser
 from apps.hospital_patients.models import HospitalPatient
 from apps.opd.models import Appointment, AppointmentType, OPDEncounter, Prescription, PrescriptionItem
 from apps.hospital_patients.services import PatientService
-from apps.hospital_patients.vitals_service import record_vitals
+from apps.hospital_patients.vitals_service import record_vitals, visit_vitals
 from apps.hospital_patients.vitals_service import attach_vitals, recorded
+from apps.hospital_setup.vitals_config import appointment_config, missing_required
+from core.utils import age_years_months as _age_years_months
 from apps.opd.serializers import (
     AppointmentSerializer,
     AppointmentCreateSerializer,
@@ -425,7 +427,7 @@ def _get_whisper():
 
 class TranscribeView(APIView):
     """POST /api/v1/opd/transcribe/  (multipart, field: audio)"""
-    permission_classes = [IsDoctor, RequireFeature("feat_ai_voice")]
+    permission_classes = [IsDoctor]
 
     def post(self, request):
         audio = request.FILES.get("audio")
@@ -763,8 +765,17 @@ class AppointmentRescheduleView(APIView):
 
 
 class VitalsView(APIView):
-    """POST /api/v1/opd/appointments/<id>/vitals/ (nurse or doctor)"""
+    """GET  /api/v1/opd/appointments/<id>/vitals/ (nurse or doctor) — {config: the vitals the visit's department captures, vitals: what is recorded}
+    POST /api/v1/opd/appointments/<id>/vitals/ (nurse or doctor)"""
     permission_classes = [IsDoctorOrNurse]
+
+    def get(self, request, pk):
+        db = request.hospital_db
+        appt = Appointment.objects.using(db).select_related("branch_department__department").filter(pk=pk).first()
+        if appt is None:
+            return api_not_found("Appointment not found.")
+        recorded_vitals = visit_vitals(appt.pk, db)
+        return Response({"config": appointment_config(appt), "vitals": VitalsSerializer(recorded_vitals).data if recorded_vitals else None})
 
     def post(self, request, pk):
         db = request.hospital_db
@@ -785,8 +796,15 @@ class VitalsView(APIView):
 
         serializer = VitalsSerializer(data=vitals_data)
         serializer.is_valid(raise_exception=True)
-        if not chief_complaint and not any(v not in (None, "") for v in serializer.validated_data.values()):
+        if not chief_complaint and not any(v not in (None, "", {}) for v in serializer.validated_data.values()):
             return api_error("Enter at least one reading.")
+        config = appointment_config(appt)
+        sent_extra = {c: v for c, v in (serializer.validated_data.get("extra_values") or {}).items() if v not in (None, "")}
+        details = appt.patient.get_patient_details()
+        age = _age_years_months(details["date_of_birth"])
+        missing = missing_required(config, serializer.validated_data, sent_extra, is_minor=age is not None and age[0] < 18)
+        if missing:
+            return api_error(f"Enter {', '.join(missing)}.")
 
         vitals, created = record_vitals(appt, db, request.hospital_id, request.user.pk, serializer.validated_data)
 

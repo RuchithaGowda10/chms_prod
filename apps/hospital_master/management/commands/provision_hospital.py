@@ -7,8 +7,6 @@ from django.utils.text import slugify
 from apps.hospital_master.models import Hospital, Subscription
 from apps.hospital_master.services import parameters_of
 from apps.hospital_master.services import create_hospital_database, run_hospital_migrations
-# Re-exported for backwards compatibility — apps/atomwalk/management/commands/
-from apps.hospital_master.services import TIER_FEATURE_DEFAULTS
 
 
 class Command(BaseCommand):
@@ -23,11 +21,11 @@ class Command(BaseCommand):
         parser.add_argument("--gstin", default="")
         parser.add_argument("--admin-mobile", required=True, dest="admin_mobile")
         parser.add_argument("--admin-email", required=False, default="", dest="admin_email")
-        parser.add_argument(
-            "--tier",
-            choices=["starter", "growth", "pro", "enterprise"],
-            default="starter",
-        )
+        parser.add_argument("--max-users", type=int, required=True, dest="max_users",
+                            help="How many staff logins the hospital may have (the hospital admin included)")
+        parser.add_argument("--max-branches", type=int, default=1, dest="max_branches")
+        parser.add_argument("--ipd", action="store_true", help="IPD inclusive: without it the hospital gets OPD only")
+        parser.add_argument("--max-beds", type=int, default=0, dest="max_beds", help="Licensed beds (needed with --ipd)")
 
     def handle(self, *args, **options):
         name = options["name"]
@@ -37,7 +35,14 @@ class Command(BaseCommand):
         gstin = options["gstin"]
         admin_mobile = options["admin_mobile"]
         admin_email = options["admin_email"] or None
-        tier = options["tier"]
+        max_users, max_branches, ipd, max_beds = options["max_users"], options["max_branches"], options["ipd"], options["max_beds"]
+        if max_users < 1 or max_branches < 1:
+            raise CommandError("--max-users and --max-branches must be at least 1.")
+        if ipd and max_beds < 1:
+            raise CommandError("IPD inclusive needs --max-beds of at least 1.")
+        if not ipd and max_beds:
+            raise CommandError("--max-beds is only for an IPD-inclusive hospital (add --ipd).")
+        licence = f"{max_users} users, {max_branches} branches, " + (f"IPD with {max_beds} beds" if ipd else "OPD only")
 
         # Derive db_name from hospital_code
         db_name = hospital_code.replace("-", "_").replace(" ", "_").lower()
@@ -47,7 +52,7 @@ class Command(BaseCommand):
         self.stdout.write(f"  Provisioning: {name}")
         self.stdout.write(f"  Hospital code:    {hospital_code}")
         self.stdout.write(f"  DB Name:      {db_name}")
-        self.stdout.write(f"  Tier:         {tier}")
+        self.stdout.write(f"  Licence:      {licence}")
         self.stdout.write(f"{'='*60}\n")
 
         # ── 1. Validate uniqueness ────────────────────────────────────
@@ -73,14 +78,9 @@ class Command(BaseCommand):
 
         # ── 3. Create Subscription ───────────────────────────────────
         self.stdout.write("[ 2/5 ] Creating Subscription...")
-        feats = TIER_FEATURE_DEFAULTS[tier]
-        Subscription.objects.create(
-            hospital=hospital,
-            license_tier=tier,
-            status="active",
-            **feats,
-        )
-        self.stdout.write(self.style.SUCCESS(f"    Subscription created: {tier}"))
+        Subscription.objects.create(hospital=hospital, status="active", max_users=max_users, max_branches=max_branches,
+                                    ipd_enabled=ipd, max_beds=max_beds if ipd else 0)
+        self.stdout.write(self.style.SUCCESS(f"    Subscription created: {licence}"))
 
         # ── 4. Create PostgreSQL database ────────────────────────────
         self.stdout.write(f"[ 3/5 ] Creating database '{db_name}'...")
@@ -125,7 +125,7 @@ class Command(BaseCommand):
         self.stdout.write(f"  DB Name:       {db_name}")
         self.stdout.write(f"  Admin Mobile:  {admin_mobile}")
         self.stdout.write(f"  Temp Password: {temp_password}")
-        self.stdout.write(f"  Tier:          {tier}")
+        self.stdout.write(f"  Licence:       {licence}")
         self.stdout.write("")
         self.stdout.write("  Login at the frontend with:")
         self.stdout.write(f"    Hospital code: {hospital_code}")

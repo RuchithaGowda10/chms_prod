@@ -134,9 +134,8 @@ export default function StaffPage() {
     } catch (err) { toastApiError(err, "Could not make a new password."); }
   }
 
-  const doctorsCapped = atCapacity("doctors");
-  const staffCapped = atCapacity("staff");
-  const allCapped = doctorsCapped && staffCapped;
+  // the licence counts every login (the admin included) as one user, whatever the role
+  const allCapped = atCapacity("users");
   const meter = (label, used, max, capped) => (max > 0 ? (
     <div className="ad-stat sp-stat">
       <span className="ad-stat-icon"><Users size={20} aria-hidden="true" /></span>
@@ -152,13 +151,12 @@ export default function StaffPage() {
       <PageShell
         title="Staff"
         action={<button type="button" className="btn-primary ad-btn" onClick={() => setDialog("invite")} disabled={allCapped}
-          title={allCapped ? "Every role is at your plan's limit. Upgrade to invite more staff." : undefined}><Plus size={16} aria-hidden="true" /> Invite staff</button>}
+          title={allCapped ? "The hospital's licence has no users left. Ask Atomwalk to raise it." : undefined}><Plus size={16} aria-hidden="true" /> Invite staff</button>}
       >
         <div className="ad-page">
-          {(permissions?.max_doctors > 0 || permissions?.max_staff > 0) && (
+          {permissions?.max_users > 0 && (
             <div className="ad-stats">
-              {meter("doctors", permissions?.usage?.doctors, permissions?.max_doctors, doctorsCapped)}
-              {meter("other staff", permissions?.usage?.staff, permissions?.max_staff, staffCapped)}
+              {meter("users (every login, the admin included)", permissions?.usage?.users, permissions?.max_users, allCapped)}
             </div>
           )}
 

@@ -17,6 +17,12 @@ export function VitalsDisplay({ vitals }) {
     { label: "Temp",     value: vitals.temperature  ? `${vitals.temperature}°F`    : null, status: classifyVital("temp", vitals.temperature) },
     { label: "Weight",   value: vitals.weight_kg    ? `${vitals.weight_kg} kg`     : null, status: null },
     { label: "RR",       value: vitals.respiratory_rate ? `${vitals.respiratory_rate}/min` : null, status: classifyVital("rr", vitals.respiratory_rate) },
+    // the department's own readings, each saved with its name and unit
+    ...Object.entries(vitals.extra_values || {}).map(([code, e]) => ({
+      label: e?.label || code,
+      value: e?.v === true ? "Yes" : e?.v === false ? "No" : e?.v != null && e.v !== "" ? `${e.v}${e.unit ? ` ${e.unit}` : ""}` : null,
+      status: null,
+    })),
   ].filter(i => i.value);
 
   return (

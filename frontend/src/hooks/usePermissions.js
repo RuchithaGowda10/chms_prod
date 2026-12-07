@@ -3,7 +3,8 @@
 import { useContext, useCallback } from "react";
 import { PermissionContext } from "../context/PermissionContext";
 
-const LIMIT_FIELD = { doctors: "max_doctors", branches: "max_branches", staff: "max_staff" };
+// The hospital's licence: staff logins (the admin included), branches and, with IPD, beds
+const LIMIT_FIELD = { users: "max_users", branches: "max_branches", beds: "max_beds" };
 
 export function usePermissions() {
   const ctx = useContext(PermissionContext);
@@ -14,7 +15,7 @@ export function usePermissions() {
     const limit = ctx.permissions?.[limitField];
     const used = ctx.permissions?.usage?.[resource];
     if (!limitField || limit == null || used == null) return false;
-    if (limit <= 0) return false; // unlimited on this tier
+    if (limit <= 0) return false; // 0: no limit (the platform admin)
     return used >= limit;
   }, [ctx.permissions]);
 
@@ -27,7 +28,9 @@ export function usePermissions() {
     return Math.max(0, limit - used);
   }, [ctx.permissions]);
 
-  return { ...ctx, atCapacity, remaining };
+  const ipdEnabled = !!ctx.permissions?.ipd_enabled;   // "IPD inclusive": off = OPD only
+
+  return { ...ctx, atCapacity, remaining, ipdEnabled };
 }
 
 export default usePermissions;

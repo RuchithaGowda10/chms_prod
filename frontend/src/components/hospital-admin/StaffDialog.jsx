@@ -46,12 +46,12 @@ export default function StaffDialog({ staff, branches, onClose, onDone, atCapaci
   const [errors, setErrors] = useState({});
   const set = (k) => (e) => { setForm((f) => ({ ...f, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: undefined })); };
 
-  // roles: custom ones (an enterprise feature) are offered at invite time
+  // roles: the hospital's custom ones are offered at invite time
   const [customRoles, setCustomRoles] = useState([]);
   useEffect(() => {
-    if (editing || !permissions?.feat_custom_roles) return;
+    if (editing) return;
     apiClient.get(API_ENDPOINTS.ORG.ROLES).then((r) => setCustomRoles((r.data?.data || []).filter((g) => !g.is_system_role))).catch(() => setCustomRoles([]));
-  }, [editing, permissions?.feat_custom_roles]);
+  }, [editing]);
 
   const chosenCustom = form.role === "custom" ? customRoles.find((r) => String(r.user_group_id) === String(form.custom_role_id)) : null;
   const isDoctor = editing ? actsAsDoctor(staff) : form.role === "doctor" || Boolean(chosenCustom?.acts_as?.includes("doctor"));
@@ -61,9 +61,8 @@ export default function StaffDialog({ staff, branches, onClose, onDone, atCapaci
   const license = !isDoctor && ROLE_BASICS[basicsRole]?.license;
   const qualificationOptions = QUALIFICATIONS_BY_ROLE[isDoctor ? "doctor" : basicsRole] || [];
 
-  const doctorsCapped = atCapacity?.("doctors");
-  const staffCapped = atCapacity?.("staff");
-  const roleCapped = !editing && (isDoctor ? doctorsCapped : staffCapped);
+  // the licence counts every login as one user, whatever the role
+  const roleCapped = !editing && Boolean(atCapacity?.("users"));
 
   // where they work
   const [departments, setDepartments] = useState([]);
@@ -245,7 +244,7 @@ export default function StaffDialog({ staff, branches, onClose, onDone, atCapaci
       title={title} icon={editing ? UserCog : UserPlus} size={wide} busy={saving} onClose={onClose}
       subtitle={editing ? `${roleDisplay(staff).label}${staff.employee_id ? ` · Employee ID ${staff.employee_id}` : ""}` : "They get a mobile sign-in and a temporary password. Everything here can be changed later."}
       footer={<>
-        {roleCapped && <span className="ad-foot-note sd-warn">{isDoctor ? `Doctor limit reached (${permissions?.max_doctors}).` : `Staff limit reached (${permissions?.max_staff}).`} Choose another role or upgrade.</span>}
+        {roleCapped && <span className="ad-foot-note sd-warn">User limit reached ({permissions?.max_users}). Ask Atomwalk to raise the hospital's licence.</span>}
         <button type="button" className="btn-outline ad-btn" onClick={onClose} disabled={saving}>Cancel</button>
         <button type="submit" form="staff-form" className="btn-primary ad-btn" disabled={saving || loading || roleCapped}>{saving ? "Saving…" : editing ? "Save changes" : "Send invite"}</button>
       </>}
@@ -275,8 +274,8 @@ export default function StaffDialog({ staff, branches, onClose, onDone, atCapaci
                   const v = e.target.value;
                   setForm((f) => (v.startsWith("custom:") ? { ...f, role: "custom", custom_role_id: v.slice(7) } : { ...f, role: v, custom_role_id: "" }));
                 }}>
-                  {ROLES.map((r) => { const capped = r === "doctor" ? doctorsCapped : staffCapped; return <option key={r} value={r} disabled={capped}>{ROLE_LABELS[r].label}{capped ? " — limit reached" : ""}</option>; })}
-                  {customRoles.length > 0 && <optgroup label="Custom roles">{customRoles.map((r) => { const capped = r.acts_as?.includes("doctor") ? doctorsCapped : staffCapped; return <option key={r.user_group_id} value={`custom:${r.user_group_id}`} disabled={capped}>{r.name}{capped ? " — limit reached" : ""}</option>; })}</optgroup>}
+                  {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r].label}</option>)}
+                  {customRoles.length > 0 && <optgroup label="Custom roles">{customRoles.map((r) => <option key={r.user_group_id} value={`custom:${r.user_group_id}`}>{r.name}</option>)}</optgroup>}
                 </select>
               )}</Field>
             )}

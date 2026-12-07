@@ -86,6 +86,15 @@ export const ROUTES = {
     MY_PROFILE:         "/nurse/my-profile",
   },
 
+  // IPD: shared by doctors, nurses, front desk and the admin; shown only when the licence includes IPD
+  IPD: {
+    BEDS:       "/ipd/beds",
+    ADMISSIONS: "/ipd/admissions",
+    STAY:       (id) => `/ipd/stay/${id}`,
+    THEATRE:    "/ipd/theatre",
+    SETUP:      "/ipd/setup",
+  },
+
   // Front Desk
   FRONT_DESK: {
     DASHBOARD:          "/front-desk/dashboard",

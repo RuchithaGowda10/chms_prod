@@ -8,16 +8,16 @@ import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import ROUTES        from "../../config/routes.config";
 import {
-  TIERS, TIER_LABEL, SUB_STATUS_META,
-  StatusBadge, SubStatusBadge, TierBadge,
+  SUB_STATUS_META,
+  StatusBadge, SubStatusBadge, IpdBadge,
 } from "./shared";
 
 const COLUMNS = [
   { key: "name",    label: "Hospital" },
   { key: "city",    label: "Location" },
-  { key: "tier",    label: "Tier" },
+  { key: "ipd",     label: "IPD" },
   { key: "status",  label: "Status" },
-  { key: "doctors", label: "Doctors" },
+  { key: "users",   label: "Users" },
   { key: "created", label: "Created" },
 ];
 
@@ -29,19 +29,19 @@ export default function HospitalsPage() {
   const [hospitals, setHospitals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [tierFilter, setTierFilter] = useState(searchParams.get("tier") || "");
+  const [ipdFilter, setIpdFilter] = useState(searchParams.get("ipd") || "");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "");
   const [sortKey, setSortKey] = useState("name");
   const [sortDir, setSortDir] = useState("asc");
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
 
-  const fetchAll = useCallback(async (targetPage, searchTerm, tier, status) => {
+  const fetchAll = useCallback(async (targetPage, searchTerm, ipd, status) => {
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(targetPage), page_size: "20" });
       if (searchTerm) params.set("search", searchTerm);
-      if (tier) params.set("tier", tier);
+      if (ipd) params.set("ipd", ipd);
       if (status) params.set("status", status);
       const { data: res } = await api.get(`${API_ENDPOINTS.PLATFORM.HOSPITALS}?${params.toString()}`);
       setHospitals(res.data?.results || []);
@@ -55,12 +55,12 @@ export default function HospitalsPage() {
   }, [api]);
 
   useEffect(() => {
-    const t = setTimeout(() => { setPage(1); fetchAll(1, search, tierFilter, statusFilter); }, 300);
+    const t = setTimeout(() => { setPage(1); fetchAll(1, search, ipdFilter, statusFilter); }, 300);
     return () => clearTimeout(t);
-  }, [search, tierFilter, statusFilter, fetchAll]);
+  }, [search, ipdFilter, statusFilter, fetchAll]);
 
   useEffect(() => {
-    if (page !== 1) fetchAll(page, search, tierFilter, statusFilter);
+    if (page !== 1) fetchAll(page, search, ipdFilter, statusFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
@@ -79,9 +79,9 @@ export default function HospitalsPage() {
     arr.sort((a, b) => {
       let av, bv;
       switch (sortKey) {
-        case "tier":    av = a.subscription?.license_tier || ""; bv = b.subscription?.license_tier || ""; break;
+        case "ipd":     av = a.subscription?.ipd_enabled ? 1 : 0;   bv = b.subscription?.ipd_enabled ? 1 : 0;   break;
         case "status":  av = a.subscription?.status || "";       bv = b.subscription?.status || "";       break;
-        case "doctors": av = a.usage?.doctors ?? -1;              bv = b.usage?.doctors ?? -1;              break;
+        case "users":   av = a.usage?.users ?? -1;                bv = b.usage?.users ?? -1;                break;
         case "created": av = a.created_at;                        bv = b.created_at;                        break;
         case "city":    av = a.city || "";                        bv = b.city || "";                        break;
         default:        av = a.name || "";                        bv = b.name || "";
@@ -118,9 +118,10 @@ export default function HospitalsPage() {
               color: "var(--color-text)", outline: "none",
             }}
           />
-          <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} style={selectStyle}>
-            <option value="">All tiers</option>
-            {TIERS.map(t => <option key={t} value={t}>{TIER_LABEL[t].label}</option>)}
+          <select value={ipdFilter} onChange={e => setIpdFilter(e.target.value)} style={selectStyle}>
+            <option value="">IPD and OPD-only</option>
+            <option value="on">IPD + OPD</option>
+            <option value="off">OPD only</option>
           </select>
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={selectStyle}>
             <option value="">All statuses</option>
@@ -163,7 +164,7 @@ export default function HospitalsPage() {
                         </div>
                       </td>
                       <td style={tdStyle}>{t.city}{t.state ? `, ${t.state}` : ""}</td>
-                      <td style={tdStyle}><TierBadge tier={t.subscription?.license_tier} /></td>
+                      <td style={tdStyle}><IpdBadge subscription={t.subscription} /></td>
                       <td style={tdStyle}>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                           <StatusBadge isActive={t.is_active} />
@@ -171,7 +172,7 @@ export default function HospitalsPage() {
                         </div>
                       </td>
                       <td style={tdStyle}>
-                        {t.usage?.doctors ?? "—"}{t.subscription?.max_doctors ? ` / ${t.subscription.max_doctors}` : ""}
+                        {t.usage?.users ?? "—"}{t.subscription?.max_users ? ` / ${t.subscription.max_users}` : ""}
                       </td>
                       <td style={tdStyle}>{new Date(t.created_at).toLocaleDateString()}</td>
                     </tr>

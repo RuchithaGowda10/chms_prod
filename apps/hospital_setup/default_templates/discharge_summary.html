@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Discharge Summary</title>
+<style>
+  @page { size: A4; margin: 18mm 18mm 22mm; @bottom-center { content: "Discharge summary " counter(page) " / " counter(pages); font: italic 8pt Helvetica, Arial, sans-serif; color: #888; } }
+  body { font: 10pt/1.45 Helvetica, Arial, sans-serif; color: #111; margin: 0; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #ddd; padding-bottom: 5mm; }
+  .head h1 { font-size: 18pt; margin: 0 0 1mm; }
+  .meta { font-size: 9pt; color: #444; }
+  .doc { text-align: right; }
+  .doc h2 { font-size: 14pt; margin: 0 0 1mm; letter-spacing: 0.04em; }
+  .people { display: flex; gap: 10mm; margin: 7mm 0 5mm; }
+  .people > div { flex: 1; }
+  .people h3 { font-size: 10pt; margin: 0 0 1mm; }
+  .sub { font-size: 9pt; color: #444; }
+  h3.section { background: #f5f5f0; font-size: 10pt; margin: 6mm 0 2mm; padding: 2mm; }
+  .row { padding: 1.2mm 2mm; font-size: 9pt; page-break-inside: avoid; }
+  .row b { display: inline-block; min-width: 18mm; }
+  .none { color: #888; font-style: italic; padding: 1.2mm 2mm; font-size: 9pt; }
+  p { margin: 1mm 2mm; font-size: 9pt; }
+  .sign { margin-top: 12mm; text-align: right; font-size: 9pt; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>{{ hospital_name }}</h1>
+      <div class="meta">{% if branch_address %}{{ branch_address }}<br>{% endif %}{% if branch_phone %}Phone: {{ branch_phone }}{% endif %}</div>
+    </div>
+    <div class="doc">
+      <h2>DISCHARGE SUMMARY</h2>
+      <div class="meta">IP No: {{ admission_number }}<br>{{ department }}</div>
+    </div>
+  </div>
+
+  <div class="people">
+    <div>
+      <h3>Patient</h3>
+      <div>{{ patient.name }}</div>
+      <div class="sub">UHID: {{ patient.uhid }}{% if patient.gender %} · {{ patient.gender }}{% endif %}{% if patient.date_of_birth %} · DOB: {{ patient.date_of_birth }}{% endif %}</div>
+    </div>
+    <div>
+      <h3>Stay</h3>
+      <div class="sub">Admitted: {{ admitted_at }}<br>Discharged: {{ discharged_at }}{% if discharge_type %} ({{ discharge_type }}){% endif %}</div>
+    </div>
+    <div>
+      <h3>Attending doctor</h3>
+      <div>Dr. {{ doctor_name }}</div>
+      {% if doctor_reg_no %}<div class="sub">Reg. No: {{ doctor_reg_no }}</div>{% endif %}
+    </div>
+  </div>
+
+  {% if reason %}<h3 class="section">Reason for Admission</h3><p>{{ reason|linebreaksbr }}</p>{% endif %}
+
+  <h3 class="section">Diagnoses (ICD-10)</h3>
+  {% for d in diagnoses %}<div class="row"><b>{{ d.code }}</b>{{ d.description }}{% if d.is_primary %} (Primary){% endif %}</div>{% empty %}<div class="none">None recorded</div>{% endfor %}
+
+  {% if procedures %}<h3 class="section">Procedures</h3>
+  {% for p in procedures %}<div class="row"><b style="min-width:25mm">{{ p.date }}</b>{{ p.name }}{% if p.details %} — {{ p.details }}{% endif %}</div>{% endfor %}{% endif %}
+
+  {% if investigations %}<h3 class="section">Investigations</h3>
+  {% for i in investigations %}<div class="row"><b style="min-width:25mm">{{ i.date }}</b>{{ i.name }}</div>{% endfor %}{% endif %}
+
+  <h3 class="section">Course in Hospital</h3>
+  {% if course_in_hospital %}<p>{{ course_in_hospital|linebreaksbr }}</p>{% else %}<div class="none">Not written</div>{% endif %}
+
+  {% if condition_at_discharge %}<h3 class="section">Condition at Discharge</h3><p>{{ condition_at_discharge|linebreaksbr }}</p>{% endif %}
+
+  <h3 class="section">Medicines on Discharge</h3>
+  {% for item in medications %}<div class="row"><b style="min-width:55mm">{{ item.drug_name }}</b>{{ item.details }}</div>{% empty %}<div class="none">None</div>{% endfor %}
+
+  {% if advice or follow_up_days %}
+    <h3 class="section">Advice &amp; Follow-up</h3>
+    {% if advice %}<p>{{ advice|linebreaksbr }}</p>{% endif %}
+    {% if follow_up_days %}<p>Follow-up in {{ follow_up_days }} day(s)</p>{% endif %}
+  {% endif %}
+
+  {% if signed_by %}<div class="sign">Signed by Dr. {{ signed_by }}<br>{{ signed_at }}</div>{% endif %}
+</body>
+</html>

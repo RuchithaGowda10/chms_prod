@@ -11,8 +11,8 @@ import ROUTES        from "../../config/routes.config";
 import { CitySelect } from "../../components/common/CitySelect";
 import { INDIA_STATES } from "../../components/patient/DetailFields";
 import {
-  TIERS, TIER_LABEL, TIER_LIMITS, SUB_STATUS_META, ATTENTION_STATUSES,
-  StatusBadge, SubStatusBadge, TierBadge, UsageBar, AuditLogTrail, fetchAuditLog,
+  SUB_STATUS_META, ATTENTION_STATUSES, licenceText,
+  StatusBadge, SubStatusBadge, IpdBadge, UsageBar, LicenceEditor, AuditLogTrail, fetchAuditLog,
 } from "./shared";
 
 function ProvisionModal({ onClose, onProvisioned }) {
@@ -22,7 +22,8 @@ function ProvisionModal({ onClose, onProvisioned }) {
   const [errors,  setErrors]  = useState({});
   const [form, setForm] = useState({
     name: "", city: "", state: "", gstin: "",
-    admin_mobile: "", admin_email: "", tier: "starter",
+    admin_mobile: "", admin_email: "",
+    max_users: "", max_branches: 1, ipd_enabled: false, max_beds: "",
     solo_practitioner: false, admin_first_name: "", admin_last_name: "",
   });
   const [result, setResult] = useState(null);
@@ -37,7 +38,8 @@ function ProvisionModal({ onClose, onProvisioned }) {
     setLoading(true);
     try {
       // Creating the database and running every migration takes a while — far more than the usual 15 s.
-      const { data: res } = await api.post(API_ENDPOINTS.PLATFORM.HOSPITALS, form, { timeout: 300_000 });
+      const body = { ...form, max_beds: form.ipd_enabled ? form.max_beds : 0 };
+      const { data: res } = await api.post(API_ENDPOINTS.PLATFORM.HOSPITALS, body, { timeout: 300_000 });
       setResult(res.data);
       toastSuccess(`${form.name} provisioned!`);
       onProvisioned();
@@ -94,7 +96,7 @@ function ProvisionModal({ onClose, onProvisioned }) {
               border: "1px solid var(--color-border)",
             }}>
               <div><strong>Hospital:</strong> {result.name}</div>
-              <div><strong>Tier:</strong> {result.subscription?.license_tier}</div>
+              <div><strong>Licence:</strong> {licenceText(result.subscription)}</div>
               {result.credentials && (
                 <>
                   <div style={{ marginTop: 10, borderTop: "1px solid var(--color-border)", paddingTop: 10 }}>
@@ -212,30 +214,32 @@ function ProvisionModal({ onClose, onProvisioned }) {
               </div>
 
               <div>
-                <label style={labelStyle}>License Tier</label>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
-                  {TIERS.map(t => (
-                    <label key={t} style={{
-                      display: "flex", alignItems: "flex-start", gap: 8,
-                      padding: "10px 12px", borderRadius: 8, cursor: "pointer",
-                      border: `2px solid ${form.tier === t ? TIER_LABEL[t].color : "var(--color-border)"}`,
-                      background: form.tier === t ? TIER_LABEL[t].color + "11" : "var(--color-surface)",
-                      transition: "all 0.15s",
-                    }}>
-                      <input type="radio" name="tier" value={t}
-                        checked={form.tier === t} onChange={() => set("tier", t)}
-                        style={{ marginTop: 2 }} />
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13, color: TIER_LABEL[t].color }}>
-                          {TIER_LABEL[t].label}
-                        </div>
-                        <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 2 }}>
-                          {TIER_LIMITS[t]}
-                        </div>
-                      </div>
-                    </label>
-                  ))}
+                <label style={labelStyle}>Licence</label>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <div>
+                    <input style={inputStyle(!!errors.max_users)} type="number" min={1} required
+                      value={form.max_users} onChange={e => set("max_users", e.target.value)} placeholder="Users *" />
+                    <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>Every staff login, the admin included.</div>
+                    {errors.max_users && <div style={{ color: "var(--color-error)", fontSize: 12, marginTop: 4 }}>{errors.max_users}</div>}
+                  </div>
+                  <div>
+                    <input style={inputStyle(!!errors.max_branches)} type="number" min={1} required
+                      value={form.max_branches} onChange={e => set("max_branches", e.target.value)} placeholder="Branches" />
+                    <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>Branches</div>
+                  </div>
                 </div>
+                <label style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 8, cursor: "pointer", marginTop: 12 }}>
+                  <input type="checkbox" checked={form.ipd_enabled}
+                    onChange={e => set("ipd_enabled", e.target.checked)} />
+                  IPD inclusive (off = OPD only)
+                </label>
+                {form.ipd_enabled && (
+                  <div style={{ marginTop: 6 }}>
+                    <input style={inputStyle(!!errors.max_beds)} type="number" min={1} required
+                      value={form.max_beds} onChange={e => set("max_beds", e.target.value)} placeholder="Number of beds *" />
+                    {errors.max_beds && <div style={{ color: "var(--color-error)", fontSize: 12, marginTop: 4 }}>{errors.max_beds}</div>}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -260,16 +264,14 @@ function ProvisionModal({ onClose, onProvisioned }) {
   );
 }
 
-function HospitalCard({ hospital, onTierChange }) {
+function HospitalCard({ hospital, onChanged }) {
   const api = apiClient;
   const navigate = useNavigate();
   const { toastSuccess, toastApiError } = useToast();
   const [expanded, setExpanded] = useState(false);
   const [toggling, setToggling] = useState(false);
-  const [tierPick, setTierPick] = useState(hospital.subscription?.license_tier || "starter");
   const [statusPick, setStatusPick] = useState(hospital.subscription?.status || "trial");
   const [hospitalCodePick, setHospitalCodePick] = useState(hospital.hospital_code || "");
-  const [savingTier, setSavingTier] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
   const [savingHospitalCode, setSavingHospitalCode] = useState(false);
   const [auditLog, setAuditLog] = useState(null);
@@ -292,26 +294,11 @@ function HospitalCard({ hospital, onTierChange }) {
       await api.patch(API_ENDPOINTS.PLATFORM.HOSPITAL(hospital.hospital_id), { is_active: !hospital.is_active });
       toastSuccess(`Hospital ${hospital.is_active ? "suspended" : "reactivated"}.`);
       setAuditLog(null);
-      onTierChange();
+      onChanged();
     } catch (err) {
       toastApiError(err, "Failed to update.");
     } finally {
       setToggling(false);
-    }
-  }
-
-  async function applyTier() {
-    if (tierPick === hospital.subscription?.license_tier) return;
-    setSavingTier(true);
-    try {
-      await api.patch(API_ENDPOINTS.PLATFORM.HOSPITAL(hospital.hospital_id), { tier: tierPick });
-      toastSuccess(`Tier changed to ${TIER_LABEL[tierPick]?.label || tierPick}.`);
-      setAuditLog(null);
-      onTierChange();
-    } catch (err) {
-      toastApiError(err, "Failed to change tier.");
-    } finally {
-      setSavingTier(false);
     }
   }
 
@@ -322,7 +309,7 @@ function HospitalCard({ hospital, onTierChange }) {
       await api.patch(API_ENDPOINTS.PLATFORM.HOSPITAL(hospital.hospital_id), { status: statusPick });
       toastSuccess(`Subscription status changed to ${SUB_STATUS_META[statusPick]?.label || statusPick}.`);
       setAuditLog(null);
-      onTierChange();
+      onChanged();
     } catch (err) {
       toastApiError(err, "Failed to change status.");
     } finally {
@@ -338,7 +325,7 @@ function HospitalCard({ hospital, onTierChange }) {
       await api.patch(API_ENDPOINTS.PLATFORM.HOSPITAL(hospital.hospital_id), { hospital_code: cleaned });
       toastSuccess(`Hospital Code changed to "${cleaned}".`);
       setAuditLog(null);
-      onTierChange();
+      onChanged();
     } catch (err) {
       toastApiError(err, "Failed to change Hospital Code.");
     } finally {
@@ -352,7 +339,6 @@ function HospitalCard({ hospital, onTierChange }) {
     color: "var(--color-text)", outline: "none",
   };
 
-  const tierColor = TIER_LABEL[hospital.subscription?.license_tier]?.color || "#64748b";
   const usage = hospital.usage || {};
 
   return (
@@ -374,7 +360,7 @@ function HospitalCard({ hospital, onTierChange }) {
             <ExternalLink size={13} style={{ color: "var(--color-text-muted)", cursor: "pointer" }}
               onClick={e => { e.stopPropagation(); navigate(ROUTES.PLATFORM.HOSPITAL(hospital.hospital_id)); }} />
             <StatusBadge isActive={hospital.is_active} />
-            <TierBadge tier={hospital.subscription?.license_tier} />
+            <IpdBadge subscription={hospital.subscription} />
             <SubStatusBadge status={hospital.subscription?.status} />
           </div>
           <div style={{ color: "var(--color-text-muted)", fontSize: 13, marginTop: 4 }}>
@@ -383,7 +369,7 @@ function HospitalCard({ hospital, onTierChange }) {
         </div>
         <div style={{ display: "flex", gap: 20, flexShrink: 0 }}>
           <div style={{ width: 90 }}>
-            <UsageBar label="Doctors" used={usage.doctors} max={hospital.subscription?.max_doctors} />
+            <UsageBar label="Users" used={usage.users} max={hospital.subscription?.max_users} />
           </div>
           <div style={{ width: 90 }}>
             <UsageBar label="Branches" used={usage.branches} max={hospital.subscription?.max_branches} />
@@ -398,11 +384,7 @@ function HospitalCard({ hospital, onTierChange }) {
             {[
               { label: "DB Name", value: hospital.db_name },
               { label: "GSTIN", value: hospital.gstin || "—" },
-              { label: "Pharmacy", value: hospital.subscription?.feat_pharmacy ? "✓" : "✗" },
-              { label: "AI Voice", value: hospital.subscription?.feat_ai_voice ? "✓" : "✗" },
-              { label: "Patient App", value: hospital.subscription?.feat_patient_app ? "✓" : "✗" },
-              { label: "Analytics", value: hospital.subscription?.feat_analytics ? "✓" : "✗" },
-              { label: "Video", value: hospital.subscription?.feat_video ? "✓" : "✗" },
+              { label: "Licence", value: licenceText(hospital.subscription) },
             ].map(({ label, value }) => (
               <div key={label}>
                 <div className="stat-label">{label}</div>
@@ -429,19 +411,8 @@ function HospitalCard({ hospital, onTierChange }) {
             </div>
 
             <div>
-              <div className="stat-label" style={{ marginBottom: 6 }}>Change tier</div>
-              <div style={{ display: "flex", gap: 6 }}>
-                <select value={tierPick} onChange={e => setTierPick(e.target.value)} style={selectStyle}>
-                  {TIERS.map(t => <option key={t} value={t}>{TIER_LABEL[t].label}</option>)}
-                </select>
-                <button onClick={applyTier} disabled={savingTier || tierPick === hospital.subscription?.license_tier}
-                  className="btn-outline" style={{ fontSize: 12, padding: "6px 14px" }}>
-                  {savingTier ? "…" : "Apply"}
-                </button>
-              </div>
-              <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 4, maxWidth: 220 }}>
-                Resets this hospital's feature flags and limits to the new tier's defaults.
-              </div>
+              <div className="stat-label" style={{ marginBottom: 6 }}>Licence</div>
+              <LicenceEditor hospital={hospital} onSaved={() => { setAuditLog(null); onChanged(); }} />
             </div>
 
             <div>
@@ -495,11 +466,11 @@ export default function DashboardPage() {
   const [loading,    setLoading]    = useState(true);
   const [showForm,   setShowForm]   = useState(false);
   const [search,     setSearch]     = useState("");
-  const [tierFilter, setTierFilter] = useState("");
+  const [ipdFilter, setIpdFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page,       setPage]       = useState(1);
   const [pagination, setPagination] = useState(null);
-  const [stats,      setStats]      = useState({ total: 0, active: 0, tiers: {}, statuses: {} });
+  const [stats,      setStats]      = useState({ total: 0, active: 0, ipd: {}, statuses: {} });
   const [platformStats, setPlatformStats] = useState(null);
 
   useEffect(() => {
@@ -509,17 +480,17 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchHospitals = useCallback(async (targetPage, searchTerm, tier, status) => {
+  const fetchHospitals = useCallback(async (targetPage, searchTerm, ipd, status) => {
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(targetPage), page_size: "20" });
       if (searchTerm) params.set("search", searchTerm);
-      if (tier) params.set("tier", tier);
+      if (ipd) params.set("ipd", ipd);
       if (status) params.set("status", status);
       const { data: res } = await api.get(`${API_ENDPOINTS.PLATFORM.HOSPITALS}?${params.toString()}`);
       setHospitals(res.data?.results || []);
       setPagination(res.data?.pagination || null);
-      setStats(res.data?.stats || { total: 0, active: 0, tiers: {}, statuses: {} });
+      setStats(res.data?.stats || { total: 0, active: 0, ipd: {}, statuses: {} });
     } catch {
       setHospitals([]);
       setPagination(null);
@@ -531,19 +502,19 @@ export default function DashboardPage() {
   useEffect(() => {
     const t = setTimeout(() => {
       setPage(1);
-      fetchHospitals(1, search, tierFilter, statusFilter);
+      fetchHospitals(1, search, ipdFilter, statusFilter);
     }, 300);
     return () => clearTimeout(t);
-  }, [search, tierFilter, statusFilter, fetchHospitals]);
+  }, [search, ipdFilter, statusFilter, fetchHospitals]);
 
   useEffect(() => {
-    if (page !== 1) fetchHospitals(page, search, tierFilter, statusFilter);
+    if (page !== 1) fetchHospitals(page, search, ipdFilter, statusFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
   const refetchCurrentPage = useCallback(
-    () => fetchHospitals(page, search, tierFilter, statusFilter),
-    [fetchHospitals, page, search, tierFilter, statusFilter]
+    () => fetchHospitals(page, search, ipdFilter, statusFilter),
+    [fetchHospitals, page, search, ipdFilter, statusFilter]
   );
 
   const attentionCount = ATTENTION_STATUSES.reduce((sum, s) => sum + (stats.statuses?.[s] || 0), 0);
@@ -589,9 +560,9 @@ export default function DashboardPage() {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 18 }}>
-            {TIERS.map(t => (
-              <span key={t} className="tag-pill" style={{ background: "rgba(255,255,255,0.14)", color: "var(--color-hero-text)" }}>
-                {TIER_LABEL[t].label}: {stats.tiers?.[t] || 0}
+            {[["on", "IPD + OPD"], ["off", "OPD only"]].map(([k, label]) => (
+              <span key={k} className="tag-pill" style={{ background: "rgba(255,255,255,0.14)", color: "var(--color-hero-text)" }}>
+                {label}: {stats.ipd?.[k] || 0}
               </span>
             ))}
           </div>
@@ -656,9 +627,10 @@ export default function DashboardPage() {
               }}
             />
           </div>
-          <select value={tierFilter} onChange={e => setTierFilter(e.target.value)} style={selectStyle}>
-            <option value="">All tiers</option>
-            {TIERS.map(t => <option key={t} value={t}>{TIER_LABEL[t].label}</option>)}
+          <select value={ipdFilter} onChange={e => setIpdFilter(e.target.value)} style={selectStyle}>
+            <option value="">IPD and OPD-only</option>
+            <option value="on">IPD + OPD</option>
+            <option value="off">OPD only</option>
           </select>
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={selectStyle}>
             <option value="">All statuses</option>
@@ -677,13 +649,13 @@ export default function DashboardPage() {
           </div>
         ) : hospitals.length === 0 ? (
           <div className="card" style={{ textAlign: "center", padding: 60, color: "var(--color-text-muted)" }}>
-            {search || tierFilter || statusFilter ? "No hospitals match your filters." : "No hospitals yet. Add one to get started."}
+            {search || ipdFilter || statusFilter ? "No hospitals match your filters." : "No hospitals yet. Add one to get started."}
           </div>
         ) : (
           <>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {hospitals.map(t => (
-                <HospitalCard key={t.hospital_id} hospital={t} onTierChange={refetchCurrentPage} />
+                <HospitalCard key={t.hospital_id} hospital={t} onChanged={refetchCurrentPage} />
               ))}
             </div>
 
@@ -722,7 +694,7 @@ export default function DashboardPage() {
         {showForm && (
           <ProvisionModal
             onClose={() => setShowForm(false)}
-            onProvisioned={() => { setPage(1); fetchHospitals(1, search, tierFilter, statusFilter); }}
+            onProvisioned={() => { setPage(1); fetchHospitals(1, search, ipdFilter, statusFilter); }}
           />
         )}
       </PageShell>

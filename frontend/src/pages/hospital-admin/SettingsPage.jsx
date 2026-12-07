@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import { useAuth }   from "../../hooks/useAuth";
+import { usePermissions } from "../../hooks/usePermissions";
 import { orgApi } from "../../api";
 import HospitalLogoUpload from "../../components/common/HospitalLogoUpload";
 import PublicProfileCard from "../../components/hospital-admin/PublicProfileCard";
@@ -20,7 +21,6 @@ function Fact({ icon: Icon, label, value, mono }) {
   );
 }
 
-const planName = (tier) => (tier ? String(tier).replace(/^./, (c) => c.toUpperCase()) : "");
 
 const TABS = [
   { key: "logo",     label: "Hospital logo",    icon: ImageIcon },
@@ -32,6 +32,7 @@ export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.key === params.get("tab")) ? params.get("tab") : "logo";
   const { user, logout, refreshUser } = useAuth();
+  const { permissions } = usePermissions();
   const [settings, setSettings] = useState(null);
 
   useEffect(() => {
@@ -51,7 +52,7 @@ export default function SettingsPage() {
               <div className="st-hero-name">
                 <h2>{hospitalName}</h2>
                 <div className="st-hero-chips">
-                  {user?.license_tier && <span className="st-chip st-chip--green"><ShieldCheck size={13} aria-hidden="true" /> {planName(user.license_tier)} plan</span>}
+                  {permissions && <span className="st-chip st-chip--green"><ShieldCheck size={13} aria-hidden="true" /> {permissions.ipd_enabled ? "IPD + OPD" : "OPD only"} · {permissions.max_users} users</span>}
                   <span className="st-chip">Hospital admin</span>
                 </div>
               </div>

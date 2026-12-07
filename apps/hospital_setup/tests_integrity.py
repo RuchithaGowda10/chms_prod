@@ -1,4 +1,4 @@
-from apps.hospital_setup.models import INITIAL_PASSWORD, MODULE_HEADERS, ROLE_CHOICES, Floor, NextNumber, Room, UserGroup, UserPermission
+from apps.hospital_setup.models import INITIAL_PASSWORD, MODULE_HEADERS, ROLE_CHOICES, Floor, NextNumber, Room, RoomType, UserGroup, UserPermission
 from apps.hospital_setup.rbac import get_effective_modules, sync_roles_and_permissions
 from apps.hospital_setup.staff_services import next_employee_id
 from apps.hospital_patients.models import HospitalPatient
@@ -62,7 +62,7 @@ class CounterAndFloorTests(HospitalDBTestCase):
     def test_a_room_reads_its_floor_name_from_the_floor_row(self):
         branch, _place = make_branch(self.hospital_alias)
         floor = Floor.objects.using(self.hospital_alias).create(branch=branch, name="2nd Floor")
-        room = Room.objects.using(self.hospital_alias).create(floor=floor, name="R1")
+        room = Room.objects.using(self.hospital_alias).create(floor=floor, name="R1", room_type=RoomType.objects.using(self.hospital_alias).get_or_create(name="Consultation")[0])
         self.assertEqual((room.floor.name, room.floor.branch), ("2nd Floor", branch))      # a room's branch is its floor's branch
         floor.name = "Second"
         floor.save(using=self.hospital_alias)

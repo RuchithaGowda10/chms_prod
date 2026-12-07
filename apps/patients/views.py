@@ -51,10 +51,8 @@ logger = logging.getLogger(__name__)
 DOCTOR_Q = acts_as_q("doctor")
 # What actually gets pulled from the Atomwalk DB into a new hospital's view —
 def _patient_app_enabled(hospital):
-    """True only if this hospital's subscription has feat_patient_app on."""
-    from apps.hospital_master.models import Subscription
-    sub = Subscription.objects.using("default").filter(hospital=hospital).first()
-    return bool(sub and sub.feat_patient_app)
+    """Every active hospital takes online bookings: the patient app is no longer a plan feature."""
+    return bool(hospital.is_active)
 # ── Register ─────────────────────────────────────────────────────────────────
 
 class PortalRegisterView(APIView):
@@ -156,16 +154,10 @@ class PortalHospitalListView(APIView):
     permission_classes = [IsPatient]
 
     def get(self, request):
-        from apps.hospital_master.models import Subscription
-        enabled_hospital_ids = set(
-            Subscription.objects.using("default")
-            .filter(feat_patient_app=True)
-            .values_list("hospital_id", flat=True)
-        )
         lat, lng = parse_lat_lng(request)
         hospitals = [
             _hospital_card(t, lat, lng)
-            for t in Hospital.objects.using("default").filter(is_active=True, pk__in=enabled_hospital_ids).order_by("name")
+            for t in Hospital.objects.using("default").filter(is_active=True).order_by("name")
         ]
         if lat is not None:
             _sort_by_distance(hospitals)

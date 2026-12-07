@@ -8,6 +8,25 @@ def get_hospital_logo_path(instance, filename):
     return f"hospitals/{instance.hospital.hospital_code}/logo/{filename}"
 
 
+def default_ipd_settings():
+    """The hospital's IPD rules, pre-filled; the hospital admin changes them. Read only when the licence includes IPD.
+    bed_day: "midnight" (a bed-day is each calendar day) or "24h" (each 24 hours from admission); discharge_cutoff: leaving after this time bills that day too;
+    deposit: whether an advance is asked at admission, and its amount per room type id; daily_charges: billing service ids added for every bed-day (nursing,
+    doctor's round); dose_times: when each prescription frequency is due on the ward; missed_dose_after_minutes: a dose not given by then shows as missed;
+    pre_op_checklist: items ticked before a procedure; readmission_days: a new stay within this many days of a discharge is flagged as a re-admission."""
+    return {
+        "bed_day": "midnight",
+        "discharge_cutoff": "11:00",
+        "deposit": {"required": False, "by_room_type": {}},
+        "daily_charges": [],
+        "dose_times": {"od": ["09:00"], "bd": ["09:00", "21:00"], "td": ["08:00", "14:00", "20:00"], "qid": ["06:00", "12:00", "18:00", "00:00"],
+                       "nocte": ["21:00"], "mane": ["08:00"]},
+        "missed_dose_after_minutes": 60,
+        "pre_op_checklist": ["Consent signed", "Fasting confirmed", "Site marked", "Allergies checked"],
+        "readmission_days": 30,
+    }
+
+
 class Hospital(models.Model):
     hospital_code = models.CharField(max_length=20, unique=True)
     name        = models.CharField(max_length=200)
@@ -45,6 +64,7 @@ class HospitalParameters(models.Model):
     db_login                 = models.CharField(max_length=63, blank=True)    # the hospital's own database login, once its admin has set a password (empty: the shared system login is used)
     db_password_enc          = models.TextField(blank=True)    # that login's password, encrypted (apps/hospital_master/db_access.py); never sent to any screen
     db_password_set_at       = models.DateTimeField(null=True, blank=True)
+    ipd_settings             = models.JSONField(default=default_ipd_settings, blank=True)    # the IPD rules (default_ipd_settings); used only when the licence includes IPD
 
     class Meta:
         db_table  = "hospital_parameters"
@@ -73,15 +93,9 @@ class UserSession(models.Model):
         indexes = [models.Index(fields=["account_type", "account_id"], name="user_session_account_idx")]
 
 
-# not reviewed
 class Subscription(models.Model):
-    TIER_CHOICES = [
-        ("starter",    "Starter"),
-        ("growth",     "Growth"),
-        ("pro",        "Pro"),
-        ("enterprise", "Enterprise"),
-    ]
-
+    """What a hospital may use, set when it is provisioned: how many staff logins and branches, and whether IPD is included (with its number of
+    beds). There are no plans: every other feature is open to every hospital. Without IPD the hospital gets OPD only."""
     STATUS_CHOICES = [
         ("trial",     "Trial"),
         ("active",    "Active"),
@@ -91,37 +105,33 @@ class Subscription(models.Model):
         ("suspended", "Suspended"),
     ]
 
-    hospital           = models.OneToOneField(Hospital, on_delete=models.PROTECT,
-                                            related_name="h_subscription")
-    license_tier     = models.CharField(max_length=20, choices=TIER_CHOICES,
-                                        default="starter")
-    status           = models.CharField(max_length=20, choices=STATUS_CHOICES,
-                                        default="trial")
-    feat_whatsapp     = models.BooleanField(default=False)
-    feat_multi_branch = models.BooleanField(default=False)
-    feat_ai_voice     = models.BooleanField(default=False)
-    feat_patient_app  = models.BooleanField(default=False)
-    feat_analytics    = models.BooleanField(default=False)
-    feat_video        = models.BooleanField(default=False)
-    feat_face_recog   = models.BooleanField(default=False)
-
-    feat_custom_roles = models.BooleanField(default=False)
-
-    max_doctors       = models.PositiveIntegerField(default=3)
-    max_branches      = models.PositiveIntegerField(default=1)
-    max_staff         = models.PositiveIntegerField(default=5)
-
-    created_at  = models.DateTimeField(auto_now_add=True)
-    updated_at  = models.DateTimeField(auto_now=True)
+    hospital     = models.OneToOneField(Hospital, on_delete=models.PROTECT, related_name="h_subscription")
+    status       = models.CharField(max_length=20, choices=STATUS_CHOICES, default="trial")
+    max_users    = models.PositiveIntegerField(default=5)       # active staff logins, the hospital admin included; patients never count
+    max_branches = models.PositiveIntegerField(default=1)
+    ipd_enabled  = models.BooleanField(default=False)           # "IPD inclusive": off = OPD only, no IPD menus, screens or APIs
+    max_beds     = models.PositiveIntegerField(default=0)       # licensed beds while IPD is on (0 while it is off)
+    created_at   = models.DateTimeField(auto_now_add=True)
+    updated_at   = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table  = "subscription"
+        constraints = [
+            models.CheckConstraint(check=models.Q(max_users__gte=1), name="subscription_has_users"),
+            models.CheckConstraint(check=models.Q(max_branches__gte=1), name="subscription_has_branches"),
+            models.CheckConstraint(check=models.Q(ipd_enabled=True) | models.Q(max_beds=0), name="subscription_beds_need_ipd"),
+        ]
+
+    def __str__(self):
+        return f"{self.hospital_id}: {self.max_users} users, {self.max_branches} branches, IPD {'on (' + str(self.max_beds) + ' beds)' if self.ipd_enabled else 'off'}"
 
 # not reviewed
 class HospitalAuditLog(models.Model):
     ACTION_CHOICES = [
         ("created",          "Hospital Created"),
-        ("tier_change",      "Tier Change"),
+        ("tier_change",      "Plan Change (before plans were removed)"),
+        ("limits_change",    "Users, Branches or Beds Change"),
+        ("ipd_change",       "IPD Switched On/Off"),
         ("status_change",    "Subscription Status Change"),
         ("active_change",    "Active/Suspended Toggle"),
         ("code_change",      "Hospital Code Change"),

@@ -44,7 +44,7 @@ export const MESSAGES = {
   PAYMENT_RECORDED:       "Payment recorded.",
 
   // Tier gating
-  UPGRADE_REQUIRED:       "This feature requires a higher subscription tier. Please contact your administrator.",
+  UPGRADE_REQUIRED:       "This is not included in your hospital's licence. Please contact your administrator.",
 
   // Validation
   REQUIRED_FIELD:         "This field is required.",

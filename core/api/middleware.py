@@ -103,7 +103,7 @@ class JWTHospitalMiddleware:
         request.hospital_db      = db_name
         request.hospital_id      = payload.get("hospital_id")
         request.user_role      = payload.get("role")
-        request.license_tier   = payload.get("license_tier", "starter")
+        request.ipd_enabled    = bool(payload.get("ipd_enabled"))
         request.is_platform    = is_platform
         request.jwt_payload    = payload
 
