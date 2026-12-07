@@ -150,6 +150,7 @@ export default function StaffPage() {
     <AppShell>
       <PageShell
         title="Staff"
+        description="Everyone who can sign in at your hospital. Invite new staff and set each person's role and branch."
         action={<button type="button" className="btn-primary ad-btn" onClick={() => setDialog("invite")} disabled={allCapped}
           title={allCapped ? "The hospital's licence has no users left. Ask Atomwalk to raise it." : undefined}><Plus size={16} aria-hidden="true" /> Invite staff</button>}
       >

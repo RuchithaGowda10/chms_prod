@@ -15,7 +15,7 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
 import {
   LayoutDashboard, UserRoundPlus, CalendarDays, ListChecks,
   FileClock, Bed as BedIconLucide, ReceiptIndianRupee, UserRound,
-  Search as SearchIconLucide, Bell as BellIconLucide, ChevronDown as ChevronDownLucide,
+  Search as SearchIconLucide, ChevronDown as ChevronDownLucide,
   LogOut as LogOutLucide, UserCircle2 as UserCircle2Lucide, LayoutGrid as LayoutGridLucide,
   Siren as SirenLucide, ClipboardList as ClipboardListLucide, Users as UsersLucide,
 } from "lucide-react";
@@ -148,40 +148,40 @@ const NAV_BY_ROLE = {
     { type: "link",  label: "Data protection", iconKey: "compliance", to: ROUTES.PLATFORM.DATA_PROTECTION },
   ],
 
+  // Grouped by what the admin is doing; every page is one click away (no folders to open).
   [ROLES.HOSPITAL_ADMIN]: [
     { type: "link",    label: "Dashboard",    iconKey: "dashboard",  to: ROUTES.ADMIN.DASHBOARD },
-    { type: "section", label: "Management" },
-    { type: "group",   label: "Hospital Setup", iconKey: "branch", children: [
-      { label: "Branches",   iconKey: "branch", to: ROUTES.ADMIN.BRANCHES },
-      { label: "Rooms & Floors", iconKey: "room", to: ROUTES.ADMIN.ROOMS },
-      { label: "Staff",      iconKey: "staff",  to: ROUTES.ADMIN.STAFF },
-      { label: "User Groups", iconKey: "settings", to: ROUTES.ADMIN.ROLES },
-      { label: "Vaccination Schedule", iconKey: "vaccination", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
-      { label: "Lab Tests", iconKey: "lab", to: ROUTES.LAB.CATALOG },
-    ]},
-    { type: "link",    label: "Billing Setup", iconKey: "billing", to: ROUTES.ADMIN.SERVICES },
-    { type: "link",    label: "IPD Setup",    iconKey: "admission", to: ROUTES.IPD.SETUP, ipd: true },
-    { type: "link",    label: "Bed Board",    iconKey: "admission", to: ROUTES.IPD.BEDS, ipd: true },
-    { type: "link",    label: "Compliance",   iconKey: "compliance", to: ROUTES.ADMIN.COMPLIANCE },
-    { type: "section", label: "System" },
-    { type: "link",    label: "Document Templates", iconKey: "billing", to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
-    { type: "link",    label: "Consent Form", iconKey: "compliance", to: ROUTES.ADMIN.CONSENT_FORM },
-    { type: "link",    label: "Email Setup", iconKey: "settings", to: ROUTES.ADMIN.EMAIL_SETUP },
-    { type: "link",    label: "Settings",     iconKey: "settings", to: ROUTES.ADMIN.SETTINGS },
-    { type: "link",    label: "My Profile",   iconKey: "settings", to: ROUTES.ADMIN.MY_PROFILE },
+    { type: "link",    label: "Bed board",    iconKey: "admission",  to: ROUTES.IPD.BEDS, ipd: true },
+    { type: "section", label: "Hospital setup" },
+    { type: "link",    label: "Branches",              iconKey: "branch",      to: ROUTES.ADMIN.BRANCHES },
+    { type: "link",    label: "Floors, rooms & beds",  iconKey: "room",        to: ROUTES.ADMIN.ROOMS },
+    { type: "link",    label: "Staff",                 iconKey: "staff",       to: ROUTES.ADMIN.STAFF },
+    { type: "link",    label: "Roles & access",        iconKey: "lock",        to: ROUTES.ADMIN.ROLES },
+    { type: "link",    label: "Prices & services",     iconKey: "billing",     to: ROUTES.ADMIN.SERVICES },
+    { type: "link",    label: "Lab tests",             iconKey: "lab",         to: ROUTES.LAB.CATALOG },
+    { type: "link",    label: "Inpatient rules",       iconKey: "admission",   to: ROUTES.IPD.SETUP, ipd: true },
+    { type: "link",    label: "Vaccination schedule",  iconKey: "vaccination", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
+    { type: "section", label: "Records & privacy" },
+    { type: "link",    label: "Audit log & requests",  iconKey: "compliance",  to: ROUTES.ADMIN.COMPLIANCE },
+    { type: "link",    label: "Patient consent form",  iconKey: "records",     to: ROUTES.ADMIN.CONSENT_FORM },
+    { type: "link",    label: "Print templates",       iconKey: "prescription", to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
+    { type: "section", label: "Settings" },
+    { type: "link",    label: "Hospital settings",     iconKey: "settings",    to: ROUTES.ADMIN.SETTINGS },
+    { type: "link",    label: "Email sending",         iconKey: "bell",        to: ROUTES.ADMIN.EMAIL_SETUP },
+    { type: "link",    label: "My Profile",            iconKey: "patient",     to: ROUTES.ADMIN.MY_PROFILE },
   ],
 
   [ROLES.DOCTOR]: [
     { type: "link",    label: "Dashboard",    iconKey: "dashboard", to: ROUTES.DOCTOR.DASHBOARD },
-    { type: "section", label: "OPD" },
-    { type: "link",    label: "My Queue",     iconKey: "queue",     to: ROUTES.DOCTOR.QUEUE },
+    { type: "section", label: "Outpatients (OPD)" },
+    { type: "link",    label: "Today's queue", iconKey: "queue",    to: ROUTES.DOCTOR.QUEUE },
     { type: "link",    label: "Patients",     iconKey: "patient",   to: ROUTES.DOCTOR.PATIENTS },
-    { type: "link",    label: "History",      iconKey: "history",   to: ROUTES.DOCTOR.HISTORY },
-    { type: "section", label: "IPD", ipd: true },
+    { type: "link",    label: "Past visits",  iconKey: "history",   to: ROUTES.DOCTOR.HISTORY },
+    { type: "section", label: "Inpatients (IPD)", ipd: true },
     { type: "link",    label: "Inpatients",   iconKey: "admission", to: ROUTES.IPD.ADMISSIONS, ipd: true, alsoActive: ["/ipd/stay"] },
-    { type: "link",    label: "Bed Board",    iconKey: "room",      to: ROUTES.IPD.BEDS, ipd: true },
-    { type: "link",    label: "Theatre",      iconKey: "tasks",     to: ROUTES.IPD.THEATRE, ipd: true },
-    // NOTE: no separate "Laboratory" or "Prescriptions" links here — both
+    { type: "link",    label: "Bed board",    iconKey: "room",      to: ROUTES.IPD.BEDS, ipd: true },
+    { type: "link",    label: "Operation theatre", iconKey: "tasks", to: ROUTES.IPD.THEATRE, ipd: true },
+    // NOTE: no separate "Laboratory" or "Prescriptions" links here — both live inside a visit.
     { type: "section", label: "Account" },
     { type: "link",    label: "My Profile",    iconKey: "settings",     to: ROUTES.DOCTOR.MY_PROFILE },
   ],
@@ -199,34 +199,35 @@ const NAV_BY_ROLE = {
   ],
 
   [ROLES.NURSE]: [
-    { type: "link",  label: "Dashboard",  iconKey: "dashboard", to: ROUTES.NURSE.DASHBOARD },
-    { type: "link",  label: "Vitals",     iconKey: "vitals",    to: ROUTES.NURSE.VITALS },
-    { type: "link",  label: "Tasks",      iconKey: "tasks",     to: ROUTES.NURSE.TASKS },
-    { type: "link",  label: "History",    iconKey: "history",   to: ROUTES.NURSE.HISTORY },
-    { type: "link",  label: "Ward",       iconKey: "admission", to: ROUTES.IPD.ADMISSIONS, ipd: true, alsoActive: ["/ipd/stay"] },
-    { type: "link",  label: "Bed Board",  iconKey: "room",      to: ROUTES.IPD.BEDS, ipd: true },
-    { type: "link",  label: "Theatre",    iconKey: "tasks",     to: ROUTES.IPD.THEATRE, ipd: true },
-    { type: "link",  label: "My Profile", iconKey: "settings",  to: ROUTES.NURSE.MY_PROFILE },
+    { type: "link",    label: "Dashboard",  iconKey: "dashboard", to: ROUTES.NURSE.DASHBOARD },
+    { type: "section", label: "Outpatients (OPD)" },
+    { type: "link",    label: "Record vitals", iconKey: "vitals", to: ROUTES.NURSE.VITALS },
+    { type: "link",    label: "Tasks",      iconKey: "tasks",     to: ROUTES.NURSE.TASKS },
+    { type: "link",    label: "Past visits", iconKey: "history",  to: ROUTES.NURSE.HISTORY },
+    { type: "section", label: "Inpatients (IPD)", ipd: true },
+    { type: "link",    label: "Ward patients", iconKey: "admission", to: ROUTES.IPD.ADMISSIONS, ipd: true, alsoActive: ["/ipd/stay"] },
+    { type: "link",    label: "Bed board",  iconKey: "room",      to: ROUTES.IPD.BEDS, ipd: true },
+    { type: "link",    label: "Operation theatre", iconKey: "tasks", to: ROUTES.IPD.THEATRE, ipd: true },
+    { type: "section", label: "Account" },
+    { type: "link",    label: "My Profile", iconKey: "settings",  to: ROUTES.NURSE.MY_PROFILE },
   ],
 
   // Redesigned per direct feedback: the old "Patient Intake" nested dropdown
   [ROLES.FRONT_DESK]: [
     { type: "link",    label: "Overview",              iconKey: "fd_dashboard",         to: ROUTES.FRONT_DESK.DASHBOARD },
+    { type: "section", label: "Today's work" },
     { type: "link",    label: "Patient arrival",       iconKey: "fd_register",          to: ROUTES.FRONT_DESK.ARRIVAL },
-
-    { type: "link",    label: "OPD",                   iconKey: "fd_opd_queue",         to: ROUTES.FRONT_DESK.OPD },
+    { type: "link",    label: "Appointments & queue",  iconKey: "fd_opd_queue",         to: ROUTES.FRONT_DESK.OPD },
     { type: "link",    label: "Billing",               iconKey: "fd_billing",           to: ROUTES.FRONT_DESK.BILLING },
+    { type: "section", label: "Inpatients (IPD)", ipd: true },
     { type: "link",    label: "Admissions",            iconKey: "fd_admission_requests", to: ROUTES.IPD.ADMISSIONS, ipd: true, alsoActive: ["/ipd/stay"] },
-    { type: "link",    label: "Bed Board",             iconKey: "fd_bed_board",         to: ROUTES.IPD.BEDS, ipd: true },
-
+    { type: "link",    label: "Bed board",             iconKey: "fd_bed_board",         to: ROUTES.IPD.BEDS, ipd: true },
     { type: "section", label: "Patients & records" },
     { type: "link",    label: "Patients",              iconKey: "fd_search",            to: ROUTES.FRONT_DESK.PATIENTS },
-    { type: "link",    label: "Visit History",         iconKey: "fd_visit_history",     to: ROUTES.FRONT_DESK.HISTORY },
-
+    { type: "link",    label: "Past visits",           iconKey: "fd_visit_history",     to: ROUTES.FRONT_DESK.HISTORY },
+    { type: "section", label: "Account" },
     { type: "link",    label: "My Profile",            iconKey: "fd_my_profile",        to: ROUTES.FRONT_DESK.MY_PROFILE },
   ],
-
-
 
   [ROLES.PATIENT]: [
     { type: "section", label: "My Health" },
@@ -250,21 +251,21 @@ const SOLO_NAV = [
   { type: "link",    label: "Dashboard",       iconKey: "dashboard",   to: ROUTES.DOCTOR.DASHBOARD },
   { type: "section", label: "Today" },
   { type: "link",    label: "Patient arrival", iconKey: "fd_register", to: ROUTES.FRONT_DESK.ARRIVAL },
-  { type: "link",    label: "My Queue",        iconKey: "queue",       to: ROUTES.DOCTOR.QUEUE },
+  { type: "link",    label: "Today's queue",   iconKey: "queue",       to: ROUTES.DOCTOR.QUEUE },
   { type: "link",    label: "Billing",         iconKey: "fd_billing",  to: ROUTES.FRONT_DESK.BILLING },
   { type: "link",    label: "Lab requests",    iconKey: "lab",         to: ROUTES.LAB.REQUESTS },
   { type: "section", label: "Patients" },
   { type: "link",    label: "Patients",        iconKey: "patient",     to: ROUTES.DOCTOR.PATIENTS },
-  { type: "link",    label: "Patient history", iconKey: "history",     to: ROUTES.DOCTOR.HISTORY },
+  { type: "link",    label: "Past visits",     iconKey: "history",     to: ROUTES.DOCTOR.HISTORY },
   { type: "section", label: "Clinic" },
   { type: "group",   label: "Setup", iconKey: "settings", children: [
-    { label: "Lab Tests",            iconKey: "lab",         to: ROUTES.LAB.CATALOG },
-    { label: "Billing Setup",        iconKey: "billing",     to: ROUTES.ADMIN.SERVICES },
-    { label: "Document Templates",   iconKey: "billing",     to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
-    { label: "Consent Form",         iconKey: "compliance",  to: ROUTES.ADMIN.CONSENT_FORM },
-    { label: "Email Setup",          iconKey: "settings",    to: ROUTES.ADMIN.EMAIL_SETUP },
-    { label: "Vaccination Schedule", iconKey: "vaccination", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
-    { label: "Compliance",           iconKey: "compliance",  to: ROUTES.ADMIN.COMPLIANCE },
+    { label: "Prices & services",    iconKey: "billing",     to: ROUTES.ADMIN.SERVICES },
+    { label: "Lab tests",            iconKey: "lab",         to: ROUTES.LAB.CATALOG },
+    { label: "Print templates",      iconKey: "billing",     to: ROUTES.ADMIN.DOCUMENT_TEMPLATES },
+    { label: "Patient consent form", iconKey: "compliance",  to: ROUTES.ADMIN.CONSENT_FORM },
+    { label: "Email sending",        iconKey: "settings",    to: ROUTES.ADMIN.EMAIL_SETUP },
+    { label: "Vaccination schedule", iconKey: "vaccination", to: ROUTES.ADMIN.VACCINATION_SCHEDULE },
+    { label: "Audit log & requests", iconKey: "compliance",  to: ROUTES.ADMIN.COMPLIANCE },
   ]},
   { type: "link",    label: "My Profile",      iconKey: "settings",    to: ROUTES.DOCTOR.MY_PROFILE },
 ];
@@ -482,6 +483,9 @@ export function AppShell({ children }) {
   // Front Desk gets a light, search-forward topbar (see the reference
   const isFrontDesk = user?.role === ROLES.FRONT_DESK;
   const isPatient = user?.role === ROLES.PATIENT;
+  // The top bar's patient search goes to the front desk's patient list, so only roles that can open that list get it.
+  const canSearchPatients = isFrontDesk || user?.role === "all" || (navItems.some(i => i.type === "link" && i.to === ROUTES.FRONT_DESK.PATIENTS));
+  const myProfileTo = navItems.find(i => i.type === "link" && i.label === "My Profile")?.to;
 
   // Patient portal: 14px reading baseline (see variables.css) and a collapsed sidebar on narrow screens
   useEffect(() => {
@@ -508,7 +512,7 @@ export function AppShell({ children }) {
 
   // Ctrl/Cmd+K focuses the topbar search, matching the visible "Ctrl K"
   useEffect(() => {
-    if (!isFrontDesk) return;
+    if (!canSearchPatients) return;
     function onKeyDown(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -517,7 +521,7 @@ export function AppShell({ children }) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isFrontDesk]);
+  }, [canSearchPatients]);
 
   function submitTopSearch(e) {
     e.preventDefault();
@@ -579,7 +583,7 @@ export function AppShell({ children }) {
         <nav style={{ flex: 1, padding: "10px 8px", overflowY: "auto", overflowX: "hidden" }}>
           {navItems.map((item, i) => {
             if (item.type === "section") {
-              if (collapsed) return null;
+              if (collapsed) return <div key={i} role="separator" style={{ height: 1, margin: "10px 8px", background: SB.border }} />;
               return (
                 <div key={i} className="sb-section">
                   {item.label}
@@ -612,35 +616,15 @@ export function AppShell({ children }) {
           flexShrink: 0,
           background: "rgba(0, 0, 0, 0.12)",
         }}>
-          {/* User chip */}
-          {!collapsed && !isPatient && (
-            <div className="sb-user-chip">
-              <div className="sb-avatar-ring">
-                {user?.photo
-                  ? <img src={user.photo} alt="" style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} />
-                  : initials}
-              </div>
-              <div style={{ overflow: "hidden" }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: SB.textActive,
-                  whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {displayName}
-                </div>
-                <div style={{ fontSize: 10, color: "var(--color-accent)", fontWeight: 600, letterSpacing: "0.02em" }}>
-                  {roleLabel}
-                </div>
-              </div>
-            </div>
-          )}
-
           <div style={{ padding: "4px 8px 10px" }}>
-            <button onClick={handleLogout} className="sb-logout-btn">
+            <button onClick={handleLogout} className="sb-logout-btn" title={collapsed ? "Sign out" : undefined} aria-label="Sign out">
               <Icon d={ICONS.logout} size={16} />
-              {!collapsed && "Sign Out"}
+              {!collapsed && "Sign out"}
             </button>
 
-            {!isMobile && <button onClick={() => setCollapsed(c => !c)} className="sb-collapse-btn">
+            {!isMobile && <button onClick={() => setCollapsed(c => !c)} className="sb-collapse-btn" aria-label={collapsed ? "Expand the menu" : "Collapse the menu"} title={collapsed ? "Expand the menu" : undefined}>
               <Icon d={collapsed ? ICONS.expand : ICONS.collapse} size={16} />
-              {!collapsed && "Collapse"}
+              {!collapsed && "Collapse menu"}
             </button>}
           </div>
         </div>
@@ -654,129 +638,79 @@ export function AppShell({ children }) {
               style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid var(--color-border)", background: "var(--color-bg)", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--color-text)" }}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
             </button>
-            {!isFrontDesk && <b style={{ fontSize: 14, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user?.hospital_name || "Atomwalk HMS"}</b>}
+            {<b style={{ fontSize: 14, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user?.hospital_name || "Atomwalk HMS"}</b>}
           </div>
         )}
 
-        {/* Topbar — same height as the sidebar's brand row above, so the */}
-        {isFrontDesk ? (
+        {/* Top bar — the same for every staff role: which hospital and which role you are signed in as, patient search where the role can
+            look patients up, the colour theme, and your own menu (profile, sign out). */}
+        {isPatient ? (
+          <PatientTopBar user={user} onLogout={handleLogout} />
+        ) : (
           <header className="fdc-topbar" style={{
             height: 76, flexShrink: 0,
             display: "flex", alignItems: "center", justifyContent: "space-between",
             padding: "0 24px", gap: 20, position: "relative", zIndex: 2,
           }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-              <HospitalBadge logo={user?.logo} name={user?.hospital_name} hospitalId={user?.hospital_id} />
-              <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.25 }}>
-                <span className="fdc-hospital-name">{user?.hospital_name || "Hospital"}</span>
-                <span className="fdc-hospital-sub">{roleLabel}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0, minWidth: 0 }}>
+              {user?.db_name && <HospitalBadge logo={user?.logo} name={user?.hospital_name} hospitalId={user?.hospital_id} />}
+              <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.25, minWidth: 0 }}>
+                <span className="fdc-hospital-name">{user?.db_name ? (user?.hospital_name || "Hospital") : "Atomwalk platform"}</span>
+                <span className="fdc-hospital-sub">Signed in as {roleLabel}</span>
               </div>
             </div>
 
-            <form className="fdc-search" style={{ flex: 1 }} onSubmit={submitTopSearch}>
-              <SearchIconLucide size={16} style={{ flexShrink: 0 }} />
-              <input
-                ref={topSearchRef}
-                value={topSearch}
-                onChange={(e) => setTopSearch(e.target.value)}
-                placeholder="Search patient by name, UHID, phone, or MRN…"
-              />
-              <kbd>Ctrl K</kbd>
-            </form>
+            {canSearchPatients ? (
+              <form className="fdc-search" role="search" style={{ flex: 1 }} onSubmit={submitTopSearch}>
+                <SearchIconLucide size={16} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <label htmlFor="topbar-patient-search" className="sr-only">Find a patient</label>
+                <input
+                  id="topbar-patient-search"
+                  ref={topSearchRef}
+                  value={topSearch}
+                  onChange={(e) => setTopSearch(e.target.value)}
+                  placeholder="Find a patient by name, UHID or mobile number"
+                />
+                <kbd title="Keyboard shortcut">Ctrl K</kbd>
+              </form>
+            ) : <div style={{ flex: 1 }} />}
 
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
-              {/* Static bell — no notifications backend exists for staff yet */}
-              <button type="button" className="fdc-icon-btn" title="Notifications">
-                <BellIconLucide size={17} />
-              </button>
-
+              <ThemeSwitcher />
               <div
-                tabIndex={0}
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setProfileMenuOpen(false); }}
+                onKeyDown={(e) => { if (e.key === "Escape") setProfileMenuOpen(false); }}
                 style={{ position: "relative" }}
               >
-                <button type="button" className="fdc-profile-chip" onClick={() => setProfileMenuOpen(o => !o)}>
-                  <div className="fdc-profile-avatar">
+                <button type="button" className="fdc-profile-chip" onClick={() => setProfileMenuOpen(o => !o)}
+                  aria-haspopup="menu" aria-expanded={profileMenuOpen} aria-label={`Your account: ${displayName}, ${roleLabel}`}>
+                  <div className="fdc-profile-avatar" aria-hidden="true">
                     {user?.photo
                       ? <img src={user.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                       : initials}
                   </div>
-                  <div style={{ textAlign: "left" }}>
+                  <div className="fdc-profile-text" style={{ textAlign: "left" }}>
                     <div className="fdc-profile-name">{displayName}</div>
                     <div className="fdc-profile-role">{roleLabel}</div>
                   </div>
-                  <ChevronDownLucide size={15} style={{ color: "var(--color-text-muted)" }} />
+                  <ChevronDownLucide size={15} style={{ color: "var(--color-text-muted)" }} aria-hidden="true" />
                 </button>
                 {profileMenuOpen && (
-                  <div className="fdc-profile-menu">
-                    <button onClick={() => { setProfileMenuOpen(false); navigate(user?.role === "all" ? ROUTES.DOCTOR.MY_PROFILE : ROUTES.FRONT_DESK.MY_PROFILE); }}>
-                      <UserCircle2Lucide size={15} /> My Profile
-                    </button>
-                    <button className="danger" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}>
-                      <LogOutLucide size={15} /> Sign Out
+                  <div className="fdc-profile-menu" role="menu">
+                    {user?.email && <div className="fdc-profile-menu-email">{user.email}</div>}
+                    {myProfileTo && (
+                      <button role="menuitem" onClick={() => { setProfileMenuOpen(false); navigate(myProfileTo); }}>
+                        <UserCircle2Lucide size={15} aria-hidden="true" /> My profile
+                      </button>
+                    )}
+                    <button role="menuitem" className="danger" onClick={() => { setProfileMenuOpen(false); handleLogout(); }}>
+                      <LogOutLucide size={15} aria-hidden="true" /> Sign out
                     </button>
                   </div>
                 )}
               </div>
             </div>
           </header>
-        ) : isPatient ? (
-          <PatientTopBar user={user} onLogout={handleLogout} />
-        ) : (
-        <header style={{
-          height: 76, flexShrink: 0,
-          background: "linear-gradient(90deg, var(--color-hero) 0%, var(--color-hero-2) 100%)",
-          display: "flex", alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 24px",
-          position: "relative", zIndex: 2,
-        }}>
-          {/* Left: hospital logo + clinic name — driven by the logged-in staff */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            {user?.db_name ? (
-              <>
-                <div style={{ boxShadow: "0 0 0 2px color-mix(in srgb, var(--color-accent) 30%, transparent)", borderRadius: "50%" }}>
-                  <HospitalBadge logo={user.logo} name={user.hospital_name} hospitalId={user.hospital_id} />
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.25 }}>
-                  <span style={{
-                    fontFamily: "var(--font-display)", fontWeight: 600, fontSize: 17,
-                    color: "var(--color-hero-text)", letterSpacing: "0.01em",
-                  }}>
-                    {user.hospital_name || "Hospital"}
-                  </span>
-                  <span style={{
-                    fontSize: 10, fontWeight: 600, color: "var(--color-accent)",
-                    letterSpacing: "0.08em", textTransform: "uppercase",
-                  }}>
-                    {roleLabel}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <span style={{
-                fontSize: 11, fontWeight: 700,
-                background: "color-mix(in srgb, var(--color-hero-text) 12%, transparent)",
-                color: "var(--color-hero-text)",
-                padding: "3px 12px", borderRadius: 20,
-                letterSpacing: "0.06em", textTransform: "uppercase",
-              }}>
-                {ROLE_LABELS[user?.role] || "Portal"}
-              </span>
-            )}
-          </div>
-
-          {/* Right: email + theme switcher — the user's own avatar/name/role */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{
-              fontSize: 12, color: "var(--color-hero-muted)",
-              maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            }}>
-              {user?.email}
-            </div>
-            <ThemeSwitcher />
-          </div>
-        </header>
         )}
 
         {/* Page content */}

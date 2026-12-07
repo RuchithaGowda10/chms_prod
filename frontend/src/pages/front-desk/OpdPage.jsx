@@ -26,8 +26,8 @@ export default function OpdPage() {
     <AppShell>
       <PageShell title="">
         <FrontDeskHeader
-          title="OPD"
-          subtitle="Book and manage appointments, and watch today's live queue, in one place."
+          title="Appointments & queue"
+          subtitle="Book an appointment for a registered patient, and follow today's queue for each doctor."
           actions={<button type="button" className="btn-primary" style={{ fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6 }} onClick={() => navigate(ROUTES.FRONT_DESK.ARRIVAL)}>
             <Plus size={14} aria-hidden="true" /> Patient arrival
           </button>} />

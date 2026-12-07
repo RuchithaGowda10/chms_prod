@@ -6,7 +6,7 @@ import VisitHistoryView from "../../components/history/VisitHistoryView";
 export default function NurseHistoryPage() {
   return (
     <AppShell>
-      <PageShell title="Visit History">
+      <PageShell title="Past visits" description="Look up a patient's earlier visits and the readings taken at each.">
         <VisitHistoryView role="nurse" />
       </PageShell>
     </AppShell>

@@ -25,7 +25,7 @@ export default function DashboardPage() {
 
   return (
     <AppShell>
-      <PageShell title="Laboratory">
+      <PageShell title="Laboratory" description="Today's lab work at a glance. Select a number to open that list.">
         {isLoading ? <div style={{ color: "var(--color-text-muted)" }}>Loading…</div> : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
             <Stat icon={CreditCard} tone="#b45309" label="Waiting for payment" value={count((r) => open(r) && r.payment_status !== "paid" && r.payment_status !== "on_stay")} to={ROUTES.LAB.REQUESTS} />

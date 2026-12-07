@@ -120,7 +120,7 @@ export default function RequestsPage() {
 
   return (
     <AppShell>
-      <PageShell title="Lab requests">
+      <PageShell title="Lab requests" description="Tests doctors have ordered, from payment to sample collection to the finished report. Work through the tabs from left to right.">
         <div className="app-tabs" role="tablist" aria-label="Lab requests">
           {TABS.map(([id, label, test]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className="app-tab" onClick={() => setTab(id)}>{label} <span style={{ opacity: 0.7 }}>{rows.filter(test).length}</span></button>

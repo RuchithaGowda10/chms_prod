@@ -1127,7 +1127,7 @@ export default function BillingSetupPage() {
 
   return (
     <AppShell>
-      <PageShell title="Billing Setup">
+      <PageShell title="Prices & services" description="The services your hospital charges for, their prices, and the tax added on a bill.">
         <style>{CSS}</style>
         <div className="bs-sr" role="status" aria-live="polite">{live}</div>
 

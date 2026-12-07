@@ -148,7 +148,7 @@ export default function NurseDashboardPage() {
 
   return (
     <AppShell>
-      <PageShell title="Nurse Dashboard">
+      <PageShell title="Dashboard" description="Today's outpatients: who is waiting for vitals, who is with the doctor, and who is done.">
 
         {/* Stats row */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 12, marginBottom: 24 }}>

@@ -162,7 +162,8 @@ export default function NurseTasksPage() {
   return (
     <AppShell>
       <PageShell
-        title="Patient Monitoring"
+        title="Tasks"
+        description="Follow-ups to book, tests to chase and vaccinations due for today's patients."
         action={<button className="btn-outline" style={{ fontSize: 12 }} onClick={refetch}>Refresh</button>}
       >
         {/* Follow-ups to book — doctor asked a nurse to handle the next visit */}

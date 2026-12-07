@@ -44,7 +44,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <PageShell title="Settings">
+      <PageShell title="Hospital settings" description="Your hospital's name, logo and contact details, as shown to staff and printed on documents.">
         <div className="st-page">
           <section className="st-hero" aria-label="Hospital">
             <div className="st-hero-top">

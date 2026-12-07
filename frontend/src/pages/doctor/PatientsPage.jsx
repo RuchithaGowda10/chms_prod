@@ -118,7 +118,7 @@ export default function DoctorPatientsPage() {
 
   return (
     <AppShell>
-      <PageShell title="Patient Search">
+      <PageShell title="Patients" description="Find a patient by name, UHID or mobile number to open their record and earlier visits.">
 
         {/* Search bar */}
         <form onSubmit={onSubmit}>

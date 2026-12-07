@@ -987,7 +987,7 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
   if (embedded) return content;
   return (
     <PageShell title="">
-      <FrontDeskHeader title="Register Patient" subtitle="Register a family member or dependent. For a new walk-in, use Patient arrival." />
+      <FrontDeskHeader title="Register a family member" subtitle="Add a family member or dependent of an existing patient. For a new walk-in, use Patient arrival instead." />
       {content}
     </PageShell>
   );

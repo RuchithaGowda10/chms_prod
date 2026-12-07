@@ -19,7 +19,7 @@
 .ipd-bed--cleaning { border-color: #e7b98f; background: #fdf4ec; }
 .ipd-bed--blocked { border-color: #d8a0a0; background: #fbf0f0; }
 .ipd-bed .ipd-bed-actions { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
-.ipd-btn-sm { font-size: 12px !important; padding: 4px 10px !important; }
+.ipd-btn-sm { min-height: 30px !important; padding: 0 12px !important; font-size: var(--font-size-sm) !important; }
 .ipd-head { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; margin-bottom: 16px; }
 .ipd-head h2 { margin: 0 0 4px; font-size: 20px; }
 .ipd-head .ipd-meta { font-size: 13px; color: var(--color-text-muted); display: flex; flex-wrap: wrap; gap: 6px 14px; }

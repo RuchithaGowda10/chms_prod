@@ -250,7 +250,7 @@ export default function ConsentFormPage() {
   }
 
   if (!form) {
-    return <AppShell><PageShell title="Consent Form"><div className="card" style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div></PageShell></AppShell>;
+    return <AppShell><PageShell title="Patient consent form"><div className="card" style={{ padding: 30, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div></PageShell></AppShell>;
   }
 
   const shown = form.questions.filter((q) => q.enabled).length;
@@ -259,7 +259,8 @@ export default function ConsentFormPage() {
   return (
     <AppShell>
       <PageShell
-        title="Consent Form"
+        title="Patient consent form"
+        description="The questions a patient answers to give consent when they register: which are shown, and which are needed to give care."
         action={(
           <div style={{ display: "flex", gap: 10 }}>
             <button className="btn-outline" onClick={preview} disabled={busy !== ""} style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><Eye size={15} /> {busy === "preview" ? "Printing…" : "Preview"}</button>

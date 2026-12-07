@@ -37,7 +37,7 @@ export default function IpdSetupPage() {
 
   return (
     <AppShell>
-      <PageShell title="IPD setup">
+      <PageShell title="Inpatient rules" description="How inpatient stays work at your hospital: deposits and charges, which wards take which patients, the medicines list, dose times and discharge templates.">
         <Tabs tabs={TABS} value={tab} onChange={setTab} />
         {!settings || !options ? <div className="card ipd-muted">Loading…</div> : (
           <>

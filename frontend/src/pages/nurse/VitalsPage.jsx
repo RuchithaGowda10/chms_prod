@@ -95,7 +95,7 @@ export default function VitalsPage() {
 
   return (
     <AppShell>
-      <PageShell title="Vitals Entry">
+      <PageShell title="Record vitals" description="Choose a waiting patient on the left, then enter their readings before they see the doctor.">
         <div style={{ display: "grid", gridTemplateColumns: "320px 1fr", gap: 20, alignItems: "start" }}>
 
           {/* Left — Patient queue */}

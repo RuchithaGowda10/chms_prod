@@ -109,7 +109,8 @@ export default function RolesPage() {
   return (
     <AppShell>
       <PageShell
-        title="User Groups"
+        title="Roles & access"
+        description="Group staff by the work they do, and choose which parts of the system each group can open."
         action={<button type="button" className="btn-primary ad-btn" onClick={() => setDialog("create")}><Plus size={16} aria-hidden="true" /> Add user group</button>}
       >
         <div className="ad-page">

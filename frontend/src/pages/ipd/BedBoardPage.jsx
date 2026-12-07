@@ -47,7 +47,7 @@ export default function BedBoardPage() {
 
   return (
     <AppShell>
-      <PageShell title="Bed Board" action={<button className="btn-outline" onClick={load}>Refresh</button>}>
+      <PageShell title="Bed board" description="Every bed by floor and ward, and who is in it. Give a free bed to a patient waiting for one, or block a bed that cannot be used." action={<button className="btn-outline" onClick={load}>Refresh</button>}>
         <div className="ipd-pills">
           {LEGEND.map(([k, label]) => <span key={k} className={`ipd-pill ipd-bed--${k}`}>{label}: <b>{board?.counts?.[k] ?? 0}</b></span>)}
           {waiting.length > 0 && <span className="ipd-pill">Waiting for a bed: <b>{waiting.filter(a => a.awaiting_bed).length}</b> · Requested: <b>{waiting.filter(a => a.status === "RQ").length}</b></span>}

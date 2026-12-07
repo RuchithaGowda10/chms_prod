@@ -28,7 +28,7 @@ export default function SampleTypesPage() {
 
   return (
     <AppShell>
-      <PageShell title="Sample types">
+      <PageShell title="Sample types" description="The kinds of sample your lab collects (blood, urine and so on). Each lab test names the sample it needs.">
         <form onSubmit={add} style={{ display: "flex", gap: 10, marginBottom: 16, maxWidth: 480 }}>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} placeholder="e.g. Cerebrospinal fluid" aria-label="New sample type"
             style={{ flex: 1, padding: "9px 11px", border: "1.5px solid var(--color-border-strong, #b8c2bd)", borderRadius: 10, font: "inherit" }} />

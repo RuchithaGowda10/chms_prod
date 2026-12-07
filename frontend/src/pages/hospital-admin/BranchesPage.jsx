@@ -155,6 +155,7 @@ export default function BranchesPage() {
     <AppShell>
       <PageShell
         title="Branches"
+        description="Each location of your hospital. Staff, rooms and patient visits belong to a branch."
         action={<button type="button" className="btn-primary ad-btn" onClick={() => setDialog("create")} disabled={branchCap}
           title={branchCap ? `Branch limit reached (${maxBranches} on your current plan). Upgrade to add more.` : undefined}><Plus size={16} aria-hidden="true" /> Add branch</button>}
       >

@@ -68,7 +68,7 @@
   /* ── Typography ────────────────────────────────────────────────────── */
   --font-family:          "Inter", "Segoe UI", Arial, sans-serif;
   --font-display:         "Fraunces", "Playfair Display", Georgia, serif;
-  --font-size-xs:         11px;
+  --font-size-xs:         12px;   /* the smallest text anywhere: 11px was too small to read comfortably */
   --font-size-sm:         12px;
   --font-size-base:       13px;
   --font-size-md:         14px;

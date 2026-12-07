@@ -203,7 +203,7 @@ export default function DocumentTemplatesPage() {
 
   return (
     <AppShell>
-      <PageShell title="Document Templates">
+      <PageShell title="Print templates" description="The layout of every document your hospital prints or emails: prescriptions, bills, reports and discharge summaries.">
         <div className="dt-page">
           <div className="dt-intro">
             <p>Every document your hospital issues is printed from an HTML template. Use the built-in design, or download it, add your own letterhead and layout, and upload it. A template that cannot be printed never stops a document: the default is used instead.</p>

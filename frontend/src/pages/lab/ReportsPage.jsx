@@ -12,7 +12,7 @@ export default function ReportsPage() {
 
   return (
     <AppShell>
-      <PageShell title="Delivered reports">
+      <PageShell title="Delivered reports" description="Lab reports already sent to patients and their doctors.">
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
           {isLoading ? <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>
             : rows.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>No reports delivered yet.</div> : (

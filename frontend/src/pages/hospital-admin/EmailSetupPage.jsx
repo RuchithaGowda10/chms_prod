@@ -264,13 +264,8 @@ export default function EmailSetupPage() {
 
   return (
     <AppShell>
-      <PageShell title="Email Setup">
-        <p style={{ margin: "-8px 0 20px", fontSize: 13.5, color: "var(--color-text-muted)", maxWidth: 740, lineHeight: 1.55 }}>
-          Connect your hospital's own mailbox. Once verified, a patient's prescription and consultation note are
-          emailed to them automatically when their consultation is signed — only if they have an email on file.
-          Nothing is sent until a test email succeeds.
-        </p>
-
+      <PageShell title="Email sending"
+        description="Connect your hospital's own mailbox. Once it is verified, patients with an email on file are sent their prescription and consultation note when the consultation is signed. Nothing is sent until a test email succeeds.">
         {!form && !failed && <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>Loading…</div>}
         {failed && !form && <button className="btn-outline" onClick={load} style={{ fontSize: 13, padding: "7px 16px" }}>Try again</button>}
 

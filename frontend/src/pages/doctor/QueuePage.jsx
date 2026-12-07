@@ -164,7 +164,7 @@ export default function DoctorQueuePage() {
 
   return (
     <AppShell>
-      <PageShell title="Today's OPD Queue">
+      <PageShell title="Today's queue" description="The patients waiting to see you today, in token order. Press Start to begin a consultation.">
 
         {/* Stats row */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 14, marginBottom: 24 }}>

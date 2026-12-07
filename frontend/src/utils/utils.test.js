@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { addDays, formatDateTime, timeAgo } from "./dates";
+import { contrast, deriveThemeVars } from "./theme";
+import { THEMES } from "../config/themes.config.js";
 import { calcAge, formatAge } from "./age";
 import { vaxBucket } from "./vaccination";
 import { chunkBySize, sizeText, MAX_FILE_BYTES, MAX_TOTAL_BYTES, LIMITS_LINE } from "./files";
@@ -141,4 +143,15 @@ test("sorting and searching reports", () => {
   assert.deepEqual(docs.filter(d => matchesSearch(d, "duplicate")).map(d => d.id), [3]);    // by state
   assert.deepEqual(docs.filter(d => matchesSearch(d, "scan")).map(d => d.id), [2]);         // by name
   assert.equal(docs.filter(d => matchesSearch(d, "  ")).length, 3);
+});
+
+test("every theme gives readable white text on buttons and the menu, and readable small text on white", () => {
+  for (const t of THEMES) {
+    const v = deriveThemeVars(t);
+    assert.ok(contrast("#FFFFFF", v["--color-primary"]) >= 4.5, `${t.id}: white on primary`);
+    assert.ok(contrast(v["--color-hero-text"], v["--color-hero"]) >= 4.5, `${t.id}: menu text`);
+    assert.ok(contrast(v["--color-hero-muted"], v["--color-hero"]) >= 4.5, `${t.id}: menu captions`);
+    assert.ok(contrast(v["--color-primary-text"], "#FFFFFF") >= 4.5, `${t.id}: links on white`);
+    assert.ok(contrast(v["--color-text-muted"], "#FFFFFF") >= 4.5, `${t.id}: muted text on white`);
+  }
 });

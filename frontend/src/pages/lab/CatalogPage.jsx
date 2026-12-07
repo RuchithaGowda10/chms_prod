@@ -84,9 +84,9 @@ export default function CatalogPage() {
 
   return (
     <AppShell>
-      <PageShell title="Lab tests" action={<button className="btn-primary" onClick={() => setDialog("new")} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Plus size={15} /> Add a test</button>}>
+      <PageShell title="Lab tests" description="The tests your lab runs, with the sample each needs and its normal ranges." action={<button className="btn-primary" onClick={() => setDialog("new")} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Plus size={15} /> Add a test</button>}>
         <p style={{ margin: "-6px 0 14px", color: "var(--color-text-secondary)", maxWidth: "75ch" }}>
-          Prices are set by the hospital admin in {isAdmin ? <Link to={ROUTES.ADMIN.SERVICES}>Billing Setup</Link> : "Billing Setup"}. Here you choose which of those services are lab tests and say what each is taken from and how long it takes.
+          Prices are set by the hospital admin in {isAdmin ? <Link to={ROUTES.ADMIN.SERVICES}>Prices & services</Link> : "Prices & services"}. Here you choose which of those services are lab tests and say what each is taken from and how long it takes.
         </p>
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
           {isLoading ? <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)" }}>Loading…</div>

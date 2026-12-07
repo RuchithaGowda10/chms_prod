@@ -35,7 +35,7 @@ function luminance(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-function contrast(a, b) {
+export function contrast(a, b) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
@@ -48,10 +48,13 @@ function ensureContrast(hex, against, min = 4.5) {
 }
 
 /** The full CSS-variable name -> value map for a theme, ready to apply. */
-export function deriveThemeVars(t) {
-  // Hero (sidebar/topbar/hero-card) now uses the primary color directly,
+export function deriveThemeVars(theme) {
+  // Buttons, active tabs, the menu and the top bar put white text on the primary colour, so a bright primary (Emerald Glass's cyan) is deepened until
+  // white text on it reads (4.5:1). The theme keeps its hue; only its lightness changes.
+  const t = { ...theme, primary: ensureContrast(theme.primary, ["#FFFFFF"]) };
+  // Hero (sidebar/topbar/hero-card) uses the primary color directly,
   const heroIsLight = yiq(t.primary) >= 150;
-  const heroText = heroIsLight ? t.text : t.sidebarText;
+  const heroText = heroIsLight ? t.text : contrast(t.sidebarText, t.primary) >= 4.5 ? t.sidebarText : "#FFFFFF";
   const primaryLight = lighten(t.primary, 0.88);
   const tableHeader = mix(t.bg, t.border, 0.4);
   // Muted and small green text must stay readable (4.5:1) on the surfaces they sit on.
@@ -72,6 +75,7 @@ export function deriveThemeVars(t) {
     "--color-primary-text": primaryText,
     "--color-primary-dark": t.sidebar,
     "--color-accent": t.accent,
+    "--color-accent-text": ensureContrast(t.accent, ["#FFFFFF", t.bg]),
     "--color-accent-light": lighten(t.accent, 0.85),
     "--color-hero": t.primary,
     "--color-hero-2": darken(t.primary, 0.15),

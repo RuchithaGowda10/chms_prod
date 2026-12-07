@@ -8,7 +8,7 @@ export default function FrontDeskHistoryPage() {
   return (
     <AppShell>
       <PageShell title="">
-        <FrontDeskHeader title="Visit History" subtitle="View past visits, consultations, and treatments across the hospital." />
+        <FrontDeskHeader title="Past visits" subtitle="Look up earlier visits across the hospital: the doctor seen, the consultation and the bill." />
         <VisitHistoryView role="front-desk" />
       </PageShell>
     </AppShell>

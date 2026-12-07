@@ -580,7 +580,8 @@ export default function RoomsPage() {
   return (
     <AppShell>
       <PageShell
-        title="Rooms & Floors"
+        title="Floors, rooms & beds"
+        description="Lay out each branch: its floors, the rooms on each floor and the beds in each room. Beds added here appear on the bed board."
         action={<button type="button" className="btn-primary ad-btn" disabled={!branchId} onClick={() => { setEditing(null); setModal("floor"); }}><Plus size={16} aria-hidden="true" /> Add floor</button>}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 14, margin: "-6px 0 20px", flexWrap: "wrap" }}>

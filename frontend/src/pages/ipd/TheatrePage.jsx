@@ -43,7 +43,7 @@ export default function TheatrePage() {
 
   return (
     <AppShell>
-      <PageShell title="Theatre"
+      <PageShell title="Operation theatre" description="The procedures booked for a day. Pick a date to see that day's list."
         action={role.isDoctor && <button className="btn-primary" onClick={openSchedule}><Scissors size={15} /> Schedule procedure</button>}>
         <div className="ipd-toolbar">
           <input className="form-input" type="date" value={day} onChange={e => setDay(e.target.value)} />

@@ -34,7 +34,7 @@ export default function StayPage() {
     finally { setBusy(false); }
   }
 
-  if (!stay) return <AppShell><PageShell title="Stay"><div className="card ipd-muted">Loading…</div></PageShell></AppShell>;
+  if (!stay) return <AppShell><PageShell title="Inpatient stay" back={{ to: ROUTES.IPD.ADMISSIONS, label: "All inpatients" }}><div className="card ipd-muted">Loading…</div></PageShell></AppShell>;
   const open = OPEN.includes(stay.status);
   const tabs = [
     { value: "notes", label: "Notes" }, { value: "vitals", label: "Readings" }, { value: "medicines", label: "Medicines" },
@@ -44,7 +44,7 @@ export default function StayPage() {
 
   return (
     <AppShell>
-      <PageShell title="Inpatient stay" action={<Link className="btn-outline" to={ROUTES.IPD.ADMISSIONS}>All stays</Link>}>
+      <PageShell title="Inpatient stay" back={{ to: ROUTES.IPD.ADMISSIONS, label: "All inpatients" }}>
         <div className="card ipd-head">
           <div>
             <h2>{stay.patient.name} <StayBadge status={stay.status} awaitingBed={stay.awaiting_bed} /> {stay.is_readmission && <span className="badge badge--warning">Re-admission</span>} {stay.is_mlc && <span className="badge badge--error">MLC</span>}</h2>

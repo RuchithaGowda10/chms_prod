@@ -200,8 +200,7 @@ export default function CompliancePage() {
 
   return (
     <AppShell>
-      <PageShell title="Compliance">
-        <p className="cp-sub">Patient privacy under the DPDP Act 2023: who accessed records, and the corrections patients asked for.</p>
+      <PageShell title="Audit log & requests" description="Patient privacy under the DPDP Act 2023: who opened or changed patient records, and the corrections patients have asked for.">
         <div className="app-tabs" role="tablist" aria-label="Compliance sections">
           {tabs.map(([val, label, Icon]) => (
             <button key={val} type="button" role="tab" className="app-tab" aria-selected={tab === val} onClick={() => setTab(val)}><Icon size={15} aria-hidden="true" />{label}</button>

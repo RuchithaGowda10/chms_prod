@@ -40,7 +40,8 @@ export default function AdmissionsPage() {
 
   return (
     <AppShell>
-      <PageShell title={role.nurseOnly ? "Ward" : "Inpatients"}
+      <PageShell title={role.nurseOnly ? "Ward patients" : role.isDesk && !role.doctorOnly ? "Admissions" : "Inpatients"}
+        description={role.nurseOnly ? "The patients staying on the ward. Open a patient to chart notes, readings and medicines." : "Admission requests, patients in hospital and recent discharges. Open a stay to see its notes, medicines, bill and discharge."}
         action={role.doctorOnly && <button className="btn-primary" onClick={() => setDialog({ kind: "request" })}><ClipboardPlus size={15} /> Request admission</button>}>
         <Tabs tabs={VIEWS} value={view} onChange={setView} />
         <div className="ipd-toolbar">

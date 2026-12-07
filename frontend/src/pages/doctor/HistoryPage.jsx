@@ -9,7 +9,7 @@ export default function DoctorHistoryPage() {
   const location = useLocation();
   return (
     <AppShell>
-      <PageShell title="Visit History">
+      <PageShell title="Past visits" description="Look up a patient's earlier visits: what was found, what was prescribed and what was billed.">
         <VisitHistoryView role="doctor" initialPatient={location.state?.patient || ""} />
       </PageShell>
     </AppShell>
