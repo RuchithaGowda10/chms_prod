@@ -28,7 +28,7 @@ export default function DashboardPage() {
       <PageShell title="Laboratory">
         {isLoading ? <div style={{ color: "var(--color-text-muted)" }}>Loading…</div> : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
-            <Stat icon={CreditCard} tone="#b45309" label="Waiting for payment" value={count((r) => open(r) && r.payment_status !== "paid")} to={ROUTES.LAB.REQUESTS} />
+            <Stat icon={CreditCard} tone="#b45309" label="Waiting for payment" value={count((r) => open(r) && r.payment_status !== "paid" && r.payment_status !== "on_stay")} to={ROUTES.LAB.REQUESTS} />
             <Stat icon={TestTube2} tone="#0ea5e9" label="Samples to collect" value={count((r) => r.status === "ordered")} to={ROUTES.LAB.REQUESTS} />
             <Stat icon={FlaskConical} tone="#7c3aed" label="In process" value={count((r) => r.status === "collected" || r.status === "processing")} to={ROUTES.LAB.REQUESTS} />
             <Stat icon={CheckCircle2} tone="#16a34a" label="Delivered today" value={count((r) => r.status === "completed" && r.report?.delivered_at && new Date(r.report.delivered_at).toDateString() === today)} to={ROUTES.LAB.REPORTS} />

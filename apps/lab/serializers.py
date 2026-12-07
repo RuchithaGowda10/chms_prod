@@ -122,10 +122,13 @@ class LabRequestSerializer(serializers.ModelSerializer):
         return obj.invoice.invoice_number if obj.invoice_id else ""
 
     def get_payment_status(self, obj):
-        """paid / pending (billed, not yet paid) / not_billed. The lab can attach a report only when it is paid."""
+        """paid / on_stay (on an inpatient stay's running bill, settled at discharge) / pending (billed, not yet paid) / not_billed. The lab can
+        attach a report when it is paid or on a stay."""
         if not obj.invoice_id:
             return "not_billed"
-        return "paid" if obj.is_paid else "pending"
+        if obj.is_paid:
+            return "paid"
+        return "on_stay" if obj.is_cleared else "pending"
 
     def get_report(self, obj):
         try:

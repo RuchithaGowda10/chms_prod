@@ -720,32 +720,85 @@ class IssuesView(IPDView):
 
 
 class BillView(IPDView):
-    """GET /ipd/admissions/<id>/bill/ — the stay's running bill, brought up to date (bed-days to now, daily charges, issues)."""
+    """GET /ipd/admissions/<id>/bill/ — the stay's running bill as it stands (reading changes nothing). POST — bring it up to date first (bed-days
+    to now, daily charges, issues); only while the patient is in."""
 
     def get(self, request, pk):
+        stay = _stay_or_404(request, pk)
+        return success(data=charges.bill_summary(charges.stay_invoice(request.hospital_db, stay, create=False), request.hospital_db))
+
+    def post(self, request, pk):
         db = request.hospital_db
         stay = _stay_or_404(request, pk)
-        if stay.status in (Admission.STATUS_ADMITTED, Admission.STATUS_DISCHARGING):
-            with transaction.atomic(using=db):
-                invoice = charges.sync_stay_charges(db, stay, services.ipd_settings(request.user.hospital_id), request.user.pk)
-        else:
-            invoice = charges.stay_invoice(db, stay, create=False)
-        return success(data=charges.bill_summary(invoice, db))
+        if stay.status not in (Admission.STATUS_ADMITTED, Admission.STATUS_DISCHARGING):
+            raise IPDError("Only the bill of a patient still in is brought up to date.")
+        invoice = charges.sync_stay_charges(db, stay, services.ipd_settings(request.user.hospital_id), request.user.pk)
+        return success(data=charges.bill_summary(invoice, db), message="Bill brought up to date.")
+
+
+# ── lab tests ordered in the stay ──
+
+def _lab_row(r):
+    report = getattr(r, "lr_report", None)
+    return {"lab_request_id": r.pk, "request_number": r.request_number, "test_id": r.test_id, "test": r.test.name, "status": r.status,
+            "status_label": r.get_status_display(), "urgency": r.urgency, "clinical_notes": r.clinical_notes, "ordered_at": _when(r.ordered_at),
+            "requested_by": _staff_name(r.requested_by), "report_status": report.status if report else None}
+
+
+class LabView(IPDView):
+    """GET /ipd/admissions/<id>/lab/ — the stay's lab requests and the tests that can be ordered. POST {tests: [lab test id], urgency?, clinical_notes?}
+    (doctor) — each test goes on the stay's bill, which makes the lab request; the lab may report before the bill is paid."""
+    write = (DOCTOR,)
+
+    def get(self, request, pk):
+        from apps.lab.models import LabRequest, LabTest
+        db = request.hospital_db
+        stay = _stay_or_404(request, pk)
+        rows = LabRequest.objects.using(db).filter(admission=stay).select_related("test", "requested_by", "lr_report").order_by("-ordered_at")
+        tests = LabTest.objects.using(db).filter(is_active=True, service__is_active=True).order_by("name")
+        return success(data={"requests": [_lab_row(r) for r in rows],
+                             "tests": [{"test_id": t.pk, "name": t.name, "code": t.code, "sample_type": t.sample_type} for t in tests]})
+
+    def post(self, request, pk):
+        from apps.billing.services import add_line
+        from apps.lab.models import LabRequest, LabTest
+        db = request.hospital_db
+        stay = _stay_or_404(request, pk)
+        if stay.status not in (Admission.STATUS_ADMITTED, Admission.STATUS_DISCHARGING):
+            raise IPDError("Lab tests are ordered while the patient is in.")
+        ids = request.data.get("tests") or []
+        tests = list(LabTest.objects.using(db).filter(pk__in=ids if isinstance(ids, list) else [], is_active=True).select_related("service"))
+        if not tests:
+            raise IPDError("Choose at least one lab test.")
+        urgency = request.data.get("urgency") if request.data.get("urgency") in dict(LabRequest.URGENCY_CHOICES) else "routine"
+        notes = (request.data.get("clinical_notes") or "").strip()[:2000]
+        made = []
+        with transaction.atomic(using=db):
+            charges._lock_stay(db, stay)
+            invoice = charges.stay_invoice(db, stay, request.user.pk)
+            for test in tests:
+                line = add_line(invoice, db, {"quantity": 1, "description": test.name}, test.service, request.user.pk)
+                req = LabRequest.objects.using(db).filter(invoice_item=line).first()
+                if req is None:
+                    raise IPDError(f"Could not send {test.name} to the lab.")
+                LabRequest.objects.using(db).filter(pk=req.pk).update(urgency=urgency, clinical_notes=notes, requested_by_id=request.user.pk, admission=stay)
+                made.append(req.pk)
+        rows = LabRequest.objects.using(db).filter(pk__in=made).select_related("test", "requested_by", "lr_report")
+        return created(data=[_lab_row(r) for r in rows], message="Lab tests ordered." if len(made) > 1 else "Lab test ordered.")
 
 
 # ── discharge summary ──
 
 class SummaryView(IPDView):
-    """GET /ipd/admissions/<id>/summary/ — the summary (drafted on first look once discharge started). PATCH — the doctor's part of a draft."""
+    """GET /ipd/admissions/<id>/summary/ — the summary as it stands (drafted when the discharge started; reading changes nothing). PATCH — the
+    doctor's part of a draft; saving also refreshes what was gathered from the stay's records."""
     write = (DOCTOR,)
 
     def get(self, request, pk):
-        db = request.hospital_db
         stay = _stay_or_404(request, pk)
-        summary = DischargeSummary.objects.using(db).select_related("signed_by").filter(admission=stay).first()
-        if summary is None or not summary.is_signed:
-            with transaction.atomic(using=db):
-                summary = services.draft_summary(db, stay, request.user.hospital_id)
+        summary = DischargeSummary.objects.using(request.hospital_db).select_related("signed_by").filter(admission=stay).first()
+        if summary is None:
+            return not_found("Start the discharge first.")
         return success(data=summary_row(summary))
 
     def patch(self, request, pk):
@@ -815,6 +868,7 @@ class SummarySignView(IPDView):
             summary = DischargeSummary.objects.using(db).select_for_update().filter(admission=stay).first()
             if summary is None:
                 return error("Start the discharge first.")
+            summary = services.draft_summary(db, stay, request.user.hospital_id)      # what is signed has the stay's records as they are now
             services.sign_summary(db, request.user.hospital_id, summary, request.user.pk)
         summary = DischargeSummary.objects.using(db).select_related("signed_by").get(pk=summary.pk)
         return success(data=summary_row(summary), message="Summary signed.")

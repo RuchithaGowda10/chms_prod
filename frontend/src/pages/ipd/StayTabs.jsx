@@ -1,6 +1,6 @@
 /** pages/ipd/StayTabs.jsx — the tabs of the stay page. Each loads its own data and reloads after a change. */
 import { useCallback, useEffect, useState } from "react";
-import { Pill } from "lucide-react";
+import { FlaskConical, Pill } from "lucide-react";
 import { Dialog, Field } from "../../components/common/Dialog";
 import { useToast } from "../../hooks/useToast";
 import { ipdApi, fmtDateTime, fmtTime } from "../../api/ipd";
@@ -333,7 +333,10 @@ export function ProceduresTab({ stay, open, options }) {
 // ── the running bill ──
 
 export function BillTab({ stay }) {
-  const [bill, load] = useLoad(() => ipdApi.bill(stay.admission_id), [stay.admission_id]);
+  // a patient still in: bring the bill up to date first (staff who may only read get it as it stands)
+  const open = stay.status === "AD" || stay.status === "DI";
+  const [bill, load] = useLoad(() => (open ? ipdApi.refreshBill(stay.admission_id).catch(() => ipdApi.bill(stay.admission_id)) : ipdApi.bill(stay.admission_id)),
+                               [stay.admission_id, open]);
   if (!bill) return <div className="ipd-muted">{bill === null ? "Loading…" : "No bill yet."}</div>;
   return (
     <div>
@@ -354,6 +357,72 @@ export function BillTab({ stay }) {
       <div className="ipd-total"><span>Total <b>{money(bill.total)}</b></span><span>Paid <b>{money(bill.paid)}</b></span><span>Due <b>{money(bill.due)}</b></span></div>
       <p className="ipd-muted">Bed-days follow the hospital's bed-day rule and each room type's bed price; daily charges are added per bed-day; medicines per issue.</p>
     </div>
+  );
+}
+
+// ── lab tests ──
+
+export function LabTab({ stay, open }) {
+  const role = useIpdRole();
+  const [lab, load] = useLoad(() => ipdApi.lab(stay.admission_id), [stay.admission_id]);
+  const [ordering, setOrdering] = useState(false);
+  if (!lab) return <div className="ipd-muted">Loading…</div>;
+  return (
+    <div>
+      <div className="ipd-toolbar">
+        {open && role.isDoctor && <button className="btn-primary ipd-btn-sm" onClick={() => setOrdering(true)}><FlaskConical size={14} /> Order lab tests</button>}
+        <span className="ipd-muted">Tests go on the stay's bill; the lab reports without waiting for payment.</span>
+      </div>
+      <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+        <table className="data-table">
+          <thead><tr><th>Request</th><th>Test</th><th>Urgency</th><th>Status</th><th>Report</th><th>Ordered</th></tr></thead>
+          <tbody>
+            {lab.requests.length === 0 && <tr><td colSpan={6} className="ipd-muted">No lab tests yet.</td></tr>}
+            {lab.requests.map(r => (
+              <tr key={r.lab_request_id}>
+                <td>{r.request_number}</td><td>{r.test}</td>
+                <td>{r.urgency === "urgent" ? <span className="badge badge--error">Urgent</span> : "Routine"}</td>
+                <td>{r.status_label}</td><td>{r.report_status === "delivered" ? "Ready" : r.report_status ? "Being written" : "-"}</td>
+                <td>{fmtDateTime(r.ordered_at)}{r.requested_by ? ` · ${r.requested_by}` : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {ordering && <LabOrderDialog stay={stay} tests={lab.tests} onClose={() => setOrdering(false)} onDone={() => { setOrdering(false); load(); }} />}
+    </div>
+  );
+}
+
+function LabOrderDialog({ stay, tests, onClose, onDone }) {
+  const [act, busy] = useAct();
+  const [picked, setPicked] = useState(() => new Set());
+  const [form, setForm] = useState({ urgency: "routine", clinical_notes: "" });
+  const [find, setFind] = useState("");
+  const toggle = (id) => setPicked(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const shown = tests.filter(t => !find.trim() || `${t.name} ${t.code}`.toLowerCase().includes(find.trim().toLowerCase()));
+  return (
+    <Dialog title="Order lab tests" subtitle="Each test goes on the stay's bill and to the lab." icon={FlaskConical} onClose={onClose} busy={busy}
+      footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Cancel</button>
+               <button className="btn-primary ad-btn" disabled={busy || picked.size === 0}
+                 onClick={() => act(() => ipdApi.orderLab(stay.admission_id, { ...form, tests: [...picked] }), onDone)}>Order {picked.size || ""}</button></>}>
+      <Field label="Find a test"><input className="form-input" value={find} onChange={e => setFind(e.target.value)} placeholder="Name or code" /></Field>
+      <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--color-border)", borderRadius: 8, padding: 6, marginBottom: 10 }}>
+        {shown.length === 0 && <div className="ipd-muted">No lab tests set up.</div>}
+        {shown.map(t => (
+          <label key={t.test_id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "3px 4px" }}>
+            <input type="checkbox" checked={picked.has(t.test_id)} onChange={() => toggle(t.test_id)} /> {t.name}
+            <span className="ipd-muted">{[t.code, t.sample_type].filter(Boolean).join(" · ")}</span>
+          </label>
+        ))}
+      </div>
+      <Field label="Urgency">
+        <select className="form-input" value={form.urgency} onChange={e => setForm(f => ({ ...f, urgency: e.target.value }))}>
+          <option value="routine">Routine</option><option value="urgent">Urgent</option>
+        </select>
+      </Field>
+      <Field label="Clinical notes"><textarea className="form-input" rows={2} value={form.clinical_notes} onChange={e => setForm(f => ({ ...f, clinical_notes: e.target.value }))} /></Field>
+    </Dialog>
   );
 }
 

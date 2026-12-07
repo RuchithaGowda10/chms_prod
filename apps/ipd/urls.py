@@ -32,6 +32,7 @@ urlpatterns = [
     path("admissions/<uuid:pk>/chart/",               view(v.ChartView),            name="ipd-chart"),
     path("admissions/<uuid:pk>/issues/",              view(v.IssuesView),           name="ipd-issues"),
     path("admissions/<uuid:pk>/bill/",                view(v.BillView),             name="ipd-bill"),
+    path("admissions/<uuid:pk>/lab/",                 view(v.LabView),              name="ipd-lab"),
     path("admissions/<uuid:pk>/summary/",             view(v.SummaryView),          name="ipd-summary"),
     path("admissions/<uuid:pk>/summary/sign/",        view(v.SummarySignView),      name="ipd-summary-sign"),
     path("admissions/<uuid:pk>/summary/template/",    view(v.SummaryTemplateView),  name="ipd-summary-template"),

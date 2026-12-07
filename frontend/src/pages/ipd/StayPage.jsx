@@ -10,7 +10,7 @@ import { useToast } from "../../hooks/useToast";
 import { ipdApi, fmtDateTime } from "../../api/ipd";
 import { ROUTES } from "../../config/routes.config";
 import { StayBadge, Tabs, labelOf, useIpdOptions, useIpdRole } from "./common";
-import { BillTab, DischargeTab, InsuranceTab, MedicinesTab, NotesTab, ProceduresTab, VitalsTab } from "./StayTabs";
+import { BillTab, DischargeTab, InsuranceTab, LabTab, MedicinesTab, NotesTab, ProceduresTab, VitalsTab } from "./StayTabs";
 
 const OPEN = ["AD", "DI"];
 
@@ -38,7 +38,7 @@ export default function StayPage() {
   const open = OPEN.includes(stay.status);
   const tabs = [
     { value: "notes", label: "Notes" }, { value: "vitals", label: "Readings" }, { value: "medicines", label: "Medicines" },
-    { value: "procedures", label: "Procedures" }, { value: "bill", label: "Bill" }, { value: "insurance", label: "Insurance" },
+    { value: "procedures", label: "Procedures" }, { value: "lab", label: "Lab" }, { value: "bill", label: "Bill" }, { value: "insurance", label: "Insurance" },
     { value: "discharge", label: "Discharge" },
   ];
 
@@ -73,6 +73,7 @@ export default function StayPage() {
         {tab === "vitals" && <VitalsTab stay={stay} open={open} />}
         {tab === "medicines" && <MedicinesTab stay={stay} open={open} options={options} />}
         {tab === "procedures" && <ProceduresTab stay={stay} open={open} options={options} />}
+        {tab === "lab" && <LabTab stay={stay} open={open} />}
         {tab === "bill" && <BillTab stay={stay} />}
         {tab === "insurance" && <InsuranceTab stay={stay} options={options} />}
         {tab === "discharge" && <DischargeTab stay={stay} options={options} onChanged={load} />}

@@ -265,7 +265,7 @@ class LabReportUploadView(APIView):
             return not_found("Lab request not found.")
         if req.status == LabRequest.STATUS_CANCELLED:
             return error("This request was cancelled.")
-        if not req.is_paid:
+        if not req.is_cleared:
             return error("The bill for this test has not been paid yet. Ask the patient to pay at the front desk, then attach the report.",
                          errors={"payment": "Pending."}, status=409)
 

@@ -37,7 +37,7 @@ def _make_request(line, db):
     number = NextNumber.next(invoice.branch_id, "lab_request", db)[0]
     return LabRequest.objects.using(db).create(
         patient_id=invoice.patient_id, encounter=encounter, appointment=appointment, test=test, requested_by_id=line.added_by_id, branch_id=invoice.branch_id,
-        request_number=number, invoice=invoice, invoice_item=line)
+        request_number=number, invoice=invoice, invoice_item=line, admission_id=invoice.admission_id)
 
 
 def backfill_for_test(test, db, days=14):

@@ -76,6 +76,13 @@ class LabRequest(models.Model):
             return False
         return self.invoice.status == Invoice.STATUS_PAID or self.invoice.total_amount == 0
 
+    @property
+    def is_cleared(self):
+        """True once the lab may report: the bill is paid, or the test is on an inpatient stay's running bill (settled at discharge)."""
+        if self.is_paid:
+            return True
+        return bool(self.invoice_id and self.invoice.admission_id and self.invoice.status != Invoice.STATUS_CANCELLED)
+
 
 class LabReport(models.Model):
     """The report that answers an order. report_number comes from the counter (entity "lab_report")."""

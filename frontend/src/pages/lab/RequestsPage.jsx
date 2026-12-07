@@ -10,10 +10,13 @@ import { useToast } from "../../hooks/useToast";
 import apiClient from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 
+// paid, or on an inpatient stay's bill (settled at discharge): the lab may go ahead
+const cleared = (r) => r.payment_status === "paid" || r.payment_status === "on_stay";
+
 const TABS = [
-  ["pay", "Waiting for payment", (r) => r.payment_status !== "paid" && r.status !== "completed" && r.status !== "cancelled"],
-  ["collect", "To collect", (r) => r.payment_status === "paid" && r.status === "ordered"],
-  ["process", "In process", (r) => r.payment_status === "paid" && (r.status === "collected" || r.status === "processing")],
+  ["pay", "Waiting for payment", (r) => !cleared(r) && r.status !== "completed" && r.status !== "cancelled"],
+  ["collect", "To collect", (r) => cleared(r) && r.status === "ordered"],
+  ["process", "In process", (r) => cleared(r) && (r.status === "collected" || r.status === "processing")],
   ["done", "Completed", (r) => r.status === "completed"],
   ["all", "All", () => true],
 ];
@@ -111,8 +114,8 @@ export default function RequestsPage() {
     catch (e) { toastApiError(e, "Could not update the request."); }
   }
 
-  const pay = (r) => r.payment_status === "paid"
-    ? <span className="badge badge--success" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}><CheckCircle2 size={12} /> Paid</span>
+  const pay = (r) => cleared(r)
+    ? <span className="badge badge--success" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}><CheckCircle2 size={12} /> {r.payment_status === "on_stay" ? "Inpatient" : "Paid"}</span>
     : <span className="badge badge--warning" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}><CreditCard size={12} /> {r.payment_status === "not_billed" ? "Not billed" : "Pending"}</span>;
 
   return (
@@ -164,8 +167,8 @@ export default function RequestsPage() {
                         {r.status === "ordered" && <button className="btn-outline" style={small} onClick={() => setStatus(r, "collected")} title="Sample taken"><TestTube2 size={13} /> Collected</button>}
                         {r.status === "collected" && <button className="btn-outline" style={small} onClick={() => setStatus(r, "processing")}>Start processing</button>}
                         {r.status !== "completed" && r.status !== "cancelled" && (
-                          <button className="btn-primary" style={small} disabled={r.payment_status !== "paid"} onClick={() => setOpen(r)}
-                            title={r.payment_status !== "paid" ? "The patient has not paid yet. Ask them to pay at the front desk." : ""}>Attach report</button>
+                          <button className="btn-primary" style={small} disabled={!cleared(r)} onClick={() => setOpen(r)}
+                            title={!cleared(r) ? "The patient has not paid yet. Ask them to pay at the front desk." : ""}>Attach report</button>
                         )}
                         {r.status === "completed" && r.report?.file_data && <a className="btn-outline" style={{ ...small, textDecoration: "none" }} href={r.report.file_data} target="_blank" rel="noreferrer">View report</a>}
                         {r.status !== "completed" && r.status !== "cancelled" && <button className="btn-outline" style={{ ...small, color: "var(--color-danger)" }} onClick={() => setStatus(r, "cancelled")}>Cancel</button>}
