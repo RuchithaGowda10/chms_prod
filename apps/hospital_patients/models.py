@@ -141,7 +141,7 @@ def hospital_document_path(instance, filename):
 
 class HospitalDocument(models.Model):
     event      = models.ForeignKey(HospitalEvent, on_delete=models.PROTECT, related_name="ev_documents")
-    file       = models.FileField(upload_to=hospital_document_path, blank=True)
+    file       = models.FileField(upload_to=hospital_document_path, max_length=255, blank=True)    # hospital/<db>/patients/<uhid>/<folder>/<file>: over 100 for longer names
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

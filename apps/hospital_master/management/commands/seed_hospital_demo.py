@@ -6,8 +6,8 @@ nursing, procedures, surgery, radiology, packages), payment modes, medicines and
 with vitals, consultations, prescriptions, bills and payments (through the API, as the front desk, nurse and doctor would), and inpatient stays in
 every state with notes, readings, medicine charts, issues, lab tests, procedures, insurance, discharge summaries and bills.
 
-Setup is matched by name / phone, so running again adds only what is missing. The activity runs once: when the hospital already has patients it is
-skipped. No message leaves the server: e-mail and SMS are switched off and the LLM is not called while it runs."""
+Setup is matched by name / phone, so running again adds only what is missing; the activity too (patients are reused, a patient with a visit or a
+stay is not given another). No message leaves the server: e-mail and SMS are switched off and the LLM is not called while it runs."""
 import json
 import random
 from datetime import datetime, time, timedelta
@@ -251,10 +251,10 @@ LABS = {"Dengue fever": ["LAB-CBC", "LAB-NS1", "LAB-LFT"], "Heart failure": ["LA
         "Diabetic ketoacidosis": ["LAB-RBS", "LAB-ELEC", "LAB-KFT", "LAB-HBA1C"], "Term pregnancy": ["LAB-CBC", "LAB-BGRP", "LAB-VIRAL"],
         "Acute gastroenteritis": ["LAB-ELEC", "LAB-STOOL"], "Cholelithiasis": ["LAB-LFT", "LAB-CBC"], "Urosepsis": ["LAB-UCS", "LAB-CBC", "LAB-KFT"],
         "Inguinal hernia": ["LAB-CBC", "LAB-VIRAL"], "Unstable angina": ["LAB-TROP", "LAB-LIP"], "Acute bronchiolitis": ["LAB-CBC"], "Viral fever": ["LAB-CBC", "LAB-NS1"]}
-SURGERY = {"Acute appendicitis": ("SUR-APP", "General anaesthesia", "Inflamed appendix, no perforation", "Appendix removed laparoscopically"),
-           "Fracture neck of femur": ("SUR-ORIF", "Spinal anaesthesia", "Displaced fracture", "Fracture fixed with cannulated screws"),
-           "Cholelithiasis": ("SUR-CHOL", "General anaesthesia", "Multiple gallstones, thick-walled gallbladder", "Gallbladder removed laparoscopically"),
-           "Inguinal hernia": ("SUR-HER", "Spinal anaesthesia", "Indirect sac", "Lichtenstein mesh repair done")}
+SURGERY = {"Acute appendicitis": ("SUR-APP", "GA", "Inflamed appendix, no perforation", "Appendix removed laparoscopically"),
+           "Fracture neck of femur": ("SUR-ORIF", "SA", "Displaced fracture", "Fracture fixed with cannulated screws"),
+           "Cholelithiasis": ("SUR-CHOL", "GA", "Multiple gallstones, thick-walled gallbladder", "Gallbladder removed laparoscopically"),
+           "Inguinal hernia": ("SUR-HER", "SA", "Indirect sac", "Lichtenstein mesh repair done")}
 
 
 def _ago(days=0, hours=0, minutes=0):
@@ -262,20 +262,32 @@ def _ago(days=0, hours=0, minutes=0):
 
 
 def _shift(qs, delta, *fields):
-    """Move these date-time fields of the rows back by `delta` (the demo's history is made now, then dated in the past)."""
-    names = {f.name for f in qs.model._meta.get_fields()}
-    qs.update(**{f: F(f) - delta for f in fields if f in names})
+    """Move these date-time fields of the rows back by `delta` (the demo's history is made now, then dated in the past). It goes by way of a time
+    far back, so a row never lands on a time another row of the same set still holds (doses are unique per order and time)."""
+    names = [f for f in fields if f in {x.name for x in qs.model._meta.get_fields()}]
+    if not names:
+        return
+    far = timedelta(days=3650)
+    pks = list(qs.values_list("pk", flat=True))
+    rows = qs.model.objects.using(qs.db).filter(pk__in=pks)
+    rows.update(**{f: F(f) - delta - far for f in names})
+    rows.update(**{f: F(f) + far for f in names})
 
 
 class Api:
     """The front desk, nurse and doctor using the app through its HTTP API, as the browser would."""
 
-    def __init__(self, out):
-        self.client, self.out, self.tokens, self.failures = Client(), out, {}, []
+    def __init__(self, out, db):
+        self.client, self.out, self.tokens, self.failures, self.db = Client(raise_request_exception=False), out, {}, [], db
+
+    def _back(self):
+        from core.db_router import set_hospital_db
+        set_hospital_db(self.db)                               # a request clears the hospital database when it ends
 
     def login(self, phone):
         if phone not in self.tokens:
             r = self.client.post("/api/v1/auth/login/staff/", json.dumps({"mobile": phone, "password": PASSWORD}), content_type="application/json")
+            self._back()
             body = r.json() if r.content else {}
             token = (body.get("data") or body).get("access")
             if not token:
@@ -288,6 +300,7 @@ class Api:
         fn = getattr(self.client, method)
         r = fn(url, body or {}, **headers) if method == "get" else fn(url, json.dumps(body or {}), content_type="application/json", **headers)
         data = r.json() if r.content and r.get("Content-Type", "").startswith("application/json") else {}
+        self._back()
         if r.status_code >= 400:
             self.failures.append(f"{what or url}: {r.status_code} {str(data.get('message') or data)[:160]}")
             return None
@@ -311,19 +324,17 @@ class Command(BaseCommand):
             raise CommandError(f"No hospital with database {options['hospital']}.")
         ensure_hospital_db(hospital.db_name)
         self.db, self.hospital, self.rng = hospital.db_name, hospital, random.Random(9)
+        from core.db_router import set_hospital_db
+        set_hospital_db(self.db)                               # what a request to this hospital would set (services read it)
         logging.getLogger("django.db.backends").setLevel(logging.WARNING)
         quiet = override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", SMS_BACKEND="log", SMS_FALLBACK_BACKEND="",
                                   LLM_API_URL="", ALLOWED_HOSTS=["*"], CELERY_TASK_ALWAYS_EAGER=True, CELERY_TASK_EAGER_PROPAGATES=False)
         with quiet, mock.patch("core.messaging.send_sms", return_value=True), mock.patch("core.messaging.send_email", return_value=True), \
-                mock.patch("core.messaging.send_email_with_attachments", return_value=True):
+                mock.patch("core.messaging.send_email_with_attachments", return_value=True),                 mock.patch("rest_framework.throttling.SimpleRateThrottle.allow_request", return_value=True):     # many staff sign in, one after another
             with transaction.atomic(using=self.db):
                 self.setup()
             self.stdout.write(self.style.SUCCESS("Setup done."))
             if options["skip_activity"]:
-                return
-            from apps.hospital_patients.models import HospitalPatient
-            if HospitalPatient.objects.using(self.db).exists():
-                self.stdout.write("The hospital already has patients: the activity is not added again.")
                 return
             self.activity()
 
@@ -536,7 +547,7 @@ class Command(BaseCommand):
     # ── activity ───────────────────────────────────────────────────────────────────────────────────────────
 
     def activity(self):
-        self.api = Api(self.stdout)
+        self.api = Api(self.stdout, self.db)
         self.patients = self.register_patients()
         self.opd()
         self.inpatients()
@@ -547,10 +558,15 @@ class Command(BaseCommand):
     def register_patients(self):
         from apps.hospital_patients.serializers import PatientRegisterSerializer
         from apps.hospital_patients.services import PatientService
+        from apps.hospital_patients.models import HospitalPatient
         out = []
         today = timezone.localdate()
+        known = list(HospitalPatient.objects.using(self.db).order_by("pk"))      # a run that stopped half-way: its patients are used again
         for i, (name, gender, age, blood, area) in enumerate(PATIENTS):
             bname = SECOND if area in ("Jayanagar", "Banashankari", "Basavanagudi") else MAIN
+            if i < len(known):
+                out.append((known[i], bname, age))
+                continue
             data = {"full_name": name, "mobile": f"63630{i + 10:05d}", "branch_id": self.branch[bname].pk, "gender": gender,
                     "date_of_birth": str(today.replace(year=today.year - age) - timedelta(days=37 * (i % 9))), "blood_group": blood,
                     "address_line1": f"{10 + i}, {area} Main Road", "city": "Bengaluru", "state": "Karnataka", "pincode": "5600" + f"{30 + i % 60:02d}",
@@ -562,8 +578,8 @@ class Command(BaseCommand):
         return out
 
     def _doctor_for(self, dname, bname):
-        rows = [d for d in self.doctors if d[2] == dname and d[1] == bname] or [d for d in self.doctors if d[2] == dname]
-        return rows[0][0]
+        rows = [d for d in self.doctors if d[2] == dname and d[1] == bname] or [d for d in self.doctors if d[2] == "General Medicine" and d[1] == bname]
+        return rows[0][0]                                      # a doctor of this branch (General Medicine when the branch has no such department)
 
     def opd(self):
         """OPD visits through the API: book, check in, vitals, consultation, prescription, sign, bill and pay. Two thirds are then dated in the past
@@ -584,6 +600,8 @@ class Command(BaseCommand):
             if dname not in OPD_CASES:
                 dname = "General Medicine"
             doctor = self._doctor_for(dname, bname)
+            if Appointment.objects.using(db).filter(patient=patient).exists():
+                continue                                       # seen in a run that stopped half-way
             complaint, assessment, icd, plan, meds = OPD_CASES[dname][i % len(OPD_CASES[dname])]
             desk = desk_main if bname == MAIN else desk_second
             appt = api.call(desk, "post", f"/api/v1/opd/appointments/?branch_id={self.branch[bname].pk}",
@@ -596,7 +614,8 @@ class Command(BaseCommand):
             visits += 1
             if stage == "scheduled":
                 continue
-            api.call(desk, "post", f"/api/v1/opd/appointments/{aid}/status/", {"status": "waiting"}, what="check in")
+            if Appointment.objects.using(db).filter(pk=aid, status="scheduled").exists():      # a same-day booking is already waiting
+                api.call(desk, "post", f"/api/v1/opd/appointments/{aid}/status/", {"status": "waiting"}, what="check in")
             if stage == "waiting":
                 continue
             vit = dict(VITALS_ADULT, systolic_bp=110 + rng.randint(0, 40), pulse_rate=70 + rng.randint(0, 30), temperature=f"{98.2 + rng.random() * 2.4:.1f}")
@@ -606,7 +625,8 @@ class Command(BaseCommand):
             api.call(nurse_of[bname], "post", f"/api/v1/opd/appointments/{aid}/vitals/", vit, what="vitals")
             if stage == "vitals_done":
                 continue
-            api.call(doctor.phone, "post", f"/api/v1/opd/appointments/{aid}/status/", {"status": "in_progress"}, what="start consultation")
+            if Appointment.objects.using(db).filter(pk=aid).exclude(status="in_progress").exists():
+                api.call(doctor.phone, "post", f"/api/v1/opd/appointments/{aid}/status/", {"status": "in_progress"}, what="start consultation")
             if stage == "in_progress":
                 continue
             enc = api.call(doctor.phone, "post", "/api/v1/opd/encounters/", {
@@ -624,7 +644,8 @@ class Command(BaseCommand):
                         "quantity": days * {"od": 1, "bd": 2, "td": 3, "qid": 4}.get(freq, 1), "route": "inhaled" if "Inhaler" in drug else "oral"}, what="rx item")
             if eid:
                 api.call(doctor.phone, "post", f"/api/v1/opd/encounters/{eid}/sign/", {}, what="sign")
-            api.call(doctor.phone, "post", f"/api/v1/opd/appointments/{aid}/status/", {"status": "done"}, what="finish visit")
+            if Appointment.objects.using(db).filter(pk=aid, status="in_progress").exists():         # signing may already have closed it
+                api.call(doctor.phone, "post", f"/api/v1/opd/appointments/{aid}/status/", {"status": "done"}, what="finish visit")
             self._bill_visit(aid, desk, doctor, dname, i)
             # date the finished visit in the past weeks (today's queue keeps the rest)
             if i % 3 == 0 or i % 3 == 1:
@@ -632,12 +653,13 @@ class Command(BaseCommand):
                 Appointment.objects.using(db).filter(pk=aid).update(scheduled_date=F("scheduled_date") - timedelta(days=delta.days))
                 _shift(Appointment.objects.using(db).filter(pk=aid), delta, "created_at", "checked_in_at", "started_at", "completed_at")
                 _shift(OPDEncounter.objects.using(db).filter(appointment_id=aid), delta, "created_at", "signed_at")
-                _shift(Prescription.objects.using(db).filter(appointment_id=aid), delta, "created_at")
+                _shift(Prescription.objects.using(db).filter(encounter__appointment_id=aid), delta, "created_at")
                 _shift(Vitals.objects.using(db).filter(appointment_id=aid), delta, "recorded_at", "created_at")
                 _shift(Invoice.objects.using(db).filter(appointment_id=aid), delta, "created_at", "issued_at")
                 _shift(Payment.objects.using(db).filter(invoice__appointment_id=aid), delta, "paid_at", "created_at")
-        # upcoming bookings
-        for j, (patient, bname, age) in enumerate(self.patients[:8]):
+        # upcoming bookings (once)
+        later = Appointment.objects.using(db).filter(scheduled_date__gt=timezone.localdate()).exists()
+        for j, (patient, bname, age) in enumerate([] if later else self.patients[:8]):
             dname = "Paediatrics" if age < 14 else ("General Medicine", "Orthopaedics", "Cardiology")[j % 3] if bname == MAIN else "General Medicine"
             day = timezone.localdate() + timedelta(days=1 + j % 5)
             if day.weekday() == 6:
@@ -681,8 +703,11 @@ class Command(BaseCommand):
         return Bed.objects.using(self.db).filter(room=room, is_active=True, status=Bed.STATUS_AVAILABLE).exclude(pk__in=list(busy)).order_by("bed_number").first()
 
     def inpatients(self):
+        from apps.ipd.models import Admission
         made = 0
         for spec in STAYS:
+            if Admission.objects.using(self.db).filter(patient=self.patients[spec[0]][0]).exists():
+                continue                                       # made in an earlier run
             try:
                 with transaction.atomic(using=self.db):
                     self.stay(*spec)
@@ -701,8 +726,12 @@ class Command(BaseCommand):
         place = self.place[(bname, dname)] if (bname, dname) in self.place else self.place[(bname, "General Medicine")]
         desk = next(s for s, b in self.desk if b == bname)
         nurses = [n for n, b, _w in self.nurses if b == bname]
+        from apps.opd.models import Appointment
+        visit = Appointment.objects.using(db).filter(patient=patient).order_by("-scheduled_date").first()
+        if source == "opd" and visit is None:
+            source = "emergency"                               # no OPD visit to come from
         stay = services.request_admission(db, hid, patient=patient, branch_department=place, requested_by_id=doctor.pk, data={
-            "admission_type": adm_type, "admission_source": source, "reason": reason, "attendant_name": "Spouse" if age > 18 else "Mother",
+            "source_appointment": visit.pk if source == "opd" else None, "admission_type": adm_type, "admission_source": source, "reason": reason, "attendant_name": "Spouse" if age > 18 else "Mother",
             "attendant_phone": f"63632{p_index + 10:05d}", "expected_discharge_date": timezone.localdate() + timedelta(days=max(2, 5 - days))})
         if state == "RQ":
             return
@@ -737,7 +766,7 @@ class Command(BaseCommand):
                                                "policy_number": f"POL{p_index:03d}-{2026}-{48211 + p_index}", "member_id": f"MBR{p_index:05d}",
                                                "policy_holder": "Self", "relation": "self", "valid_till": str(timezone.localdate() + timedelta(days=200)),
                                                "pre_auth_number": f"PA{p_index:06d}", "pre_auth_status": ("PN", "AP", "PA")[p_index % 3],
-                                               "requested_amount": "150000", "approved_amount": "120000" if p_index != 1 else ""}, desk.pk)
+                                               "requested_amount": "150000", "approved_amount": "" if p_index % 3 == 0 else "120000"}, desk.pk)
         charges.sync_stay_charges(db, stay, services.ipd_settings(hid), desk.pk)
         if state in ("DI", "DC"):
             self.discharge(stay, doctor, desk, diagnosis, icd, finish=state == "DC", extra=back - days)
