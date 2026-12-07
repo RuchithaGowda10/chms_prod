@@ -118,10 +118,12 @@ def granted_modules(request):
 
 
 def in_module(view_class, *modules):
-    """The same view, also open to staff whose user group was granted one of `modules`. Only the licence gates are still checked for them."""
+    """The same view, also open to staff whose user group was granted one of `modules`. Only the licence gates are still checked for them,
+    except on a view that sets `grant_opens_writes = False` (IPD): there the grant opens reading, and a write still needs its role."""
     class ModuleView(view_class):
         def check_permissions(self, request):
-            if granted_modules(request).intersection(modules):
+            reading = request.method in ("GET", "HEAD", "OPTIONS")
+            if granted_modules(request).intersection(modules) and (reading or getattr(self, "grant_opens_writes", True)):
                 for permission in self.get_permissions():
                     if getattr(permission, "is_gate", False) and not permission.has_permission(request, self):
                         self.permission_denied(request, message=getattr(permission, "message", None))

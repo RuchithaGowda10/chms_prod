@@ -39,8 +39,10 @@ ADMIN = roles()
 
 
 class IPDView(APIView):
-    """Signed-in hospital staff of a hospital whose licence includes IPD; `write` lists who may POST / PATCH / DELETE."""
+    """Signed-in hospital staff of a hospital whose licence includes IPD; `write` lists who may POST / PATCH / PUT / DELETE. A user group granted
+    the "ipd" module may read every IPD screen, but its writes still need the role (in_module honours grant_opens_writes)."""
     write = (DESK_OR_WARD,)
+    grant_opens_writes = False
 
     def get_permissions(self):
         base = [IsAuthenticated(), RequireIPD(), IsHospitalStaff()]
@@ -100,8 +102,20 @@ def _admissions(db):
     return Admission.objects.using(db).select_related("patient", "branch_department__department", "attending_doctor", "requested_by", "bed__room__floor", "bed__room__room_type")
 
 
+BED_BRANCH, ROOM_BRANCH, STAY_BRANCH = "room__floor__branch_id", "floor__branch_id", "admission__branch_department__branch_id"
+
+
+def _in_branch(request, rows, path="branch_department__branch_id"):
+    """Only the rows of the user's own branch: a stay, note, bed or procedure of another branch reads as not found. The hospital admin, and a user
+    with no branch, see every branch."""
+    branch = getattr(request.user, "branch_id", None)
+    if not branch or _acts_as(request.user, "hospital_admin"):
+        return rows
+    return rows.filter(**{path: branch})
+
+
 def _admission(request, pk, lock=False):
-    return _admissions(request.hospital_db).filter(pk=pk).first()
+    return _in_branch(request, _admissions(request.hospital_db)).filter(pk=pk).first()
 
 
 def _note_row(n):
@@ -254,7 +268,7 @@ class BedListView(IPDView):
 
     def get(self, request):
         db = request.hospital_db
-        beds = Bed.objects.using(db).select_related("room__floor", "room__room_type").order_by("room__floor__level", "room__name", "bed_number")
+        beds = _in_branch(request, Bed.objects.using(db), BED_BRANCH).select_related("room__floor", "room__room_type").order_by("room__floor__level", "room__name", "bed_number")
         branch = request.query_params.get("branch") or None
         if branch:
             beds = beds.filter(room__floor__branch_id=branch)
@@ -278,7 +292,7 @@ class BedListView(IPDView):
         from apps.hospital_master.models import Hospital
         from apps.hospital_master.services import LimitCheckFailed, check_limit
         db = request.hospital_db
-        room = Room.objects.using(db).filter(pk=request.data.get("room"), is_active=True).first()
+        room = _in_branch(request, Room.objects.using(db), ROOM_BRANCH).filter(pk=request.data.get("room"), is_active=True).first()
         number = (request.data.get("bed_number") or "").strip()
         if room is None or not number:
             return error("Choose the ward and give the bed number.")
@@ -302,7 +316,7 @@ class BedDetailView(IPDView):
         from apps.hospital_master.services import LimitCheckFailed, check_limit
         db = request.hospital_db
         with transaction.atomic(using=db):
-            bed = Bed.objects.using(db).select_for_update().select_related("room__floor", "room__room_type").filter(pk=pk).first()
+            bed = _in_branch(request, Bed.objects.using(db), BED_BRANCH).select_for_update(of=("self",)).select_related("room__floor", "room__room_type").filter(pk=pk).first()
             if bed is None:
                 return not_found("Bed not found.")
             if "status" in request.data:
@@ -335,7 +349,7 @@ class WardListView(IPDView):
         from apps.hospital_setup.room_utils import block_json, room_blocks, ward_nurses
         db = request.hospital_db
         now = timezone.localtime()
-        rooms = Room.objects.using(db).filter(r_beds__isnull=False, is_active=True).distinct().select_related("floor")
+        rooms = _in_branch(request, Room.objects.using(db), ROOM_BRANCH).filter(r_beds__isnull=False, is_active=True).distinct().select_related("floor")
         out = []
         for room in rooms:
             beds = list(room.r_beds.using(db).filter(is_active=True))
@@ -353,7 +367,7 @@ class WardListView(IPDView):
         from apps.hospital_setup.rbac import role_q
         from apps.hospital_setup.room_utils import as_time, block_json, save_block
         db = request.hospital_db
-        room = Room.objects.using(db).select_related("floor").filter(pk=request.data.get("room"), r_beds__isnull=False).distinct().first()
+        room = _in_branch(request, Room.objects.using(db), ROOM_BRANCH).select_related("floor").filter(pk=request.data.get("room"), r_beds__isnull=False).distinct().first()
         nurse = StaffUser.objects.using(db).filter(role_q("nurse"), pk=request.data.get("nurse"), is_active=True).first()
         if room is None or nurse is None:
             return error("Choose the ward and the nurse.")
@@ -394,8 +408,7 @@ class AdmissionListView(IPDView):
             wards = nurse_wards(db, request.user.pk, timezone.localtime())
             if wards is not None:
                 stays = stays.filter(bed__room__in=wards)
-        if request.user.branch_id and not _acts_as(request.user, "hospital_admin"):
-            stays = stays.filter(branch_department__branch_id=request.user.branch_id)
+        stays = _in_branch(request, stays)
         q = (request.query_params.get("q") or "").strip()
         if q:
             stays = stays.filter(admission_number__icontains=q) | stays.filter(patient__uhid__icontains=q)
@@ -406,7 +419,7 @@ class AdmissionListView(IPDView):
     def post(self, request):
         db = request.hospital_db
         patient = HospitalPatient.objects.using(db).filter(pk=request.data.get("patient")).first()
-        place = BranchDepartment.objects.using(db).filter(pk=request.data.get("branch_department"), is_active=True).first()
+        place = _in_branch(request, BranchDepartment.objects.using(db), "branch_id").filter(pk=request.data.get("branch_department"), is_active=True).first()
         if patient is None or place is None:
             return error("Choose the patient and the department.")
         with transaction.atomic(using=db):
@@ -438,7 +451,7 @@ class _StayAction(IPDView):
 
     def post(self, request, pk):
         db = request.hospital_db
-        stay = Admission.objects.using(db).filter(pk=pk).first()
+        stay = _in_branch(request, Admission.objects.using(db)).filter(pk=pk).first()
         if stay is None:
             return not_found("Stay not found.")
         with transaction.atomic(using=db):
@@ -449,7 +462,7 @@ class _StayAction(IPDView):
 
 
 def _bed_from(request, db, required=True):
-    bed = Bed.objects.using(db).select_related("room__floor", "room__room_type").filter(pk=request.data.get("bed")).first() if request.data.get("bed") else None
+    bed = _in_branch(request, Bed.objects.using(db), BED_BRANCH).select_related("room__floor", "room__room_type").filter(pk=request.data.get("bed")).first() if request.data.get("bed") else None
     if bed is None and required:
         raise IPDError("Choose a bed.")
     return bed
@@ -488,7 +501,7 @@ class DepartmentMoveView(_StayAction):
     write = (roles("doctor", "front_desk"),)
 
     def act(self, request, db, stay):
-        place = BranchDepartment.objects.using(db).filter(pk=request.data.get("branch_department"), is_active=True).first()
+        place = _in_branch(request, BranchDepartment.objects.using(db), "branch_id").filter(pk=request.data.get("branch_department"), is_active=True).first()
         if place is None:
             raise IPDError("Choose the department.")
         services.transfer_department(db, stay, place, request.user.pk, request.data.get("attending_doctor"), request.data.get("notes"))
@@ -517,7 +530,7 @@ class DischargeView(_StayAction):
 # ── ward work ──
 
 def _stay_or_404(request, pk):
-    stay = Admission.objects.using(request.hospital_db).select_related("patient", "branch_department__department", "bed__room").filter(pk=pk).first()
+    stay = _in_branch(request, Admission.objects.using(request.hospital_db)).select_related("patient", "branch_department__department", "bed__room").filter(pk=pk).first()
     if stay is None:
         raise IPDError("Stay not found.")
     return stay
@@ -528,7 +541,7 @@ class NotesView(IPDView):
     write = (CLINICAL,)
 
     def get(self, request, pk):
-        notes = IPDNote.objects.using(request.hospital_db).filter(admission_id=pk).select_related("written_by")
+        notes = _in_branch(request, IPDNote.objects.using(request.hospital_db), STAY_BRANCH).filter(admission_id=pk).select_related("written_by")
         if request.query_params.get("type"):
             notes = notes.filter(note_type__in=request.query_params["type"].split(","))
         return success(data=[_note_row(n) for n in notes])
@@ -552,7 +565,7 @@ class NoteVoidView(IPDView):
 
     def post(self, request, pk):
         db = request.hospital_db
-        note = IPDNote.objects.using(db).select_related("written_by").filter(pk=pk).first()
+        note = _in_branch(request, IPDNote.objects.using(db), STAY_BRANCH).select_related("written_by").filter(pk=pk).first()
         if note is None:
             return not_found("Note not found.")
         if note.written_by_id != request.user.pk and not _acts_as(request.user, "hospital_admin"):
@@ -565,7 +578,7 @@ class VitalsView(IPDView):
     write = (CLINICAL,)
 
     def get(self, request, pk):
-        rows = Vitals.objects.using(request.hospital_db).filter(admission_id=pk, visit_type=Vitals.VISIT_IP).select_related("recorded_by").order_by("-recorded_at")
+        rows = _in_branch(request, Vitals.objects.using(request.hospital_db), STAY_BRANCH).filter(admission_id=pk, visit_type=Vitals.VISIT_IP).select_related("recorded_by").order_by("-recorded_at")
         return success(data=[_vitals_row(v) for v in rows])
 
     def post(self, request, pk):
@@ -585,7 +598,7 @@ class VitalsVoidView(IPDView):
 
     def post(self, request, pk):
         db = request.hospital_db
-        row = Vitals.objects.using(db).select_related("recorded_by").filter(pk=pk, visit_type=Vitals.VISIT_IP).first()
+        row = _in_branch(request, Vitals.objects.using(db), STAY_BRANCH).select_related("recorded_by").filter(pk=pk, visit_type=Vitals.VISIT_IP).first()
         reason = (request.data.get("reason") or "").strip()
         if row is None:
             return not_found("Reading not found.")
@@ -601,7 +614,7 @@ class OrdersView(IPDView):
     write = (DOCTOR,)
 
     def get(self, request, pk):
-        orders = MedicationOrder.objects.using(request.hospital_db).filter(admission_id=pk).select_related("ordered_by")
+        orders = _in_branch(request, MedicationOrder.objects.using(request.hospital_db), STAY_BRANCH).filter(admission_id=pk).select_related("ordered_by")
         return success(data=[_order_row(o) for o in orders])
 
     def post(self, request, pk):
@@ -620,7 +633,7 @@ class OrderActionView(IPDView):
 
     def post(self, request, pk, action):
         db = request.hospital_db
-        order = MedicationOrder.objects.using(db).select_related("ordered_by").filter(pk=pk).first()
+        order = _in_branch(request, MedicationOrder.objects.using(db), STAY_BRANCH).select_related("ordered_by").filter(pk=pk).first()
         if order is None:
             return not_found("Order not found.")
         if action not in ("stop", "give"):
@@ -672,7 +685,7 @@ class DoseView(IPDView):
     def post(self, request, pk):
         db = request.hospital_db
         with transaction.atomic(using=db):
-            dose = MedicationDose.objects.using(db).select_for_update().filter(pk=pk).first()
+            dose = _in_branch(request, MedicationDose.objects.using(db), "order__" + STAY_BRANCH).select_for_update(of=("self",)).filter(pk=pk).first()
             if dose is None:
                 return not_found("Dose not found.")
             services.record_dose(db, dose, request.data.get("status"), request.user.pk, request.data.get("skip_reason"), request.data.get("note"))
@@ -685,7 +698,7 @@ class IssuesView(IPDView):
 
     def get(self, request, pk):
         db = request.hospital_db
-        rows = MedicineIssue.objects.using(db).filter(admission_id=pk).select_related("medicine", "issued_by")
+        rows = _in_branch(request, MedicineIssue.objects.using(db), STAY_BRANCH).filter(admission_id=pk).select_related("medicine", "issued_by")
         return success(data=_issue_rows(db, list(rows)))
 
     def post(self, request, pk):
@@ -779,7 +792,7 @@ class InsuranceView(IPDView):
     write = (DESK,)
 
     def get(self, request, pk):
-        row = AdmissionInsurance.objects.using(request.hospital_db).select_related("recorded_by").filter(admission_id=pk).first()
+        row = _in_branch(request, AdmissionInsurance.objects.using(request.hospital_db), STAY_BRANCH).select_related("recorded_by").filter(admission_id=pk).first()
         return success(data=insurance_row(row))
 
     def put(self, request, pk):
@@ -833,7 +846,7 @@ class ProcedureListView(IPDView):
 
     def get(self, request):
         db = request.hospital_db
-        rows = Procedure.objects.using(db).select_related(*PROCEDURE_RELATED, "service")
+        rows = _in_branch(request, Procedure.objects.using(db), STAY_BRANCH).select_related(*PROCEDURE_RELATED, "service")
         if request.query_params.get("admission"):
             rows = rows.filter(admission_id=request.query_params["admission"])
         if request.query_params.get("room"):
@@ -847,6 +860,8 @@ class ProcedureListView(IPDView):
         db = request.hospital_db
         data = dict(request.data)
         data["scheduled_at"] = parse_datetime(data.get("scheduled_at") or "") if data.get("scheduled_at") else None
+        if data.get("admission"):
+            _stay_or_404(request, data["admission"])
         with transaction.atomic(using=db):
             p = services.schedule_procedure(db, request.user.hospital_id, data, request.user.pk)
         p = Procedure.objects.using(db).select_related(*PROCEDURE_RELATED, "service").get(pk=p.pk)
@@ -860,7 +875,7 @@ class ProcedureDetailView(IPDView):
     def patch(self, request, pk):
         db = request.hospital_db
         with transaction.atomic(using=db):
-            p = Procedure.objects.using(db).select_for_update().filter(pk=pk).first()
+            p = _in_branch(request, Procedure.objects.using(db), STAY_BRANCH).select_for_update(of=("self",)).filter(pk=pk).first()
             if p is None:
                 return not_found("Procedure not found.")
             services.update_procedure(db, p, request.data, request.user.pk)
