@@ -149,7 +149,7 @@ function ProvisionModal({ onClose, onProvisioned }) {
             <div style={{ display: "grid", gap: 16 }}>
               <div>
                 <label style={labelStyle}>Hospital Name *</label>
-                <input style={inputStyle(!!errors.name)}
+                <input aria-label="Hospital Name" style={inputStyle(!!errors.name)}
                   value={form.name} onChange={e => set("name", e.target.value)}
                   placeholder="Apollo Hospitals Delhi" required />
                 {errors.name && <div style={{ color: "var(--color-error)", fontSize: 12, marginTop: 4 }}>{errors.name}</div>}
@@ -158,7 +158,7 @@ function ProvisionModal({ onClose, onProvisioned }) {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                   <label style={labelStyle}>State</label>
-                  <select style={inputStyle(false)}
+                  <select aria-label="State" style={inputStyle(false)}
                     value={form.state} onChange={e => set("state", e.target.value)}>
                     <option value="">Select state</option>
                     {INDIA_STATES.map(st => <option key={st} value={st}>{st}</option>)}
@@ -173,14 +173,14 @@ function ProvisionModal({ onClose, onProvisioned }) {
 
               <div>
                 <label style={labelStyle}>GSTIN</label>
-                <input style={inputStyle(false)}
+                <input aria-label="GSTIN" style={inputStyle(false)}
                   value={form.gstin} onChange={e => set("gstin", e.target.value)}
                   placeholder="07AABCU9603R1ZX" />
               </div>
 
               <div>
                 <label style={labelStyle}>Admin Mobile Number *</label>
-                <input style={inputStyle(!!errors.admin_mobile)}
+                <input aria-label="Admin Mobile Number" style={inputStyle(!!errors.admin_mobile)}
                   type="tel" value={form.admin_mobile} onChange={e => set("admin_mobile", e.target.value)}
                   placeholder="98xxxxxxxx" required />
                 {errors.admin_mobile && <div style={{ color: "var(--color-error)", fontSize: 12, marginTop: 4 }}>{errors.admin_mobile}</div>}
@@ -188,7 +188,7 @@ function ProvisionModal({ onClose, onProvisioned }) {
 
               <div>
                 <label style={labelStyle}>Admin Email *</label>
-                <input style={inputStyle(!!errors.admin_email)}
+                <input aria-label="Admin Email" style={inputStyle(!!errors.admin_email)}
                   type="email" value={form.admin_email} onChange={e => set("admin_email", e.target.value)}
                   placeholder="admin@hospital.com" required />
                 <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 4 }}>

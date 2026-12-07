@@ -83,7 +83,7 @@ function RescheduleModal({ appt, onClose, onDone }) {
         </div>
 
         <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>New date</label>
-        <input
+        <input aria-label="New date"
           type="date" className="form-input" value={date} min={TODAY} max={MAX_RESCHEDULE_DATE}
           onChange={e => setDate(e.target.value)}
           style={{ width: "100%", boxSizing: "border-box", marginBottom: 16 }}
@@ -305,14 +305,14 @@ export function QueuePageContent({ embedded = false }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginTop: 12 }}>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+                <select aria-label="Status" className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                   <option value="">Any status</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Doctor</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={doctorFilter} onChange={e => setDoctorFilter(e.target.value)}>
+                <select aria-label="Doctor" className="form-input" style={{ appearance: "auto" }} value={doctorFilter} onChange={e => setDoctorFilter(e.target.value)}>
                   <option value="">Any doctor</option>
                   {doctorOptions.map(d => {
                     const name = `${d.first_name || ""} ${d.last_name || ""}`.trim() || d.full_name || d.email;
@@ -322,7 +322,7 @@ export function QueuePageContent({ embedded = false }) {
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Room</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={roomFilter} onChange={e => setRoomFilter(e.target.value)}>
+                <select aria-label="Room" className="form-input" style={{ appearance: "auto" }} value={roomFilter} onChange={e => setRoomFilter(e.target.value)}>
                   <option value="">Any room</option>
                   {roomOptions.map(r => <option key={r.room_id} value={r.room_id}>{r.name}{r.floor ? ` (Fl ${r.floor})` : ""}</option>)}
                 </select>

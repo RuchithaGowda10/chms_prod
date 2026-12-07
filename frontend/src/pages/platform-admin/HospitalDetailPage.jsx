@@ -88,15 +88,15 @@ function OverviewTab({ hospital, overview, onChanged }) {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div>
                 <label style={labelStyle}>Name</label>
-                <input style={inputStyle} value={form.name} onChange={e => set("name", e.target.value)} />
+                <input aria-label="Name" style={inputStyle} value={form.name} onChange={e => set("name", e.target.value)} />
               </div>
               <div>
                 <label style={labelStyle}>GSTIN</label>
-                <input style={inputStyle} value={form.gstin} onChange={e => set("gstin", e.target.value)} />
+                <input aria-label="GSTIN" style={inputStyle} value={form.gstin} onChange={e => set("gstin", e.target.value)} />
               </div>
               <div>
                 <label style={labelStyle}>State</label>
-                <select style={inputStyle} value={form.state} onChange={e => set("state", e.target.value)}>
+                <select aria-label="State" style={inputStyle} value={form.state} onChange={e => set("state", e.target.value)}>
                   <option value="">Select state</option>
                   {(!form.state || INDIA_STATES.includes(form.state) ? INDIA_STATES : [form.state, ...INDIA_STATES])
                     .map(st => <option key={st} value={st}>{st}</option>)}
@@ -109,11 +109,11 @@ function OverviewTab({ hospital, overview, onChanged }) {
             </div>
             <div>
               <label style={labelStyle}>Accreditations (comma-separated)</label>
-              <input style={inputStyle} value={form.accreditations} onChange={e => set("accreditations", e.target.value)} placeholder="NABH, ISO 9001" />
+              <input aria-label="Accreditations (comma-separated)" style={inputStyle} value={form.accreditations} onChange={e => set("accreditations", e.target.value)} placeholder="NABH, ISO 9001" />
             </div>
             <div>
               <label style={labelStyle}>About</label>
-              <textarea style={{ ...inputStyle, minHeight: 70, resize: "vertical" }} value={form.about} onChange={e => set("about", e.target.value)} />
+              <textarea aria-label="About" style={{ ...inputStyle, minHeight: 70, resize: "vertical" }} value={form.about} onChange={e => set("about", e.target.value)} />
             </div>
             <div>
               <label style={labelStyle}>

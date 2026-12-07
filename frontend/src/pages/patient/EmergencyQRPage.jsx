@@ -89,7 +89,7 @@ export default function EmergencyQRPage() {
           <label style={{ fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 6, display: "block" }}>
             Who is this for?
           </label>
-          <select
+          <select aria-label="Who is this for?"
             className="form-input"
             style={{ appearance: "auto", marginBottom: 16 }}
             value={targetAwpid}

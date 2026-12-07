@@ -460,7 +460,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                 }}>
                   <div>
                     <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>VACCINE *</label>
-                    <input
+                    <input aria-label="VACCINE"
                       className="form-input" list="known-vaccine-names"
                       value={orderForm.vaccine_name}
                       onChange={e => updOrderForm("vaccine_name", e.target.value)}
@@ -474,7 +474,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                   </div>
                   <div>
                     <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>REASON *</label>
-                    <input
+                    <input aria-label="REASON"
                       className="form-input"
                       value={orderForm.reason}
                       onChange={e => updOrderForm("reason", e.target.value)}
@@ -486,7 +486,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                     <div>
                       <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>DUE DATE</label>
-                      <input
+                      <input aria-label="DUE DATE"
                         type="date" className="form-input"
                         value={orderForm.due_date}
                         onChange={e => updOrderForm("due_date", e.target.value)}
@@ -495,7 +495,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                     </div>
                     <div>
                       <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>DOSE #</label>
-                      <input
+                      <input aria-label="DOSE #"
                         type="number" min="1" className="form-input"
                         value={orderForm.dose_number}
                         onChange={e => updOrderForm("dose_number", e.target.value)}
@@ -537,7 +537,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                   </div>
                   <div>
                     <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>VACCINE *</label>
-                    <input
+                    <input aria-label="VACCINE"
                       className="form-input" list="known-vaccine-names"
                       value={logForm.vaccine_name}
                       onChange={e => updLogForm("vaccine_name", e.target.value)}
@@ -548,7 +548,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                   </div>
                   <div>
                     <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>DATE GIVEN *</label>
-                    <input
+                    <input aria-label="DATE GIVEN"
                       type="date" className="form-input"
                       value={logForm.administered_date}
                       max={todayLocal()}
@@ -720,20 +720,20 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                     <div>
                       <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>GESTATIONAL AGE (WEEKS)</label>
-                      <input type="number" className="form-input" value={bhForm.gestational_age_weeks}
+                      <input aria-label="GESTATIONAL AGE (WEEKS)" type="number" className="form-input" value={bhForm.gestational_age_weeks}
                         onChange={e => updBhForm("gestational_age_weeks", e.target.value)}
                         style={{ width: "100%", boxSizing: "border-box", fontSize: 12 }} />
                     </div>
                     <div>
                       <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>BIRTH WEIGHT (KG)</label>
-                      <input type="number" step="0.01" className="form-input" value={bhForm.birth_weight_kg}
+                      <input aria-label="BIRTH WEIGHT (KG)" type="number" step="0.01" className="form-input" value={bhForm.birth_weight_kg}
                         onChange={e => updBhForm("birth_weight_kg", e.target.value)}
                         style={{ width: "100%", boxSizing: "border-box", fontSize: 12 }} />
                     </div>
                   </div>
                   <div>
                     <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>DELIVERY MODE</label>
-                    <select className="form-input" value={bhForm.delivery_mode}
+                    <select aria-label="DELIVERY MODE" className="form-input" value={bhForm.delivery_mode}
                       onChange={e => updBhForm("delivery_mode", e.target.value)}
                       style={{ width: "100%", boxSizing: "border-box", fontSize: 12 }}>
                       <option value="">—</option>
@@ -758,7 +758,7 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                     </div>
                     <div>
                       <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>MULTIPLE BIRTH</label>
-                      <input className="form-input" placeholder="e.g. twin" value={bhForm.multiple_birth}
+                      <input aria-label="MULTIPLE BIRTH" className="form-input" placeholder="e.g. twin" value={bhForm.multiple_birth}
                         onChange={e => updBhForm("multiple_birth", e.target.value)}
                         style={{ width: "100%", boxSizing: "border-box", fontSize: 12 }} />
                     </div>
@@ -766,26 +766,26 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                     <div>
                       <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>APGAR (1 MIN)</label>
-                      <input type="number" min="0" max="10" className="form-input" value={bhForm.apgar_score_1min}
+                      <input aria-label="APGAR (1 MIN)" type="number" min="0" max="10" className="form-input" value={bhForm.apgar_score_1min}
                         onChange={e => updBhForm("apgar_score_1min", e.target.value)}
                         style={{ width: "100%", boxSizing: "border-box", fontSize: 12 }} />
                     </div>
                     <div>
                       <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>APGAR (5 MIN)</label>
-                      <input type="number" min="0" max="10" className="form-input" value={bhForm.apgar_score_5min}
+                      <input aria-label="APGAR (5 MIN)" type="number" min="0" max="10" className="form-input" value={bhForm.apgar_score_5min}
                         onChange={e => updBhForm("apgar_score_5min", e.target.value)}
                         style={{ width: "100%", boxSizing: "border-box", fontSize: 12 }} />
                     </div>
                   </div>
                   <div>
                     <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>BIRTH COMPLICATIONS</label>
-                    <textarea className="form-input" rows={2} value={bhForm.birth_complications}
+                    <textarea aria-label="BIRTH COMPLICATIONS" className="form-input" rows={2} value={bhForm.birth_complications}
                       onChange={e => updBhForm("birth_complications", e.target.value)}
                       style={{ width: "100%", boxSizing: "border-box", fontSize: 12, resize: "vertical" }} />
                   </div>
                   <div>
                     <label style={{ fontSize: 10, fontWeight: 700, color: "var(--color-text-muted)", display: "block", marginBottom: 3 }}>CONGENITAL CONDITIONS</label>
-                    <textarea className="form-input" rows={2} value={bhForm.congenital_conditions}
+                    <textarea aria-label="CONGENITAL CONDITIONS" className="form-input" rows={2} value={bhForm.congenital_conditions}
                       onChange={e => updBhForm("congenital_conditions", e.target.value)}
                       style={{ width: "100%", boxSizing: "border-box", fontSize: 12, resize: "vertical" }} />
                   </div>

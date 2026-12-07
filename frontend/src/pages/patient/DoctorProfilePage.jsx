@@ -577,7 +577,7 @@ export default function PatientDoctorProfilePage() {
               )}
 
               <label className="stat-label" style={{ display: "block", marginBottom: 6, marginTop: 10 }}>Reason for visit</label>
-              <input
+              <input aria-label="Reason for visit"
                 className="form-input" placeholder="e.g. Fever since 2 days"
                 value={reason} onChange={e => setReason(e.target.value)}
                 style={{ marginBottom: 16, width: "100%" }}

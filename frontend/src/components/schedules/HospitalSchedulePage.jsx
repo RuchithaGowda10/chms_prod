@@ -53,8 +53,8 @@ function ScheduleEditor({ kind, schedule, isActive, onSaved, canActivate, onActi
       </header>
 
       <div className="ad-grid vs-editor-fields">
-        <div className="ad-field"><label>Schedule name *</label><input value={name} onChange={e => setName(e.target.value)} required /></div>
-        <div className="ad-field"><label>Description</label><input value={description} onChange={e => setDescription(e.target.value)} placeholder="Optional note for staff" /></div>
+        <div className="ad-field"><label>Schedule name *</label><input aria-label="Schedule name" value={name} onChange={e => setName(e.target.value)} required /></div>
+        <div className="ad-field"><label>Description</label><input aria-label="Description" value={description} onChange={e => setDescription(e.target.value)} placeholder="Optional note for staff" /></div>
       </div>
 
       <RulesEditor kind={kind} list={list} />

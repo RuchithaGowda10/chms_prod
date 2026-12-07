@@ -269,7 +269,7 @@ function RescheduleModal({ booking, onClose, onDone }) {
         ) : (
           <>
             <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>New date</label>
-            <input
+            <input aria-label="New date"
               type="date" className="form-input" value={date} min={TODAY} max={MAX_RESCHEDULE_DATE}
               onChange={e => setDate(e.target.value)}
               style={{ width: "100%", boxSizing: "border-box", marginBottom: 16 }}
@@ -939,7 +939,7 @@ export default function PatientAppointmentsPage() {
                   {familyOptions.length > 1 && (
                     <div>
                       <label className="stat-label" style={{ display: "block", marginBottom: 4 }}>Family member</label>
-                      <select className="form-input" value={familyFilter} onChange={e => setFamilyFilter(e.target.value)} style={{ width: "100%" }}>
+                      <select aria-label="Family member" className="form-input" value={familyFilter} onChange={e => setFamilyFilter(e.target.value)} style={{ width: "100%" }}>
                         <option value="">Everyone</option>
                         {familyOptions.map(([awpid, name]) => (
                           <option key={awpid} value={awpid}>{awpid === ownAwpid ? `You (${name})` : name}</option>
@@ -950,7 +950,7 @@ export default function PatientAppointmentsPage() {
                   {doctorOptions.length > 1 && (
                     <div>
                       <label className="stat-label" style={{ display: "block", marginBottom: 4 }}>Doctor</label>
-                      <select className="form-input" value={doctorFilter} onChange={e => setDoctorFilter(e.target.value)} style={{ width: "100%" }}>
+                      <select aria-label="Doctor" className="form-input" value={doctorFilter} onChange={e => setDoctorFilter(e.target.value)} style={{ width: "100%" }}>
                         <option value="">Any doctor</option>
                         {doctorOptions.map(d => <option key={d} value={d}>{formatDoctorName(d)}</option>)}
                       </select>
@@ -958,11 +958,11 @@ export default function PatientAppointmentsPage() {
                   )}
                   <div>
                     <label className="stat-label" style={{ display: "block", marginBottom: 4 }}>From date</label>
-                    <input type="date" className="form-input" value={dateFrom} onChange={e => setDateFrom(e.target.value)} style={{ width: "100%" }} />
+                    <input aria-label="From date" type="date" className="form-input" value={dateFrom} onChange={e => setDateFrom(e.target.value)} style={{ width: "100%" }} />
                   </div>
                   <div>
                     <label className="stat-label" style={{ display: "block", marginBottom: 4 }}>To date</label>
-                    <input type="date" className="form-input" value={dateTo} onChange={e => setDateTo(e.target.value)} style={{ width: "100%" }} />
+                    <input aria-label="To date" type="date" className="form-input" value={dateTo} onChange={e => setDateTo(e.target.value)} style={{ width: "100%" }} />
                   </div>
                   {hasActiveFilters && (
                     <div style={{ display: "flex", alignItems: "flex-end" }}>

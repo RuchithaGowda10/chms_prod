@@ -230,12 +230,12 @@ export default function NurseDashboardPage() {
             }}>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Search</label>
-                <input className="form-input" placeholder="Patient name, UHID, token, complaint…"
+                <input aria-label="Search" className="form-input" placeholder="Patient name, UHID, token, complaint…"
                   value={todaySearch} onChange={e => setTodaySearch(e.target.value)} />
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={todayStatusFilter} onChange={e => setTodayStatusFilter(e.target.value)}>
+                <select aria-label="Status" className="form-input" style={{ appearance: "auto" }} value={todayStatusFilter} onChange={e => setTodayStatusFilter(e.target.value)}>
                   <option value="">All statuses</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   <option value="vitals_done">Vitals done</option>
@@ -344,12 +344,12 @@ export default function NurseDashboardPage() {
             }}>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Search</label>
-                <input className="form-input" placeholder="Patient name, UHID, mobile…"
+                <input aria-label="Search" className="form-input" placeholder="Patient name, UHID, mobile…"
                   value={upcomingSearch} onChange={e => setUpcomingSearch(e.target.value)} />
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={upcomingStatusFilter} onChange={e => setUpcomingStatusFilter(e.target.value)}>
+                <select aria-label="Status" className="form-input" style={{ appearance: "auto" }} value={upcomingStatusFilter} onChange={e => setUpcomingStatusFilter(e.target.value)}>
                   <option value="">All (except cancelled/no-show)</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   <option value="vitals_done">Vitals done</option>

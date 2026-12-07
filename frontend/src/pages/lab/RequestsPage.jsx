@@ -58,7 +58,7 @@ function ReportDialog({ req, onClose, onDone }) {
       </div>
 
       <label style={{ fontWeight: 600, fontSize: "var(--font-size-sm)" }}>Summary (optional)</label>
-      <textarea style={{ ...field, margin: "4px 0 14px" }} rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. Haemoglobin low; rest within range" />
+      <textarea aria-label="Summary (optional)" style={{ ...field, margin: "4px 0 14px" }} rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. Haemoglobin low; rest within range" />
 
       <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
         <b style={{ fontSize: "var(--font-size-sm)" }}>Result values (optional)</b>

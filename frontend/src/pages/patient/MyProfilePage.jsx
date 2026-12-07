@@ -635,7 +635,7 @@ export default function MyProfilePage() {
             <form onSubmit={handleEmergencySubmit}>
                 <div style={{ display: "grid", gap: 14 }}>
                   <div><label style={labelStyle}>Contact name</label>
-                    <input className="profile-edit-input" style={inputStyle} value={emergency.emergency_contact_name}
+                    <input aria-label="Contact name" className="profile-edit-input" style={inputStyle} value={emergency.emergency_contact_name}
                       onChange={e => setEmergency(f => ({ ...f, emergency_contact_name: e.target.value }))} />
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
@@ -644,7 +644,7 @@ export default function MyProfilePage() {
                         onChange={v => setEmergency(f => ({ ...f, emergency_contact_relation: v }))} />
                     </div>
                     <div><label style={labelStyle}>Phone</label>
-                      <input className="profile-edit-input" style={inputStyle} value={emergency.emergency_contact_phone} placeholder="9876543210"
+                      <input aria-label="Phone" className="profile-edit-input" style={inputStyle} value={emergency.emergency_contact_phone} placeholder="9876543210"
                         onChange={e => setEmergency(f => ({ ...f, emergency_contact_phone: e.target.value }))} />
                     </div>
                   </div>
@@ -763,13 +763,13 @@ export default function MyProfilePage() {
             <form onSubmit={handleUpdateMember}>
                         <div style={{ display: "grid", gap: 14 }}>
                           <div><label style={labelStyle}>Full name</label>
-                            <input className="profile-edit-input" style={inputStyle} value={editMemberForm.full_name}
+                            <input aria-label="Full name" className="profile-edit-input" style={inputStyle} value={editMemberForm.full_name}
                               onChange={e => setEditMemberForm(f => ({ ...f, full_name: e.target.value }))} required />
                           </div>
                           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                             <DobField value={editMemberForm.date_of_birth} onChange={e => setEditMemberForm(f => ({ ...f, date_of_birth: e.target.value }))} />
                             <div><label style={labelStyle}>Gender</label>
-                              <select className="profile-edit-input" style={inputStyle} value={editMemberForm.gender}
+                              <select aria-label="Gender" className="profile-edit-input" style={inputStyle} value={editMemberForm.gender}
                                 onChange={e => setEditMemberForm(f => ({ ...f, gender: e.target.value }))}>
                                 <option value="">—</option>
                                 <option value="M">Male</option>
@@ -803,13 +803,13 @@ export default function MyProfilePage() {
             <form onSubmit={handleAddMember}>
                 <div style={{ display: "grid", gap: 14 }}>
                   <div><label style={labelStyle}>Full name</label>
-                    <input className="profile-edit-input" style={inputStyle} value={memberForm.full_name}
+                    <input aria-label="Full name" className="profile-edit-input" style={inputStyle} value={memberForm.full_name}
                       onChange={e => setMemberForm(f => ({ ...f, full_name: e.target.value }))} required />
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                     <DobField value={memberForm.date_of_birth} onChange={e => setMemberForm(f => ({ ...f, date_of_birth: e.target.value }))} />
                     <div><label style={labelStyle}>Gender</label>
-                      <select className="profile-edit-input" style={inputStyle} value={memberForm.gender}
+                      <select aria-label="Gender" className="profile-edit-input" style={inputStyle} value={memberForm.gender}
                         onChange={e => setMemberForm(f => ({ ...f, gender: e.target.value }))}>
                         <option value="">—</option>
                         <option value="M">Male</option>

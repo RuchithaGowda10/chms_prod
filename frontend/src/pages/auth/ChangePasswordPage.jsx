@@ -91,7 +91,7 @@ export default function ChangePasswordPage() {
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: 16 }}>
               <label style={labelStyle}>New password</label>
-              <input
+              <input aria-label="New password"
                 style={inputStyle(!!errors.new_password)}
                 type="password"
                 value={newPassword}
@@ -110,7 +110,7 @@ export default function ChangePasswordPage() {
 
             <div style={{ marginBottom: 24 }}>
               <label style={labelStyle}>Confirm password</label>
-              <input
+              <input aria-label="Confirm password"
                 style={inputStyle(!!errors.confirm_password)}
                 type="password"
                 value={confirmPassword}

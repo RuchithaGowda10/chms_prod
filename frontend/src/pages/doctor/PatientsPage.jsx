@@ -167,7 +167,7 @@ export default function DoctorPatientsPage() {
           }}>
             <div>
               <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Gender</label>
-              <select className="form-input" style={{ appearance: "auto" }} value={genderFilter} onChange={e => setGenderFilter(e.target.value)}>
+              <select aria-label="Gender" className="form-input" style={{ appearance: "auto" }} value={genderFilter} onChange={e => setGenderFilter(e.target.value)}>
                 <option value="">Any</option>
                 <option value="M">Male</option>
                 <option value="F">Female</option>
@@ -176,7 +176,7 @@ export default function DoctorPatientsPage() {
             </div>
             <div>
               <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Patient type</label>
-              <select className="form-input" style={{ appearance: "auto" }} value={dependentFilter} onChange={e => setDependentFilter(e.target.value)}>
+              <select aria-label="Patient type" className="form-input" style={{ appearance: "auto" }} value={dependentFilter} onChange={e => setDependentFilter(e.target.value)}>
                 <option value="">Any</option>
                 <option value="dependent">Dependents only</option>
                 <option value="adult">Adults only</option>
@@ -186,11 +186,11 @@ export default function DoctorPatientsPage() {
               <>
                 <div>
                   <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Last visit from</label>
-                  <input type="date" className="form-input" value={visitFrom} onChange={e => setVisitFrom(e.target.value)} />
+                  <input aria-label="Last visit from" type="date" className="form-input" value={visitFrom} onChange={e => setVisitFrom(e.target.value)} />
                 </div>
                 <div>
                   <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Last visit to</label>
-                  <input type="date" className="form-input" value={visitTo} onChange={e => setVisitTo(e.target.value)} />
+                  <input aria-label="Last visit to" type="date" className="form-input" value={visitTo} onChange={e => setVisitTo(e.target.value)} />
                 </div>
               </>
             )}

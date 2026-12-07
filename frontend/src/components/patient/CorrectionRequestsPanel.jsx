@@ -77,35 +77,35 @@ export default function CorrectionRequestsPanel() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
           <div>
             <label style={labelStyle}>Hospital</label>
-            <select className="form-input" style={{ appearance: "auto" }} value={form.hospital_id} onChange={set("hospital_id")} required>
+            <select aria-label="Hospital" className="form-input" style={{ appearance: "auto" }} value={form.hospital_id} onChange={set("hospital_id")} required>
               <option value="">Select hospital…</option>
               {hospitals.map((h) => <option key={h.hospital_id} value={h.hospital_id}>{h.name}</option>)}
             </select>
           </div>
           <div>
             <label style={labelStyle}>What kind of record?</label>
-            <select className="form-input" style={{ appearance: "auto" }} value={form.resource_type} onChange={set("resource_type")}>
+            <select aria-label="What kind of record?" className="form-input" style={{ appearance: "auto" }} value={form.resource_type} onChange={set("resource_type")}>
               {RESOURCE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
           </div>
         </div>
         <div>
           <label style={labelStyle}>Which field is wrong?</label>
-          <input className="form-input" placeholder="e.g. Date of birth, Phone number, Address…" value={form.field_name} onChange={set("field_name")} required />
+          <input aria-label="Which field is wrong?" className="form-input" placeholder="e.g. Date of birth, Phone number, Address…" value={form.field_name} onChange={set("field_name")} required />
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
           <div>
             <label style={labelStyle}>What it currently says (optional)</label>
-            <input className="form-input" value={form.current_value} onChange={set("current_value")} />
+            <input aria-label="What it currently says (optional)" className="form-input" value={form.current_value} onChange={set("current_value")} />
           </div>
           <div>
             <label style={labelStyle}>What it should say</label>
-            <input className="form-input" value={form.requested_value} onChange={set("requested_value")} required />
+            <input aria-label="What it should say" className="form-input" value={form.requested_value} onChange={set("requested_value")} required />
           </div>
         </div>
         <div>
           <label style={labelStyle}>Reason (optional)</label>
-          <textarea className="form-input" rows={2} value={form.reason} onChange={set("reason")} />
+          <textarea aria-label="Reason (optional)" className="form-input" rows={2} value={form.reason} onChange={set("reason")} />
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button type="submit" className="btn-primary" disabled={submitting} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Send size={14} /> {submitting ? "Submitting…" : "Submit request"}</button>

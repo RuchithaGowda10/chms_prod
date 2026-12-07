@@ -252,7 +252,7 @@ export default function PatientHospitalsPage() {
             <div className="card" style={{ marginTop: 10, padding: 14, display: "flex", gap: 12, flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 220px" }}>
                 <label style={labelStyle}>Kind of doctor / specialization</label>
-                <select className="form-input" style={inputStyle} value={specialty} onChange={e => setSpecialty(e.target.value)}>
+                <select aria-label="Kind of doctor / specialization" className="form-input" style={inputStyle} value={specialty} onChange={e => setSpecialty(e.target.value)}>
                   <option value="">All specialties</option>
                   {specialties.map(s => (
                     <option key={s.name} value={s.name}>{s.name} ({s.doctor_count})</option>
@@ -261,7 +261,7 @@ export default function PatientHospitalsPage() {
               </div>
               <div style={{ flex: "1 1 180px" }}>
                 <label style={labelStyle}>City</label>
-                <select className="form-input" style={inputStyle} value={city} onChange={e => setCity(e.target.value)}>
+                <select aria-label="City" className="form-input" style={inputStyle} value={city} onChange={e => setCity(e.target.value)}>
                   <option value="">All cities</option>
                   {cities.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>

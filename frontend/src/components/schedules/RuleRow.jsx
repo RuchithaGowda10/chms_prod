@@ -42,16 +42,16 @@ export function RuleRow({ kind, rule, onChange, onRemove, onMove, isFirst, isLas
           <div className="ad-grid">
             {isVaccine ? <>
               <div className="ad-field"><label>{t.nameLabel}</label><input value={rule[kind.nameKey]} onChange={(e) => set(kind.nameKey)(e.target.value)} placeholder={t.nameExample} required /></div>
-              <div className="ad-field"><label>Dose number</label><input type="number" min={1} value={rule.dose_number} onChange={(e) => set("dose_number")(Number(e.target.value))} /></div>
+              <div className="ad-field"><label>Dose number</label><input aria-label="Dose number" type="number" min={1} value={rule.dose_number} onChange={(e) => set("dose_number")(Number(e.target.value))} /></div>
             </> : <>
-              <div className="ad-field"><label>Domain *</label><select value={rule.domain} onChange={(e) => set("domain")(e.target.value)}>{DOMAIN_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+              <div className="ad-field"><label>Domain *</label><select aria-label="Domain" value={rule.domain} onChange={(e) => set("domain")(e.target.value)}>{DOMAIN_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
               <div className="ad-field"><label>{t.nameLabel}</label><input value={rule[kind.nameKey]} onChange={(e) => set(kind.nameKey)(e.target.value)} placeholder={t.nameExample} required /></div>
             </>}
             <div className="ad-field ad-field--wide"><label>{t.labelLabel}</label><input value={rule.scheduled_label} onChange={(e) => set("scheduled_label")(e.target.value)} placeholder={t.labelExample} required /></div>
             <div className="vr-ages ad-field--wide">
-              <div className="ad-field"><label>Earliest age (days) *</label><input type="number" min={0} value={rule.min_age_days} onChange={(e) => set("min_age_days")(Number(e.target.value))} required /></div>
-              <div className="ad-field"><label>Latest age (days)</label><input type="number" min={0} value={rule.max_age_days ?? ""} onChange={(e) => set("max_age_days")(e.target.value === "" ? "" : Number(e.target.value))} placeholder="No limit" /></div>
-              <div className="ad-field"><label>Order in the list</label><input type="number" value={rule.sort_order} onChange={(e) => set("sort_order")(Number(e.target.value))} /></div>
+              <div className="ad-field"><label>Earliest age (days) *</label><input aria-label="Earliest age (days)" type="number" min={0} value={rule.min_age_days} onChange={(e) => set("min_age_days")(Number(e.target.value))} required /></div>
+              <div className="ad-field"><label>Latest age (days)</label><input aria-label="Latest age (days)" type="number" min={0} value={rule.max_age_days ?? ""} onChange={(e) => set("max_age_days")(e.target.value === "" ? "" : Number(e.target.value))} placeholder="No limit" /></div>
+              <div className="ad-field"><label>Order in the list</label><input aria-label="Order in the list" type="number" value={rule.sort_order} onChange={(e) => set("sort_order")(Number(e.target.value))} /></div>
             </div>
           </div>
           <label className="vr-check"><input type="checkbox" checked={!!rule.mandatory} onChange={(e) => set("mandatory")(e.target.checked)} /> {t.mandatory}</label>

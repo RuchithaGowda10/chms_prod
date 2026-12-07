@@ -217,19 +217,19 @@ export default function DoctorQueuePage() {
             }}>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Search</label>
-                <input className="form-input" placeholder="Patient name, UHID, mobile, token, complaint…"
+                <input aria-label="Search" className="form-input" placeholder="Patient name, UHID, mobile, token, complaint…"
                   value={todaySearch} onChange={e => setTodaySearch(e.target.value)} />
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={todayStatusFilter} onChange={e => setTodayStatusFilter(e.target.value)}>
+                <select aria-label="Status" className="form-input" style={{ appearance: "auto" }} value={todayStatusFilter} onChange={e => setTodayStatusFilter(e.target.value)}>
                   <option value="">All statuses</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Room</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={todayRoomFilter} onChange={e => setTodayRoomFilter(e.target.value)}>
+                <select aria-label="Room" className="form-input" style={{ appearance: "auto" }} value={todayRoomFilter} onChange={e => setTodayRoomFilter(e.target.value)}>
                   <option value="">Any room</option>
                   {rooms.map(r => <option key={r.room_id} value={r.room_id}>{r.name}{r.floor ? ` (Fl ${r.floor})` : ""}</option>)}
                 </select>
@@ -399,29 +399,29 @@ export default function DoctorQueuePage() {
             }}>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>From date</label>
-                <input type="date" className="form-input" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+                <input aria-label="From date" type="date" className="form-input" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>To date</label>
-                <input type="date" className="form-input" value={dateTo} min={dateFrom} onChange={e => setDateTo(e.target.value)} />
+                <input aria-label="To date" type="date" className="form-input" value={dateTo} min={dateFrom} onChange={e => setDateTo(e.target.value)} />
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Status</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+                <select aria-label="Status" className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                   <option value="">All (except cancelled/no-show)</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Room</label>
-                <select className="form-input" style={{ appearance: "auto" }} value={roomFilter} onChange={e => setRoomFilter(e.target.value)}>
+                <select aria-label="Room" className="form-input" style={{ appearance: "auto" }} value={roomFilter} onChange={e => setRoomFilter(e.target.value)}>
                   <option value="">Any room</option>
                   {rooms.map(r => <option key={r.room_id} value={r.room_id}>{r.name}{r.floor ? ` (Fl ${r.floor})` : ""}</option>)}
                 </select>
               </div>
               <div>
                 <label className="stat-label" style={{ display: "block", marginBottom: 5 }}>Patient</label>
-                <input className="form-input" placeholder="Name, UHID, mobile…" value={patientFilter}
+                <input aria-label="Patient" className="form-input" placeholder="Name, UHID, mobile…" value={patientFilter}
                   onChange={e => setPatientFilter(e.target.value)} />
               </div>
               {hasActiveFilters && (

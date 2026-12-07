@@ -192,14 +192,14 @@ export default function QuickRegisterModal({ open, onClose, onRegistered, branch
           {isEmergencyRelative && (
             <div style={{ marginBottom: 14 }}>
               <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Caller's mobile number *</label>
-              <input className="form-input" value={mobile} maxLength={10}
+              <input aria-label="Caller's mobile number" className="form-input" value={mobile} maxLength={10}
                 onChange={e => setMobile(sanitizeMobileInput(e.target.value))} placeholder="10-digit mobile" />
             </div>
           )}
           {isEmergencyRelative && (
             <div style={{ marginBottom: 14 }}>
               <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Caller's name (optional)</label>
-              <input className="form-input" value={callerName} onChange={e => setCallerName(e.target.value)} placeholder="Who's calling in" />
+              <input aria-label="Caller's name (optional)" className="form-input" value={callerName} onChange={e => setCallerName(e.target.value)} placeholder="Who's calling in" />
             </div>
           )}
 
@@ -213,7 +213,7 @@ export default function QuickRegisterModal({ open, onClose, onRegistered, branch
           {!isDependent && (
             <div style={{ marginBottom: 14 }}>
               <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Mobile number *</label>
-              <input className="form-input" value={mobile} maxLength={10}
+              <input aria-label="Mobile number" className="form-input" value={mobile} maxLength={10}
                 onChange={e => setMobile(sanitizeMobileInput(e.target.value))} placeholder="10-digit mobile" />
             </div>
           )}
@@ -237,7 +237,7 @@ export default function QuickRegisterModal({ open, onClose, onRegistered, branch
             </div>
             <div>
               <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Gender</label>
-              <select className="form-input" style={{ appearance: "auto" }} value={gender} onChange={e => setGender(e.target.value)}>
+              <select aria-label="Gender" className="form-input" style={{ appearance: "auto" }} value={gender} onChange={e => setGender(e.target.value)}>
                 <option value="">—</option>
                 <option value="male">Male</option>
                 <option value="female">Female</option>
@@ -258,7 +258,7 @@ export default function QuickRegisterModal({ open, onClose, onRegistered, branch
           {isEmergencyRelative && (
             <div style={{ marginBottom: 14 }}>
               <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Patient is the caller's…</label>
-              <select className="form-input" style={{ appearance: "auto" }} value={relationship} onChange={e => setRelationship(e.target.value)}>
+              <select aria-label="Patient is the caller's…" className="form-input" style={{ appearance: "auto" }} value={relationship} onChange={e => setRelationship(e.target.value)}>
                 {RELATIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
             </div>

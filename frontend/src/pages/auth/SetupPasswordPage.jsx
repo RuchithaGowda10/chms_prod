@@ -64,7 +64,7 @@ export default function SetupPasswordPage() {
               <label style={{ display: "block", fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 6 }}>
                 New Password
               </label>
-              <input className={`form-input ${errors.new_password ? "error" : ""}`}
+              <input aria-label="New Password" className={`form-input ${errors.new_password ? "error" : ""}`}
                 type="password" value={password} onChange={e => setPassword(e.target.value)}
                 placeholder="Min. 8 characters" required minLength={8} />
               {errors.new_password && <div className="field-error">{errors.new_password}</div>}
@@ -73,7 +73,7 @@ export default function SetupPasswordPage() {
               <label style={{ display: "block", fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: 6 }}>
                 Confirm Password
               </label>
-              <input className={`form-input ${errors.confirm_password ? "error" : ""}`}
+              <input aria-label="Confirm Password" className={`form-input ${errors.confirm_password ? "error" : ""}`}
                 type="password" value={confirm} onChange={e => setConfirm(e.target.value)}
                 placeholder="Repeat password" required />
               {errors.confirm_password && <div className="field-error">{errors.confirm_password}</div>}

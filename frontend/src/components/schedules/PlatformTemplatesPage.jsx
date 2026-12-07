@@ -77,11 +77,11 @@ function TemplateEditor({ kind, template, onSaved, onDeleted, onBack }) {
       <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
         <div>
           <label style={labelStyle}>Template Name *</label>
-          <input style={inputStyle} value={name} onChange={e => setName(e.target.value)} required />
+          <input aria-label="Template Name" style={inputStyle} value={name} onChange={e => setName(e.target.value)} required />
         </div>
         <div>
           <label style={labelStyle}>Description</label>
-          <textarea style={{ ...inputStyle, minHeight: 60, resize: "vertical" }} value={description}
+          <textarea aria-label="Description" style={{ ...inputStyle, minHeight: 60, resize: "vertical" }} value={description}
             onChange={e => setDescription(e.target.value)} placeholder="Optional description for hospital admins" />
         </div>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
@@ -125,12 +125,12 @@ function NewTemplateForm({ kind, onCreated, onCancel }) {
       <div style={{ display: "grid", gap: 14, marginBottom: 16 }}>
         <div>
           <label style={labelStyle}>Template Name *</label>
-          <input style={inputStyle} value={name} onChange={e => setName(e.target.value)}
+          <input aria-label="Template Name" style={inputStyle} value={name} onChange={e => setName(e.target.value)}
             placeholder={kind.text.templateExample} autoFocus />
         </div>
         <div>
           <label style={labelStyle}>Description</label>
-          <textarea style={{ ...inputStyle, minHeight: 60, resize: "vertical" }} value={description}
+          <textarea aria-label="Description" style={{ ...inputStyle, minHeight: 60, resize: "vertical" }} value={description}
             onChange={e => setDescription(e.target.value)} placeholder="Optional description" />
         </div>
       </div>

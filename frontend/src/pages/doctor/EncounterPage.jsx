@@ -1250,7 +1250,7 @@ export default function EncounterPage() {
 
               {/* Transcript (editable) */}
               <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Transcript</label>
-              <textarea
+              <textarea aria-label="Transcript"
                 className="form-input"
                 rows={3}
                 style={{ width: "100%", boxSizing: "border-box", fontSize: 14, marginBottom: 16 }}
@@ -1269,7 +1269,7 @@ export default function EncounterPage() {
               {dictation.section === "soap" && (
                 <div style={{ marginBottom: 16 }}>
                   <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Insert into</label>
-                  <select className="form-input" style={{ maxWidth: 320 }}
+                  <select aria-label="Insert into" className="form-input" style={{ maxWidth: 320 }}
                     value={dictation.target}
                     onChange={e => setDictation(d => ({ ...d, target: e.target.value }))}>
                     <option value="subjective">S — Subjective</option>
@@ -1315,30 +1315,30 @@ export default function EncounterPage() {
                   <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.8fr 0.8fr 0.8fr", gap: 10, marginBottom: 10 }}>
                     <div>
                       <label className="stat-label">Drug</label>
-                      <input className="form-input" value={dictation.drug.drug_name}
+                      <input aria-label="Drug" className="form-input" value={dictation.drug.drug_name}
                         onChange={e => setDictation(d => ({ ...d, drug: { ...d.drug, drug_name: e.target.value } }))} />
                     </div>
                     <div>
                       <label className="stat-label">Dose</label>
-                      <input className="form-input" value={dictation.drug.dosage}
+                      <input aria-label="Dose" className="form-input" value={dictation.drug.dosage}
                         onChange={e => setDictation(d => ({ ...d, drug: { ...d.drug, dosage: e.target.value } }))} />
                     </div>
                     <div>
                       <label className="stat-label">Frequency</label>
-                      <select className="form-input" value={dictation.drug.frequency}
+                      <select aria-label="Frequency" className="form-input" value={dictation.drug.frequency}
                         onChange={e => setDictation(d => ({ ...d, drug: { ...d.drug, frequency: e.target.value } }))}>
                         {Object.entries(FREQ_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
                     </div>
                     <div>
                       <label className="stat-label">Days</label>
-                      <input className="form-input" type="number" min="1" value={dictation.drug.duration_days || ""}
+                      <input aria-label="Days" className="form-input" type="number" min="1" value={dictation.drug.duration_days || ""}
                         onChange={e => setDictation(d => ({ ...d, drug: { ...d.drug, duration_days: e.target.value } }))} />
                     </div>
                   </div>
                   <div>
                     <label className="stat-label">Instructions</label>
-                    <input className="form-input" value={dictation.drug.instructions}
+                    <input aria-label="Instructions" className="form-input" value={dictation.drug.instructions}
                       onChange={e => setDictation(d => ({ ...d, drug: { ...d.drug, instructions: e.target.value } }))} />
                   </div>
                 </div>

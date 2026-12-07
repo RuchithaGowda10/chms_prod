@@ -322,7 +322,7 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
           <EmailSendOption mode={invoiceEmailMode} checked={sendEmail} onChange={setSendEmail} style={{ marginBottom: 0 }} />
           <div style={{ display: "grid", gap: 14, marginTop: invoiceEmailMode !== "off" ? 14 : 0 }}>
             <div><label style={labelStyle}>Amount (₹)</label>
-              <input style={inputStyle} type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required />
+              <input aria-label="Amount (₹)" style={inputStyle} type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required />
             </div>
             {Number(amount) > 0 && Number(amount) < outstanding - 0.004 && (
               <div style={{ fontSize: 12, padding: "8px 12px", borderRadius: 8, background: "var(--color-warning-light)", color: "var(--color-warning)" }}>
@@ -330,12 +330,12 @@ function PaymentModal({ invoice, onClose, onRecorded }) {
               </div>
             )}
             <div><label style={labelStyle}>Payment mode</label>
-              <select style={inputStyle} value={mode} onChange={e => setMode(e.target.value)}>
+              <select aria-label="Payment mode" style={inputStyle} value={mode} onChange={e => setMode(e.target.value)}>
                 {modes.map(m => <option key={m.list_item_id} value={m.name}>{m.name}</option>)}
               </select>
             </div>
             <div><label style={labelStyle}>Transaction Reference (optional)</label>
-              <input style={inputStyle} value={ref} onChange={e => setRef(e.target.value)} placeholder="UPI/txn ID" />
+              <input aria-label="Transaction Reference (optional)" style={inputStyle} value={ref} onChange={e => setRef(e.target.value)} placeholder="UPI/txn ID" />
             </div>
             {Number(invoice.payer_amount) > 0 && (
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer" }}>
@@ -653,9 +653,9 @@ function InvoiceDetailModal({ invoiceId, onClose, onChanged, onReplace, onTakePa
             {canEdit && (
               <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", padding: 10, borderRadius: 8, background: "var(--color-bg)", marginBottom: 14 }}>
                 <div style={{ flex: "1 1 160px" }}><label style={labelStyle}>Insurer or company covering part</label>
-                  <input style={{ ...inputStyle, width: "100%" }} maxLength={100} placeholder="Name (optional)" value={payer.name} onChange={e => setPayer(p => ({ ...p, name: e.target.value }))} /></div>
+                  <input aria-label="Insurer or company covering part" style={{ ...inputStyle, width: "100%" }} maxLength={100} placeholder="Name (optional)" value={payer.name} onChange={e => setPayer(p => ({ ...p, name: e.target.value }))} /></div>
                 <div><label style={labelStyle}>Their share (₹)</label>
-                  <input style={{ ...inputStyle, width: 110 }} type="number" min="0" step="0.01" value={payer.amount} onChange={e => setPayer(p => ({ ...p, amount: e.target.value }))} /></div>
+                  <input aria-label="Their share (₹)" style={{ ...inputStyle, width: 110 }} type="number" min="0" step="0.01" value={payer.amount} onChange={e => setPayer(p => ({ ...p, amount: e.target.value }))} /></div>
                 <button type="button" className="btn-outline btn-sm" disabled={moneyBusy} onClick={savePayer}>Save</button>
               </div>
             )}

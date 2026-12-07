@@ -524,14 +524,14 @@ export function AppointmentsPageContent({ embedded = false }) {
             {/* Date */}
             <div>
               <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Date</label>
-              <input type="date" className="form-input" value={date} min={TODAY}
+              <input aria-label="Date" type="date" className="form-input" value={date} min={TODAY}
                 onChange={e => setDate(e.target.value)} />
             </div>
 
             {/* Complaint */}
             <div>
               <label className="stat-label" style={{ display: "block", marginBottom: 6 }}>Chief complaint</label>
-              <input className="form-input" placeholder="e.g. High fever for 2 days"
+              <input aria-label="Chief complaint" className="form-input" placeholder="e.g. High fever for 2 days"
                 value={complaint} onChange={e => setComplaint(e.target.value)} />
             </div>
 
