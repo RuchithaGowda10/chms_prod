@@ -76,7 +76,7 @@ export default function NurseDashboardPage() {
 
   useEffect(() => {
     setLoading(true);
-    apiClient.get(`${API_ENDPOINTS.OPD.APPOINTMENTS}?date=${TODAY}`)
+    apiClient.get(`${API_ENDPOINTS.OPD.APPOINTMENTS}?date=${TODAY}&page_size=100`)   // every visit today, not just the first page: the counts must match Record vitals
       .then(r => setAppointments(r.data?.results || r.data?.data || []))
       .catch(() => toastApiError(null, "Failed to load today's queue."))
       .finally(() => setLoading(false));
@@ -139,11 +139,11 @@ export default function NurseDashboardPage() {
   const done        = appointments.filter(a => a.status === "done");
 
   const stats = [
-    { label: "Total",        value: appointments.length, color: "#5B52EE" },
-    { label: "Needs Vitals", value: waiting.length,      color: "#d97706" },
-    { label: "Vitals Done",  value: vitalsDone.length,   color: "#0891b2" },
-    { label: "In Progress",  value: withDoctor.length,   color: "#7c3aed" },
-    { label: "Completed",    value: done.length,         color: "#16a34a" },
+    { label: "Booked today",       value: appointments.length, color: "#5B52EE" },
+    { label: "Waiting for vitals", value: waiting.length,      color: "#b45309" },
+    { label: "Ready for doctor",   value: vitalsDone.length,   color: "#0e7490" },
+    { label: "With the doctor",    value: withDoctor.length,   color: "#7c3aed" },
+    { label: "Seen",               value: done.length,         color: "#15803d" },
   ];
 
   return (
@@ -165,11 +165,11 @@ export default function NurseDashboardPage() {
           <div style={{ marginBottom: 24 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 15 }}>
-                <AlertCircle size={15} /> Needs Vitals ({waiting.length})
+                <AlertCircle size={15} aria-hidden="true" /> Waiting for vitals ({waiting.length})
               </div>
               <button className="btn-primary" onClick={() => navigate("/nurse/vitals")}
                 style={{ fontSize: 13, padding: "7px 16px" }}>
-                Open Vitals Entry →
+                Record vitals
               </button>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -212,7 +212,7 @@ export default function NurseDashboardPage() {
         <div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
             <div style={{ fontWeight: 700, fontSize: 15 }}>
-              Today's Queue
+              Today's queue
             </div>
             <button
               className={hasActiveTodayFilters ? "btn-primary" : "btn-outline"}

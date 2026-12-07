@@ -171,7 +171,8 @@ export default function DashboardPage() {
     if (h < 17) return "Good afternoon";
     return "Good evening";
   };
-  const firstName = (user?.full_name || user?.email?.split("@")[0] || "Admin").split(" ")[0];
+  const fullName = user?.full_name || "";
+  const firstName = /^(hospital\s+)?admin(istrator)?$/i.test(fullName.trim()) || !fullName ? "" : fullName.split(" ")[0];
   const dateStr = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
 
   return (
@@ -191,11 +192,11 @@ export default function DashboardPage() {
                 fontSize: 16, fontWeight: 700, flexShrink: 0, border: "2px solid var(--color-border)",
               }}
             >
-              {photo ? <img src={photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : firstName?.charAt(0)}
+              {photo ? <img src={photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (firstName || user?.hospital_name || "A").charAt(0)}
             </div>
             <div>
               <div className="page-greeting-title">
-                {greeting()}, <em style={{ fontStyle: "italic", color: "var(--color-primary)" }}>{firstName}</em>
+                {greeting()}{firstName && <>, <em style={{ fontStyle: "italic", color: "var(--color-primary)" }}>{firstName}</em></>}
               </div>
               <div className="page-greeting-sub">
                 {dateStr}{permissions && <> · <span style={{ fontWeight: 600, color: "var(--color-accent)" }}>{permissions.ipd_enabled ? "IPD + OPD" : "OPD only"}</span></>}
@@ -203,8 +204,8 @@ export default function DashboardPage() {
             </div>
           </div>
           <div style={{ display: "flex", gap: 10 }}>
-            <button className="btn-outline" style={{ fontSize: 12 }} onClick={() => navigate(ROUTES.ADMIN.STAFF)}>+ Staff</button>
-            <button className="btn-primary" style={{ fontSize: 12 }} onClick={() => navigate(ROUTES.ADMIN.BRANCHES)}>+ Branch</button>
+            <button className="btn-outline" onClick={() => navigate(ROUTES.ADMIN.STAFF)}>Go to staff</button>
+            <button className="btn-primary" onClick={() => navigate(ROUTES.ADMIN.BRANCHES)}>Go to branches</button>
           </div>
         </div>
 
@@ -292,10 +293,10 @@ export default function DashboardPage() {
           {/* Action center */}
           <div className="card" style={{ padding: 0, overflow: "hidden" }}>
             <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--color-border)" }}>
-              <span className="dot-label dot-label--red">The action center</span>
+              <span className="dot-label dot-label--red">Shortcuts</span>
             </div>
-            <ActionRow icon={Users} label="Manage staff"     count={orgStats.doctors + orgStats.staff} onClick={() => navigate(ROUTES.ADMIN.STAFF)} />
-            <ActionRow icon={Building2} label="Manage branches"  count={orgStats.branches}                  onClick={() => navigate(ROUTES.ADMIN.BRANCHES)} />
+            <ActionRow icon={Users} label="Staff"     count={orgStats.doctors + orgStats.staff} onClick={() => navigate(ROUTES.ADMIN.STAFF)} />
+            <ActionRow icon={Building2} label="Branches"  count={orgStats.branches}                  onClick={() => navigate(ROUTES.ADMIN.BRANCHES)} />
             <ActionRow icon={Settings} label="Hospital settings"                                          onClick={() => navigate(ROUTES.ADMIN.SETTINGS)} />
           </div>
         </div>
