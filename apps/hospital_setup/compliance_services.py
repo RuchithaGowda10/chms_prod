@@ -22,7 +22,7 @@ def log_action(request, db, action, resource_type="", resource_id="", patient_id
         if request is not None:
             user = getattr(request, "user", None)
             if user is not None and getattr(user, "is_authenticated", False):
-                actor_user_id = getattr(user, "id", None)
+                actor_user_id = getattr(user, "id", None) or getattr(user, "pk", None)      # the signed-in staff (MockUser) has pk only
                 actor_email = getattr(user, "email", "") or ""
                 actor_role = getattr(user, "role", "") or ""
             xff = request.META.get("HTTP_X_FORWARDED_FOR")

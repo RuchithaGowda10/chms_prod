@@ -8,6 +8,8 @@ import logging
 from datetime import datetime, timedelta
 
 from django.db import transaction
+from django.db.models import F, Value
+from django.db.models.functions import Greatest
 from django.utils import timezone
 
 from apps.hospital_patients.hospital_log import record_event
@@ -22,6 +24,38 @@ logger = logging.getLogger(__name__)
 
 OPEN = (Admission.STATUS_REQUESTED, Admission.STATUS_ADMITTED, Admission.STATUS_DISCHARGING)
 NEEDS_SIGNED_SUMMARY = (Admission.DISCHARGE_NORMAL, Admission.DISCHARGE_TRANSFER)
+LATE_ENTRY_LIMIT = timedelta(hours=48)      # how far back a note or a set of readings may be dated
+CLOCK_SLACK = timedelta(minutes=5)          # a device clock a little ahead of the server's
+
+
+def _entry_time(admission, value, what):
+    """When a note or a reading says it was made: now when not given; otherwise not in the future, not before the stay began, and at most
+    LATE_ENTRY_LIMIT ago."""
+    now = timezone.now()
+    if not value:
+        return now
+    if isinstance(value, str):
+        from django.utils.dateparse import parse_datetime
+        value = parse_datetime(value)
+        if value is None:
+            raise IPDError(f"The {what} time is not a valid date and time.")
+    if timezone.is_naive(value):
+        value = timezone.make_aware(value)
+    if value > now + CLOCK_SLACK:
+        raise IPDError(f"The {what} time is in the future.")
+    began = admission.admitted_at or admission.created_at
+    if began and value < began:
+        raise IPDError(f"The {what} time is before the patient was admitted.")
+    if value < now - LATE_ENTRY_LIMIT:
+        raise IPDError(f"The {what} time is more than {int(LATE_ENTRY_LIMIT.total_seconds() // 3600)} hours ago.")
+    return value
+
+
+def _stay_open(db, admission_id, what):
+    """Ward work (charting a dose, giving an 'as needed' dose) only on a stay that is in: admitted or being discharged."""
+    status = Admission.objects.using(db).filter(pk=admission_id).values_list("status", flat=True).first()
+    if status not in (Admission.STATUS_ADMITTED, Admission.STATUS_DISCHARGING):
+        raise IPDError(f"{what} only on a stay that is in.")
 
 
 class IPDError(ValueError):
@@ -216,11 +250,12 @@ def admit(db, hospital_id, admission, user_id, *, bed=None, deposit=None):
 
 
 def cancel(db, admission, user_id, reason, note=""):
-    """Cancel a stay that has not reached a bed (RQ, or AD with at most a held bed). Its bill is cancelled when nothing was paid on it."""
+    """Cancel a stay that has not reached a bed (RQ, or AD still waiting for one); a patient in a bed is discharged instead. Its bill is cancelled
+    when nothing was paid on it, and medicine orders written meanwhile stop."""
     from apps.billing.services import cancel_invoice
 
     admission = _lock(db, admission)
-    if admission.status not in (Admission.STATUS_REQUESTED, Admission.STATUS_ADMITTED):
+    if admission.status not in (Admission.STATUS_REQUESTED, Admission.STATUS_ADMITTED) or admission.bed_id:
         raise IPDError("Only a stay that is not yet in a bed can be cancelled; discharge it instead.")
     _check_option(db, OptionList.LIST_CANCEL_REASON, reason, "reason")
     kept_bill = None
@@ -231,8 +266,12 @@ def cancel(db, admission, user_id, reason, note=""):
         else:
             cancel_invoice(invoice, db, "The admission was cancelled.")
     admission.status, admission.cancel_reason, admission.cancel_note = Admission.STATUS_CANCELLED, reason, (note or "")[:255]
-    admission.bed = None
     admission.save(using=db)
+    now = timezone.now()
+    MedicationOrder.objects.using(db).filter(admission=admission, status=MedicationOrder.STATUS_ACTIVE).update(
+        status=MedicationOrder.STATUS_STOPPED, stop_at=Greatest(Value(now), F("start_at")), stop_reason="The admission was cancelled.", updated_at=now)
+    MedicationDose.objects.using(db).filter(order__admission=admission, status=MedicationDose.STATUS_DUE).update(
+        status=MedicationDose.STATUS_HELD, note="Admission cancelled", updated_at=now)
     return kept_bill
 
 
@@ -331,6 +370,8 @@ def complete_discharge(db, hospital_id, admission, user_id, discharge_type):
         order.save(using=db, update_fields=["status", "stop_at", "updated_at"])
     MedicationDose.objects.using(db).filter(order__admission=admission, status=MedicationDose.STATUS_DUE, due_at__gt=now).update(
         status=MedicationDose.STATUS_HELD, note="Discharged", updated_at=now)
+    MedicationDose.objects.using(db).filter(order__admission=admission, status=MedicationDose.STATUS_DUE, due_at__lte=now).update(
+        status=MedicationDose.STATUS_MISSED, note="Not charted before discharge", updated_at=now)
     record_event(db, admission.patient_id, HospitalEvent.TYPE_DISCHARGE, branch_department_id=admission.branch_department_id, created_by_id=user_id)
     if summary is not None and summary.is_signed:
         _publish_after_commit(db, hospital_id, summary.pk)
@@ -618,7 +659,7 @@ def add_note(db, admission, note_type, text, user_id, written_at=None, sections=
     elif not (text or "").strip():
         raise IPDError("The note is empty.")
     return IPDNote.objects.using(db).create(admission=admission, note_type=note_type, text=(text or "").strip(), sections=clean, written_by_id=user_id,
-                                            written_at=written_at or timezone.now())
+                                            written_at=_entry_time(admission, written_at, "note"))
 
 
 def void_note(db, note, reason):
@@ -645,7 +686,7 @@ def record_vitals(db, hospital_id, admission, user_id, data):
     if admission.status not in (Admission.STATUS_ADMITTED, Admission.STATUS_DISCHARGING):
         raise IPDError("Readings are recorded on an admitted stay.")
     row = Vitals(visit_type=Vitals.VISIT_IP, admission=admission, patient_id=admission.patient_id, recorded_by_id=user_id,
-                 recorded_at=data.get("recorded_at") or timezone.now())
+                 recorded_at=_entry_time(admission, data.get("recorded_at"), "reading"))
     for f in FIELDS:
         if f in data:
             setattr(row, f, data[f])
@@ -743,6 +784,7 @@ def record_dose(db, dose, status, user_id, skip_reason="", note=""):
     """The nurse marks a dose given, held, missed or refused (a reason from the list for all but given). A dose already marked is not changed."""
     if dose.status != MedicationDose.STATUS_DUE:
         raise IPDError("This dose is already marked.")
+    _stay_open(db, MedicationOrder.objects.using(db).filter(pk=dose.order_id).values_list("admission_id", flat=True).first(), "Doses are charted")
     if status == MedicationDose.STATUS_GIVEN:
         dose.given_at, dose.given_by_id = timezone.now(), user_id
     elif status in (MedicationDose.STATUS_HELD, MedicationDose.STATUS_MISSED, MedicationDose.STATUS_REFUSED):
@@ -759,6 +801,7 @@ def give_as_needed(db, order, user_id, note=""):
     """A dose of an "as needed" (sos) order, recorded when given."""
     if order.status != MedicationOrder.STATUS_ACTIVE or order.frequency != "sos":
         raise IPDError("Only a running 'as needed' order is given this way.")
+    _stay_open(db, order.admission_id, "Doses are given")
     now = timezone.now()
     return MedicationDose.objects.using(db).create(order=order, due_at=now, status=MedicationDose.STATUS_GIVEN, given_at=now, given_by_id=user_id,
                                                    note=(note or "")[:255])

@@ -411,6 +411,16 @@ class HospitalDetailView(APIView):
 
         if "is_active" in d:
             before = hospital.is_active
+            if bool(d["is_active"]) and not before:
+                # a suspended hospital missed the migrations run since (migrate_hospitals covers active ones only): bring it up to date first
+                from apps.hospital_master.services import ensure_hospital_db, run_hospital_migrations
+                try:
+                    ensure_hospital_db(hospital.db_name)
+                    run_hospital_migrations(hospital.db_name)
+                except Exception:
+                    logger.exception("could not migrate %s on reactivation", hospital.db_name)
+                    return error("The hospital's database could not be brought up to date, so it was not switched on. Try again or check the server log.",
+                                 status=500)
             hospital.is_active = bool(d["is_active"])
             hospital.save(update_fields=["is_active"])
             updated_fields.append("is_active")

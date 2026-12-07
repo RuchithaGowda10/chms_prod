@@ -31,11 +31,12 @@ class HospitalDBMixin:
         self.addCleanup(set_hospital_db, None)
 
     def call_view(self, view, method, path, *, user_id, role, data=None, hospital_id=1,
-                  features=(), view_kwargs=None):
-        """Invoke a DRF view the way JWTHospitalMiddleware + JWTHospitalAuthentication would:"""
+                  features=(), view_kwargs=None, branch_id=None, acts_as=(), headers=None):
+        """Invoke a DRF view the way JWTHospitalMiddleware + JWTHospitalAuthentication would (branch_id and acts_as as the login token carries them;
+        headers as HTTP_* extras):"""
         factory = APIRequestFactory()
-        request = getattr(factory, method)(path, data or {}, format="json")
-        user = MockUser({"user_id": user_id, "role": role, "hospital_id": hospital_id})
+        request = getattr(factory, method)(path, data or {}, format="json", **(headers or {}))
+        user = MockUser({"user_id": user_id, "role": role, "hospital_id": hospital_id, "branch_id": branch_id, "acts_as": list(acts_as)})
         user.subscription = SimpleNamespace(**{f: True for f in features})
         force_authenticate(request, user=user)
         request.hospital_db = self.hospital_alias

@@ -3,6 +3,7 @@
 Every endpoint needs the licence's IPD (RequireIPD). Who may do what: the doctor asks for a stay, orders medicines, writes doctor's notes, starts the
 discharge and signs the summary; the front desk admits, gives beds, cancels and completes the discharge; nurses write nursing notes and handovers,
 record readings, chart doses and receive issued medicines; the hospital admin sets up beds, the medicine catalogue and the IPD rules."""
+import re
 from datetime import datetime
 
 from django.db import transaction
@@ -19,6 +20,7 @@ from apps.ipd import charges, services
 from apps.ipd.models import (Admission, AdmissionInsurance, DischargeSummary, IPDNote, MedicationDose, MedicationOrder, MedicineIssue,
                              Procedure)
 from apps.ipd.services import IPDError
+from core.api.idempotency import OnceOnly
 from core.api.permissions import IsHospitalStaff, RequireIPD, _acts_as
 from core.api.response import created, error, not_found, success
 
@@ -38,9 +40,10 @@ CLINICAL, WARD, DESK_OR_WARD = roles("doctor", "nurse"), roles("nurse", "front_d
 ADMIN = roles()
 
 
-class IPDView(APIView):
+class IPDView(OnceOnly, APIView):
     """Signed-in hospital staff of a hospital whose licence includes IPD; `write` lists who may POST / PATCH / PUT / DELETE. A user group granted
-    the "ipd" module may read every IPD screen, but its writes still need the role (in_module honours grant_opens_writes)."""
+    the "ipd" module may read every IPD screen, but its writes still need the role (in_module honours grant_opens_writes). A change sent twice is
+    made once (OnceOnly), and every change that goes through is written to the audit log."""
     write = (DESK_OR_WARD,)
     grant_opens_writes = False
 
@@ -52,6 +55,31 @@ class IPDView(APIView):
         if isinstance(exc, (IPDError, BillingError)):
             return error(str(exc))
         return super().handle_exception(exc)
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400 and not self.repeated:
+            self._audit(request, kwargs)
+        return response
+
+    def _audit(self, request, kwargs):
+        """Every IPD change that went through: who, what (the screen and the action), on which record, and which fields were sent (not their values).
+        A change on a stay names its patient."""
+        from apps.hospital_setup.compliance_services import log_action
+        db = getattr(request, "hospital_db", None)
+        if not db:
+            return
+        name = re.sub(r"(?<!^)(?=[A-Z])", "_", type(self).__name__.removesuffix("View")).lower()     # in_module keeps the view's own name
+        pk = kwargs.get("pk") or ""
+        patient = None
+        if pk and "/admissions/" in request.path:
+            patient = Admission.objects.using(db).filter(pk=pk).values_list("patient_id", flat=True).first()
+        data = request.data if hasattr(request.data, "keys") else {}
+        meta = {"path": request.path, "method": request.method, "fields": sorted(str(k) for k in data.keys())[:40]}
+        if kwargs.get("action"):
+            meta["action"] = kwargs["action"]
+        log_action(request, db, action=f"ipd.{name}.{kwargs.get('action') or request.method.lower()}", resource_type="IPD",
+                   resource_id=pk, patient_id=patient, metadata=meta)
 
 
 def _when(value):
