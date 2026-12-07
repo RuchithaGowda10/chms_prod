@@ -1,5 +1,6 @@
 /** components/common/HospitalLogoUpload.jsx */
 import { useRef, useState } from "react";
+import { askConfirm } from "./ConfirmHost";
 import { orgApi } from "../../api";
 import { useToast } from "../../hooks/useToast";
 
@@ -59,7 +60,7 @@ export default function HospitalLogoUpload({ logo, onUploaded }) {
   }
 
   async function handleRemove() {
-    if (!window.confirm("Remove your hospital's logo? Every login will fall back to the default monogram.")) return;
+    if (!(await askConfirm({ title: "Remove the hospital logo?", message: "Staff and patients will see your hospital's initials in its place until you upload a new logo.", confirmLabel: "Remove logo", danger: true }))) return;
     setRemoving(true);
     try {
       await orgApi.updateSettings({ logo: "" });

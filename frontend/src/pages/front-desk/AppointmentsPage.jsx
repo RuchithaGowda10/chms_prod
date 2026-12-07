@@ -169,7 +169,7 @@ export function AppointmentsPageContent({ embedded = false }) {
   const { data: apptData, isLoading, refetch } = useApi(API_ENDPOINTS.OPD.APPOINTMENTS, {
     params: { date: TODAY, page_size: 100 },
   });
-  const appointments = apptData?.results || [];
+  const appointments = useMemo(() => apptData?.results || [], [apptData]);
   // Patients registered today who do not have a live appointment today yet: the ones the desk still has to book.
   const [showAllUnbooked, setShowAllUnbooked] = useState(false);
   const unbookedToday = useMemo(() => {

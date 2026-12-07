@@ -1,5 +1,6 @@
 /** pages/patient/AppointmentsPage.jsx */
 import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Building2, Calendar, CalendarClock, ChevronRight, CircleCheck, CircleX, Clock, Filter, History, MapPin, Plus, Search, Stethoscope, Users2, X, XCircle } from "lucide-react";
@@ -764,7 +765,7 @@ export default function PatientAppointmentsPage() {
 
   async function handleCancel(b) {
     const when = `${relativeDate(b.date)}${b.time ? ` at ${formatTime12h(b.time)}` : ""}`;
-    if (!window.confirm(`Cancel your appointment with ${formatDoctorName(b.doctor)} on ${when}? This cannot be undone.`)) return;
+    if (!(await askConfirm({ title: "Cancel this appointment?", message: `Your appointment with ${formatDoctorName(b.doctor)} on ${when} will be cancelled. This cannot be undone.`, confirmLabel: "Cancel appointment", cancelLabel: "Keep appointment", danger: true }))) return;
     try {
       await patientApi.cancelBooking(b.patient_booking_id);
       toastSuccess("Appointment cancelled.");

@@ -1,5 +1,6 @@
 /** pages/public/ConsultPadPage.jsx */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { useParams } from "react-router-dom";
 import { publicClient } from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
@@ -536,9 +537,9 @@ export default function ConsultPadPage() {
     }
   };
 
-  const deletePage = (id) => {
+  const deletePage = async (id) => {
     if (pages.length <= 1) return; // never remove the last page
-    if (pageHasInk(id) && !window.confirm("Delete this page? Anything written on it will be removed.")) return;
+    if (pageHasInk(id) && !(await askConfirm({ title: "Delete this page?", message: "Anything written on it will be removed.", confirmLabel: "Delete page", danger: true }))) return;
     canvases.current.delete(id);
     undo.current.delete(id);
     if (lastPage.current === id) lastPage.current = null;

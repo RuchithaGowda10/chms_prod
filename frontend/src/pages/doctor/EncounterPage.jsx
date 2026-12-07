@@ -1,5 +1,6 @@
 /** pages/doctor/EncounterPage.jsx */
 import { useParams, useNavigate } from "react-router-dom";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { useToast } from "../../hooks/useToast";
 import { useApi } from "../../hooks/useApi";
 import API_ENDPOINTS from "../../config/api.config";
@@ -646,7 +647,7 @@ export default function EncounterPage() {
       toastError("Add at least one diagnosis or fill in the Assessment field before signing.");
       return;
     }
-    if (!window.confirm("Sign and close this encounter? This cannot be undone.")) return;
+    if (!(await askConfirm({ title: "Sign and close this consultation?", message: "Once signed, the notes, diagnosis and prescription can no longer be changed.", confirmLabel: "Sign and close" }))) return;
     setSigning(true);
     try {
       // Save draft first

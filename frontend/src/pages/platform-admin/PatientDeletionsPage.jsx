@@ -1,5 +1,6 @@
 /** pages/platform-admin/PatientDeletionsPage.jsx — account deletion requests to review, and the nightly batch runs. */
 import { useState, useEffect, useCallback } from "react";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import apiClient     from "../../services/api.client";
@@ -33,7 +34,7 @@ export default function PatientDeletionsPage() {
   useEffect(() => { load(); }, [load]);
 
   async function accept(row) {
-    if (!confirm(`Accept the deletion of ${row.patient_name} (${row.awpid})? The nightly batch will carry it out.`)) return;
+    if (!(await askConfirm({ title: `Delete ${row.patient_name}'s data?`, message: `${row.patient_name} (${row.awpid}) asked to have their data erased. It is deleted in tonight's run and cannot be recovered.`, confirmLabel: "Accept deletion", danger: true }))) return;
     setBusy(row.id);
     try {
       await apiClient.post(API_ENDPOINTS.PLATFORM.PATIENT_DELETION_ACCEPT(row.id));

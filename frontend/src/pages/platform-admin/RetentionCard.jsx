@@ -1,6 +1,7 @@
 /** pages/platform-admin/RetentionCard.jsx — how long the platform keeps its own records (DPDP Act section 8(7)). No period is set until counsel says what to keep each for;
  *  nothing is erased until the mode is switched from "Report only" to "Erase". */
 import { useEffect, useState } from "react";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { Hourglass } from "lucide-react";
 import apiClient from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
@@ -18,7 +19,7 @@ export default function RetentionCard() {
   useEffect(() => { apiClient.get(API_ENDPOINTS.PLATFORM.RETENTION).then(({ data: r }) => apply(r?.data || {})).catch((e) => toastApiError(e, "Could not load retention.")); }, [toastApiError]);
 
   async function save() {
-    if (mode === "erase" && !window.confirm("From now on, records past their period will be deleted every night and cannot be recovered. Switch to Erase?")) return;
+    if (mode === "erase" && !(await askConfirm({ title: "Switch to erasing old records?", message: "From now on, records past their keeping period are deleted every night and cannot be recovered.", confirmLabel: "Switch to erase", danger: true }))) return;
     setSaving(true);
     try {
       const { data: r } = await apiClient.put(API_ENDPOINTS.PLATFORM.RETENTION, { periods, mode });

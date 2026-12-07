@@ -2,6 +2,7 @@
  *  the team ticks the pre-op checklist, starts and finishes the procedure (finishing charges it on the stay's bill) and writes the operation notes.
  *  ProcedureCard and ScheduleProcedureDialog are shared with the stay page's Procedures tab. */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { Link } from "react-router-dom";
 import { Scissors } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
@@ -145,8 +146,8 @@ export function ProcedureCard({ procedure: p, onChanged, showStay = false }) {
           )}
           {clinical && (
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 10 }}>
-              {p.status === "SC" && <button className="btn-outline" disabled={busy}
-                onClick={() => { if (window.confirm("Cancel this procedure?")) send({ action: "cancel" }); }}>Cancel procedure</button>}
+              {p.status === "SC" && <button className="btn-danger-outline" disabled={busy}
+                onClick={async () => { if (await askConfirm({ title: "Cancel this procedure?", message: "It is taken off the theatre list. To do it later, schedule it again.", confirmLabel: "Cancel procedure", cancelLabel: "Keep it", danger: true })) send({ action: "cancel" }); }}>Cancel procedure</button>}
               {p.status === "SC" && <button className="btn-primary" disabled={busy || !ready} title={ready ? "" : "Tick the checklist first"}
                 onClick={() => send({ action: "start" }, "Could not start.")}>Start</button>}
               {p.status === "PR" && <button className="btn-outline" disabled={busy} onClick={() => send(noteBody())}>Save notes</button>}

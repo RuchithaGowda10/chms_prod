@@ -1,5 +1,6 @@
 /** pages/ipd/StayTabs.jsx — the tabs of the stay page. Each loads its own data and reloads after a change. */
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { FlaskConical, Pill } from "lucide-react";
 import { Dialog, Field } from "../../components/common/Dialog";
 import { useToast } from "../../hooks/useToast";
@@ -566,7 +567,7 @@ export function DischargeTab({ stay, options, onChanged }) {
         <span className={`badge ${signed ? "badge--success" : "badge--warning"}`}>{signed ? `Signed by Dr. ${summary.signed_by} · ${fmtDateTime(summary.signed_at)}` : "Draft"}</span>
         {editable && templates.length > 1 && (
           <select className="form-input" value={summary.template || ""} disabled={busy || waiting}
-            onChange={e => { if (window.confirm("Use this template? Text under headings it shares with the current one is kept.")) act(() => ipdApi.summaryTemplate(stay.admission_id, e.target.value), r => { setDirty(new Set()); take(r.data, false); }); }}>
+            onChange={async e => { const key = e.target.value; if (await askConfirm({ title: "Switch to this template?", message: "Text under headings both templates share is kept. Other sections follow the new template.", confirmLabel: "Switch template" })) act(() => ipdApi.summaryTemplate(stay.admission_id, key), r => { setDirty(new Set()); take(r.data, false); }); }}>
             {templates.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
           </select>
         )}
@@ -614,7 +615,7 @@ export function DischargeTab({ stay, options, onChanged }) {
                 {st && <span className={`badge ${st.badge}`}>{st.label}</span>}
                 {editable && x.state !== "generating" && (
                   <button className="btn-outline ipd-btn-sm" style={{ marginLeft: "auto" }} disabled={busy || waiting}
-                    onClick={() => { if (!(form.sections[x.key] || "").trim() || window.confirm("Write this section again from the records? Its text is replaced.")) generate({ sections: [x.key] }); }}>
+                    onClick={async () => { if (!(form.sections[x.key] || "").trim() || await askConfirm({ title: "Write this section again?", message: "It is drafted again from the stay's records, and the text in it now is replaced.", confirmLabel: "Write again", danger: true })) generate({ sections: [x.key] }); }}>
                     {(form.sections[x.key] || "").trim() ? "Write again" : "Draft"}
                   </button>
                 )}

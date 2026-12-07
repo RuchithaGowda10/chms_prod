@@ -1,5 +1,6 @@
 /** components/common/ProfilePhotoUpload.jsx */
 import { useRef, useState } from "react";
+import { askConfirm } from "./ConfirmHost";
 import apiClient     from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import { useToast }  from "../../hooks/useToast";
@@ -71,7 +72,7 @@ export default function ProfilePhotoUpload({
   }
 
   async function handleRemove() {
-    if (!window.confirm("Remove your profile photo?")) return;
+    if (!(await askConfirm({ title: "Remove your profile photo?", message: "Your initials will be shown in its place.", confirmLabel: "Remove photo", danger: true }))) return;
     setRemoving(true);
     try {
       // Both StaffUser.photo and PatientAccount.photo are TextField(blank=True)

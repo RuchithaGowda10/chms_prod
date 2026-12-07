@@ -1,5 +1,6 @@
 /** Platform admin: manage the system-level schedule templates every hospital admin can clone from. One page for both kinds */
 import { useState, useEffect, useCallback } from "react";
+import { askConfirm } from "../common/ConfirmHost";
 import { AppShell }  from "../layout/AppShell";
 import { PageShell } from "../common/PageShell";
 import apiClient      from "../../services/api.client";
@@ -41,7 +42,7 @@ function TemplateEditor({ kind, template, onSaved, onDeleted, onBack }) {
   }
 
   async function handleDelete() {
-    if (!window.confirm(`Delete template "${template.name}"? This can't be undone.`)) return;
+    if (!(await askConfirm({ title: `Delete the template "${template.name}"?`, message: "This cannot be undone.", confirmLabel: "Delete template", danger: true }))) return;
     setDeleting(true);
     try {
       const { data: res } = await apiClient.delete(kind.endpoints.template(template.immunization_schedule_id));

@@ -1,6 +1,7 @@
 /** pages/hospital-admin/RoomsPage.jsx */
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import { Dialog } from "../../components/common/Dialog";
@@ -510,7 +511,7 @@ export default function RoomsPage() {
     finally { setSaving(false); }
   }
   async function handleRemoveFloor(floor) {
-    if (!confirm(`Remove floor "${floor.name}"? Rooms on it will keep their name but show no floor until reassigned.`)) return;
+    if (!(await askConfirm({ title: `Remove the floor "${floor.name}"?`, message: "Rooms on it keep their names but show no floor until you move them to another floor.", confirmLabel: "Remove floor", danger: true }))) return;
     try {
       await apiClient.delete(API_ENDPOINTS.ORG.FLOOR(floor.floor_id));
       toastSuccess("Floor removed.");
@@ -569,7 +570,7 @@ export default function RoomsPage() {
     finally { setSaving(false); }
   }
   async function handleDeactivateRoom(room) {
-    if (!confirm(`Remove room "${room.name}"? Any doctor assignments for it will be left as-is.`)) return;
+    if (!(await askConfirm({ title: `Remove the room "${room.name}"?`, message: "Doctors assigned to this room stay assigned until you change them.", confirmLabel: "Remove room", danger: true }))) return;
     try {
       await apiClient.delete(API_ENDPOINTS.ORG.ROOM(room.room_id));
       toastSuccess("Room removed.");

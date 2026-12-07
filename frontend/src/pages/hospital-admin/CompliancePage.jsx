@@ -1,5 +1,6 @@
 /** pages/hospital-admin/CompliancePage.jsx */
 import { useState } from "react";
+import { toast } from "react-toastify";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
 import PaginationControls from "../../components/common/PaginationControls";
@@ -123,7 +124,7 @@ function AmendmentsTab() {
       });
       refetch();
     } catch (err) {
-      alert(err?.response?.data?.message || "Could not resolve this request.");
+      toast.error(err?.response?.data?.message || "Could not resolve this request.");
     } finally {
       setBusyId(null);
     }

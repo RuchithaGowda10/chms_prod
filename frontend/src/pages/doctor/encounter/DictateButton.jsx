@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { toast } from "react-toastify";
 import { Mic, Square, Upload } from "lucide-react";
 import { transcribeAudio } from "./transcribe";
 
@@ -23,9 +24,9 @@ export function DictateButton({ onTranscript, disabled }) {
           const blob = new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" });
           const text = await transcribeAudio(blob, "dictation.webm");
           if (text.trim()) onTranscript(text.trim());
-          else window.alert("Nothing was transcribed — please try again, speaking clearly.");
+          else toast.error("Nothing was transcribed — please try again, speaking clearly.");
         } catch (err) {
-          window.alert(err?.data?.error || err?.message || "Transcription failed. Is faster-whisper installed on the server?");
+          toast.error("Dictation is not working right now. Type the note instead, or try again later.");
         }
         setState("idle");
       };
@@ -33,7 +34,7 @@ export function DictateButton({ onTranscript, disabled }) {
       recRef.current = mr;
       setState("rec");
     } catch {
-      window.alert("Microphone access denied. Allow the mic in your browser settings.");
+      toast.error("The browser blocked the microphone. Allow microphone access for this site, then try again.");
     }
   }
 
@@ -45,9 +46,9 @@ export function DictateButton({ onTranscript, disabled }) {
     try {
       const text = await transcribeAudio(file, file.name || "upload.wav");
       if (text.trim()) onTranscript(text.trim());
-      else window.alert("Nothing was transcribed from that file — try a clearer recording.");
+      else toast.error("Nothing was transcribed from that file — try a clearer recording.");
     } catch (err) {
-      window.alert(err?.data?.error || err?.message || "Transcription failed. Is faster-whisper installed on the server?");
+      toast.error("Dictation is not working right now. Type the note instead, or try again later.");
     }
     setState("idle");
   }

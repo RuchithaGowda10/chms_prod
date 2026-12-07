@@ -1,5 +1,6 @@
 /** components/hospital-admin/DropdownListEditor.jsx */
 import { useState, useEffect, useCallback, useRef } from "react";
+import { askConfirm } from "../common/ConfirmHost";
 import apiClient from "../../services/api.client";
 import { useToast } from "../../hooks/useToast";
 import { Lock, Pencil, Check, X } from "lucide-react";
@@ -90,7 +91,7 @@ export function DropdownListEditor({
 
   async function removeItem(item) {
     if (item.is_system) return;
-    if (!confirm(`Remove "${item[identityField]}"?`)) return;
+    if (!(await askConfirm({ title: `Remove "${item[identityField]}"?`, message: "It will no longer be offered in this list. Records that already use it keep it.", confirmLabel: "Remove", danger: true }))) return;
     try {
       await apiClient.delete(itemEndpoint(item.list_item_id));
       toastSuccess("Removed.");

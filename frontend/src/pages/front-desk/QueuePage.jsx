@@ -1,5 +1,6 @@
 /** pages/front-desk/QueuePage.jsx */
 import { useState, useCallback, useEffect, useMemo } from "react";
+import { askConfirm } from "../../components/common/ConfirmHost";
 import { useNavigate } from "react-router-dom";
 import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { AppShell }  from "../../components/layout/AppShell";
@@ -128,6 +129,9 @@ function RescheduleModal({ appt, onClose, onDone }) {
   );
 }
 
+// What the desk is told after changing a visit's status.
+const STATUS_DONE = { waiting: "Marked as arrived. The patient is now waiting.", cancelled: "Appointment cancelled.", no_show: "Marked as did not come." };
+
 export function QueuePageContent({ embedded = false }) {
   const { toastSuccess, toastInfo, toastApiError } = useToast();
   const navigate = useNavigate();
@@ -185,7 +189,7 @@ export function QueuePageContent({ embedded = false }) {
     setBusy(id);
     try {
       await apiClient.post(API_ENDPOINTS.OPD.APPT_STATUS(id), { status });
-      toastSuccess(`Marked ${status.replace("_", " ")}.`);
+      toastSuccess(STATUS_DONE[status] || "Status updated.");
       refetch();
       refetchUpcoming();
     } catch (err) {
@@ -194,6 +198,13 @@ export function QueuePageContent({ embedded = false }) {
       setBusy(null);
     }
   }, [refetch, refetchUpcoming, toastSuccess, toastApiError]);
+
+  async function cancelAppointment(a) {
+    const who = a.patient_name || "this patient";
+    if (!(await askConfirm({ title: `Cancel ${who}'s appointment?`, message: `Token ${a.token_number} with ${a.doctor_name ? `Dr. ${a.doctor_name.replace(/^Dr\.?\s*/i, "")}` : "the doctor"} will be cancelled. This cannot be undone.`,
+      confirmLabel: "Cancel appointment", cancelLabel: "Keep appointment", danger: true }))) return;
+    moveStatus(a.appointment_id, "cancelled");
+  }
 
   // A visit the patient never came to, closed by the desk. Only offered once the grace period is over (the button is not shown before), and checked again here.
   async function confirmNoShow() {
@@ -410,11 +421,9 @@ export function QueuePageContent({ embedded = false }) {
                         {a.status === "scheduled" && (
                           <button className="btn-primary btn-sm"
                             disabled={busy === a.appointment_id}
-                            onClick={() => {
-                              if (!window.confirm(`Check in ${a.patient_name || "this patient"} (Token ${a.token_number})?`)) return;
-                              moveStatus(a.appointment_id, "waiting");
-                            }}>
-                            Check In
+                            onClick={() => moveStatus(a.appointment_id, "waiting")}
+                            title="The patient has arrived and is waiting">
+                            Mark arrived
                           </button>
                         )}
                         {["scheduled", "waiting"].includes(a.status) && (
@@ -425,16 +434,10 @@ export function QueuePageContent({ embedded = false }) {
                           </button>
                         )}
                         {["scheduled", "waiting"].includes(a.status) && (
-                          <button className="btn-outline" style={{
-                            fontSize: 11, padding: "5px 12px",
-                            color: "var(--color-error)", borderColor: "var(--color-error)",
-                          }}
+                          <button className="btn-danger-outline btn-sm"
                             disabled={busy === a.appointment_id}
-                            onClick={() => {
-                              if (!window.confirm(`Cancel the appointment for ${a.patient_name || "this patient"} (Token ${a.token_number})? This cannot be undone.`)) return;
-                              moveStatus(a.appointment_id, "cancelled");
-                            }}>
-                            Cancel
+                            onClick={() => cancelAppointment(a)}>
+                            Cancel appointment
                           </button>
                         )}
                         {["scheduled", "waiting"].includes(a.status) && appointmentTiming(a, now)?.canMarkNoShow && (
@@ -540,12 +543,9 @@ export function QueuePageContent({ embedded = false }) {
                               </button>
                             )}
                             {["scheduled", "waiting"].includes(a.status) && (
-                              <button className="btn-outline" style={{ fontSize: 11, padding: "5px 10px", color: "var(--color-error)", borderColor: "var(--color-error)" }}
-                                onClick={() => {
-                                  if (!window.confirm(`Cancel the appointment for ${a.patient_name || "this patient"} (Token ${a.token_number})? This cannot be undone.`)) return;
-                                  moveStatus(a.appointment_id, "cancelled");
-                                }}>
-                                Cancel
+                              <button className="btn-danger-outline btn-sm"
+                                onClick={() => cancelAppointment(a)}>
+                                Cancel appointment
                               </button>
                             )}
                           </div>

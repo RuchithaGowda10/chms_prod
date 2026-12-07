@@ -1,5 +1,6 @@
 /** components/history/VisitHistoryView.jsx */
 import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
+import { toast } from "react-toastify";
 import { formatDate } from "../../utils/dates";
 import AppointmentTimingTag from "../common/AppointmentTimingTag";
 import { useState, useEffect, useCallback } from "react";
@@ -176,7 +177,7 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
       else if (win) win.close();
     } catch (err) {
       if (win) win.close();
-      window.alert(err?.message || err?.data?.message || "Could not open the document.");
+      toast.error(err?.message || err?.data?.message || "Could not open the document.");
     }
   }
 
@@ -186,9 +187,9 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
       const res = await apiClient.get(url || API_ENDPOINTS.PATIENTS.DOCUMENT(docId), { params: { download: 1 } });
       const doc = res.data?.data || res.data;
       if (doc?.file_data) downloadFile(doc.file_data, doc.file_name || "document.pdf");
-      else window.alert("Could not download the document.");
+      else toast.error("Could not download the document.");
     } catch (err) {
-      window.alert(err?.message || err?.data?.message || "Could not download the document.");
+      toast.error(err?.message || err?.data?.message || "Could not download the document.");
     }
   }
 

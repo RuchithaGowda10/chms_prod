@@ -29,9 +29,8 @@ export default function ConfirmDialog({ title, subtitle, message, rows = [], con
         </ul>
       )}
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 18 }}>
-        <button type="button" className="btn-outline" style={{ padding: "9px 20px" }} onClick={onCancel} disabled={busy}>{cancelLabel}</button>
-        <button type="button" className="btn-primary" autoFocus disabled={busy} onClick={onConfirm}
-          style={{ padding: "9px 22px", fontWeight: 700, ...(danger ? { background: "var(--color-error)" } : null) }}>{confirmLabel}</button>
+        {cancelLabel && <button type="button" className="btn-outline" onClick={onCancel} disabled={busy} autoFocus={danger}>{cancelLabel}</button>}
+        <button type="button" className={danger ? "btn-danger" : "btn-primary"} autoFocus={!danger} disabled={busy} aria-busy={busy} onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </Modal>
   );
