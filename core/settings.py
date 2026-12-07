@@ -373,14 +373,15 @@ if PRODUCTION:
     }
 else:
     CORS_ALLOW_ALL_ORIGINS = True
-    DATABASES["default"]["CONN_MAX_AGE"] = 0
-    HOSPITAL_DB_CONFIG_TEMPLATE["CONN_MAX_AGE"] = 0
+    # Development keeps database connections open for a minute too: opening two connections on every request made each request slow.
+    # Every SQL statement is printed only when asked for (SQL_DEBUG=1 in .env): printing hundreds per page made pages take seconds to load.
+    SQL_DEBUG = os.environ.get("SQL_DEBUG", "").lower() in ("1", "true", "yes")
     LOGGING = {
         "version": 1,
         "disable_existing_loggers": False,
         "handlers": {"console": {"class": "logging.StreamHandler"}},
         "loggers": {
-            "django.db.backends": {"handlers": ["console"], "level": "DEBUG" if DEBUG else "WARNING"},
+            "django.db.backends": {"handlers": ["console"], "level": "DEBUG" if DEBUG and SQL_DEBUG else "WARNING"},
             "apps": {"handlers": ["console"], "level": "DEBUG", "propagate": False},
         },
     }
