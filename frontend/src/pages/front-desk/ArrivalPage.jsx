@@ -2,6 +2,7 @@
  *  The patient, the visit (an appointment with its queue token), the invoice and the payment stay separate records; this page only walks the desk through them.
  *  Progress is kept in the browser tab, so an interrupted arrival can be picked up again. */
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { formatDate } from "../../utils/dates";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import PaginationControls from "../../components/common/PaginationControls";
 import ServicePicker from "../../components/front-desk/ServicePicker";
@@ -222,7 +223,7 @@ function SearchStep({ initialQuery, nudge, onSelect, onRegister }) {
               <span className="arv-avatar" aria-hidden="true">{initialsOf(p.full_name)}</span>
               <div className="arv-match-main">
                 <div className="arv-match-name">{p.full_name}</div>
-                <div className="arv-match-meta">{[p.uhid, p.gender, p.date_of_birth ? `DOB ${p.date_of_birth}` : "", p.mobile].filter(Boolean).join(" · ")}</div>
+                <div className="arv-match-meta">{[p.uhid, p.gender, p.date_of_birth ? `Born ${formatDate(p.date_of_birth)}` : "", p.mobile].filter(Boolean).join(" · ")}</div>
                 {p.is_dependent && <div className="arv-match-meta">Family member{p.guardian_name ? ` of ${p.guardian_name}` : ""}</div>}
               </div>
               <span className="arv-pill warn">Possible match</span>
@@ -261,7 +262,7 @@ function SearchStep({ initialQuery, nudge, onSelect, onRegister }) {
                   <span className="arv-avatar" aria-hidden="true">{initialsOf(m.full_name)}</span>
                   <div className="arv-match-main">
                     <div className="arv-match-name">{m.full_name}</div>
-                    <div className="arv-match-meta" style={{ textTransform: "capitalize" }}>{[m.relationship, m.date_of_birth ? `DOB ${m.date_of_birth}` : ""].filter(Boolean).join(" · ")}</div>
+                    <div className="arv-match-meta" style={{ textTransform: "capitalize" }}>{[m.relationship, m.date_of_birth ? `Born ${formatDate(m.date_of_birth)}` : ""].filter(Boolean).join(" · ")}</div>
                   </div>
                   {m.already_registered_here ? (
                     <button type="button" className="btn-primary arv-btn" onClick={() => setQ(m.full_name)}>Already here: find</button>
@@ -1008,7 +1009,7 @@ function ConfirmStep({ patient, appointment, invoice, onFinish, onAnother }) {
             <h2 style={{ fontSize: 20 }}>Patient successfully checked in</h2>
             <p className="arv-sub">{[patient.full_name, patient.uhid].filter(Boolean).join(" · ")}</p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-              <span className="arv-pill ok">{later ? `Visit booked for ${appointment.scheduled_date}` : "Visit created"}</span>
+              <span className="arv-pill ok">{later ? `Visit booked for ${formatDate(appointment.scheduled_date)}` : "Visit created"}</span>
               <span className={`arv-pill ${payment.cls}`}>{payment.label}</span>
               <span className="arv-pill info">{later ? "Check in on the day" : "Waiting for vitals"}</span>
             </div>

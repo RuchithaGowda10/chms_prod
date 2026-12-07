@@ -1,6 +1,6 @@
 /** pages/doctor/QueuePage.jsx */
 
-import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
+import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS, APPOINTMENT_TYPE_LABEL } from "../../constants/appointmentStatus";
 import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { useNavigate }      from "react-router-dom";
@@ -162,18 +162,25 @@ export default function DoctorQueuePage() {
     }
   }, [navigate, toastApiError]);
 
+  // Today's patients are the table above, so this list starts tomorrow.
+  const laterGroups = [
+    { key: "tomorrow", label: "Tomorrow",  items: grouped.tomorrow },
+    { key: "thisWeek", label: "This week", items: grouped.thisWeek },
+    { key: "later",    label: "Later",     items: grouped.later },
+  ].filter(g => g.items.length > 0);
+
   return (
     <AppShell>
       <PageShell title="Today's queue" description="The patients waiting to see you today, in token order. Press Start to begin a consultation.">
 
         {/* Stats row */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 14, marginBottom: 24 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 24 }}>
           {[
-            { label: "Total Today",  value: total,               dot: "dot-label--green" },
-            { label: "Waiting",      value: waiting,             dot: "dot-label--gold" },
-            { label: "Vitals Done",  value: vitalsReady,         dot: "dot-label--green" },
-            { label: "In Progress",  value: inProgress,          dot: "dot-label--blue" },
-            { label: "Completed",    value: done,                dot: "dot-label--green" },
+            { label: "Booked today",        value: total,       dot: "dot-label--green" },
+            { label: "Waiting for vitals",  value: waiting,     dot: "dot-label--gold" },
+            { label: "Ready to see",        value: vitalsReady, dot: "dot-label--green" },
+            { label: "With you now",        value: inProgress,  dot: "dot-label--blue" },
+            { label: "Seen",                value: done,        dot: "dot-label--green" },
           ].map(({ label, value, dot }) => (
             <div key={label} className="card" style={{ padding: "16px 18px" }}>
               <div className={`dot-label ${dot}`} style={{ marginBottom: 8 }}>{label}</div>
@@ -190,18 +197,16 @@ export default function DoctorQueuePage() {
             display: "flex", alignItems: "center", justifyContent: "space-between",
             padding: "14px 20px", borderBottom: "1px solid var(--color-border)", flexWrap: "wrap", gap: 10,
           }}>
-            <span style={{ fontWeight: 700, fontSize: 14 }}>Queue — {TODAY}</span>
+            <h2 style={{ fontWeight: 700, fontSize: 15, margin: 0 }}>Patients for today <span style={{ fontWeight: 500, color: "var(--color-text-muted)" }}>· {formatDateLabel(TODAY)}</span></h2>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <BranchSwitcher branches={branches} activeBranchId={activeBranchId} onChange={setActiveBranchId} />
               <button
-                className={hasActiveTodayFilters ? "btn-primary" : "btn-outline"}
-                style={{ fontSize: 12, padding: "5px 14px", display: "flex", alignItems: "center", gap: 6 }}
-                onClick={() => setShowTodayFilters(v => !v)}
+                className={`${hasActiveTodayFilters ? "btn-primary" : "btn-outline"} btn-sm`}
+                onClick={() => setShowTodayFilters(v => !v)} aria-expanded={showTodayFilters}
               >
-                <Filter size={13} /> Filters{hasActiveTodayFilters ? " •" : ""}
+                <Filter size={13} aria-hidden="true" /> {hasActiveTodayFilters ? "Filters on" : "Filter"}
               </button>
-              <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px" }}
-                onClick={refetch}>Refresh</button>
+              <button className="btn-outline btn-sm" onClick={refetch}>Refresh</button>
             </div>
           </div>
 
@@ -220,11 +225,6 @@ export default function DoctorQueuePage() {
                 <select className="form-input" style={{ appearance: "auto" }} value={todayStatusFilter} onChange={e => setTodayStatusFilter(e.target.value)}>
                   <option value="">All statuses</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  <option value="vitals_done">Vitals Done</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="done">Done</option>
-                  <option value="cancelled">Cancelled</option>
-                  <option value="no_show">No Show</option>
                 </select>
               </div>
               <div>
@@ -252,9 +252,9 @@ export default function DoctorQueuePage() {
           ) : appointments.length === 0 ? (
             <div style={{ padding: 48, textAlign: "center" }}>
               <Building2 size={36} style={{ color: "var(--color-text-muted)", marginBottom: 12 }} />
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>No patients in queue today</div>
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>{hasActiveTodayFilters ? "No patients match these filters" : "No patients booked with you today"}</div>
               <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-                Appointments booked by front desk will appear here.
+                {hasActiveTodayFilters ? "Clear the filters to see everyone." : "When the front desk books a patient with you for today, they appear here."}
               </div>
             </div>
           ) : (
@@ -265,10 +265,9 @@ export default function DoctorQueuePage() {
                   <th>Patient</th>
                   <th>UHID</th>
                   <th>Time</th>
-                  <th>Chief Complaint</th>
-                  <th>Type</th>
+                  <th>Chief complaint</th>
                   <th>Status</th>
-                  <th style={{ width: 160 }}>Action</th>
+                  <th style={{ width: 200 }}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -290,8 +289,10 @@ export default function DoctorQueuePage() {
                         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                           <div style={{ fontWeight: 600, fontSize: 13 }}>{appt.patient_name || "—"}</div>
                           <DependentBadge patient={appt} />
+                          {appt.appointment_type && appt.appointment_type !== "opd" && (
+                            <span className={`badge ${appt.appointment_type === "emergency" ? "badge--error" : "badge--info"}`}>{APPOINTMENT_TYPE_LABEL[appt.appointment_type] || appt.appointment_type}</span>
+                          )}
                         </div>
-                        <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{appt.patient_awpid || ""}</div>
                       </td>
                       <td style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
                         {appt.patient_uhid || "—"}
@@ -307,42 +308,35 @@ export default function DoctorQueuePage() {
                       <td style={{ fontSize: 12, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {appt.chief_complaint || <span style={{ color: "var(--color-text-muted)" }}>—</span>}
                       </td>
-                      <td>
-                        <span style={{ fontSize: 11, textTransform: "capitalize" }}>
-                          {appt.appointment_type || "opd"}
-                        </span>
-                      </td>
                       <td><div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}><StatusBadge status={appt.status} /><AppointmentTimingTag appt={appt} /></div></td>
                       <td>
                         <div style={{ display: "flex", gap: 6 }}>
                           {["scheduled", "waiting", "vitals_done"].includes(appt.status) && (
                             <button
-                              className="btn-primary"
-                              style={{ fontSize: 11, padding: "5px 12px" }}
-                              disabled={busy}
+                              className="btn-primary btn-sm"
+                              disabled={busy} aria-busy={busy}
                               onClick={() => startEncounter(appt)}
                             >
-                              {busy ? "…" : "▶ Start"}
+                              {busy ? "Starting…" : "Start consultation"}
                             </button>
                           )}
                           {appt.status === "in_progress" && (
                             <button
-                              className="btn-primary"
-                              style={{ fontSize: 11, padding: "5px 12px" }}
+                              className="btn-primary btn-sm"
                               disabled={busy}
                               onClick={() => navigate(`/doctor/encounter/${appt.encounter?.opd_encounter_id || appt.appointment_id}`)}
                             >
-                              Open Notes
+                              Continue consultation
                             </button>
                           )}
                           {appt.status === "scheduled" && (
                             <button
-                              className="btn-outline"
-                              style={{ fontSize: 11, padding: "5px 12px" }}
+                              className="btn-outline btn-sm"
                               disabled={busy}
                               onClick={() => moveStatus(appt.appointment_id, "waiting")}
+                              title="The patient has arrived and is waiting"
                             >
-                              Check In
+                              Mark arrived
                             </button>
                           )}
                         </div>
@@ -386,18 +380,17 @@ export default function DoctorQueuePage() {
             padding: "14px 20px", borderBottom: "1px solid var(--color-border)", flexWrap: "wrap", gap: 10,
           }}>
             <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 14 }}>
-              <CalendarDays size={16} style={{ color: "var(--color-primary)" }} />
-              My upcoming schedule
+              <CalendarDays size={16} style={{ color: "var(--color-primary)" }} aria-hidden="true" />
+              Coming up after today
             </span>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <button
-                className={hasActiveFilters ? "btn-primary" : "btn-outline"}
-                style={{ fontSize: 12, padding: "5px 14px", display: "flex", alignItems: "center", gap: 6 }}
-                onClick={() => setShowFilters(v => !v)}
+                className={`${hasActiveFilters ? "btn-primary" : "btn-outline"} btn-sm`}
+                onClick={() => setShowFilters(v => !v)} aria-expanded={showFilters}
               >
-                <Filter size={13} /> Filters{hasActiveFilters ? " •" : ""}
+                <Filter size={13} aria-hidden="true" /> {hasActiveFilters ? "Filters on" : "Filter"}
               </button>
-              <button className="btn-outline" style={{ fontSize: 12, padding: "5px 14px" }} onClick={refetchUpcoming}>Refresh</button>
+              <button className="btn-outline btn-sm" onClick={refetchUpcoming}>Refresh</button>
             </div>
           </div>
 
@@ -419,11 +412,6 @@ export default function DoctorQueuePage() {
                 <select className="form-input" style={{ appearance: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                   <option value="">All (except cancelled/no-show)</option>
                   {APPOINTMENT_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  <option value="vitals_done">Vitals Done</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="done">Done</option>
-                  <option value="cancelled">Cancelled</option>
-                  <option value="no_show">No Show</option>
                 </select>
               </div>
               <div>
@@ -451,17 +439,12 @@ export default function DoctorQueuePage() {
 
           {upcomingLoading ? (
             <div style={{ padding: 32, textAlign: "center", color: "var(--color-text-muted)" }}>Loading schedule…</div>
-          ) : upcomingList.length === 0 ? (
+          ) : laterGroups.length === 0 ? (
             <div style={{ padding: 40, textAlign: "center", color: "var(--color-text-muted)", fontSize: 13 }}>
-              Nothing upcoming{hasActiveFilters ? " matches these filters." : "."}
+              {hasActiveFilters ? "Nothing after today matches these filters." : "Nothing booked with you after today."}
             </div>
           ) : (
-            [
-              { key: "today",    label: "Today",       items: grouped.today },
-              { key: "tomorrow", label: "Tomorrow",    items: grouped.tomorrow },
-              { key: "thisWeek", label: "This week",   items: grouped.thisWeek },
-              { key: "later",    label: "Later",       items: grouped.later },
-            ].filter(g => g.items.length > 0).map(group => (
+            laterGroups.map(group => (
               <div key={group.key}>
                 <div style={{
                   padding: "9px 20px", fontSize: 11, fontWeight: 700, letterSpacing: "0.05em",

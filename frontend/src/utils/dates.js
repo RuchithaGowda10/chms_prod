@@ -19,6 +19,14 @@ export function formatDateLabel(dateStr) {
   return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 }
 
+/** A date as people read it: "7 Dec 2026". Takes "YYYY-MM-DD" or a full ISO time; empty -> "—". */
+export function formatDate(value) {
+  if (!value) return "—";
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(value + "T00:00:00") : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
 export function formatDateTime(iso) {
   if (!iso) return "—";
   return new Date(iso).toLocaleString();

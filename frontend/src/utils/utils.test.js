@@ -155,3 +155,10 @@ test("every theme gives readable white text on buttons and the menu, and readabl
     assert.ok(contrast(v["--color-text-muted"], "#FFFFFF") >= 4.5, `${t.id}: muted text on white`);
   }
 });
+
+test("formatDate shows a date as people read it, and never a raw code", async () => {
+  const { formatDate } = await import("./dates.js");
+  assert.equal(formatDate("2026-12-09"), new Date("2026-12-09T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
+  assert.equal(formatDate(""), "—");
+  assert.equal(formatDate(null), "—");
+});

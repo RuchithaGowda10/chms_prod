@@ -1,5 +1,6 @@
 /** components/history/VisitHistoryView.jsx */
 import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
+import { formatDate } from "../../utils/dates";
 import AppointmentTimingTag from "../common/AppointmentTimingTag";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
@@ -84,7 +85,7 @@ function HistoryTable({ rows, role, navigate, docActions, tableClass }) {
                 </div>
               )}
             </td>
-            <td style={{ fontSize: 12 }}>{r.scheduled_date}</td>
+            <td style={{ fontSize: 12, whiteSpace: "nowrap" }}>{formatDate(r.scheduled_date)}</td>
             <td style={{ fontSize: 12 }}>{r.scheduled_time ? r.scheduled_time.slice(0, 5) : "—"}</td>
             {role !== "doctor" && <td style={{ fontSize: 12 }}>{r.doctor_name || "—"}</td>}
             <td style={{ fontSize: 12, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

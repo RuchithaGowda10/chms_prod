@@ -53,7 +53,9 @@ export function PatientLine({ patient }) {
   return <span><b>{patient.name}</b> <span className="ipd-muted">· {patient.uhid}{patient.gender ? ` · ${patient.gender}` : ""}</span></span>;
 }
 
-export const labelOf = (list, value) => (list || []).find(o => o.value === value)?.label || value || "—";
+/** The label for a stored value; an unknown value is shown as words ("day_care" -> "Day care"), never as a raw code. */
+export const humanize = (value) => { const t = String(value ?? "").replace(/_/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : "—"; };
+export const labelOf = (list, value) => (list || []).find(o => o.value === value)?.label || (value ? humanize(value) : "—");
 export const money = (v) => v == null ? "—" : `₹${Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function openPdf(base64, fileName) {

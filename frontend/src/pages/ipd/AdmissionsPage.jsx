@@ -15,8 +15,13 @@ import { PatientLine, StayBadge, Tabs, labelOf, useIpdOptions, useIpdRole } from
 const VIEWS = [
   { value: "RQ", label: "Requests" },
   { value: "AD,DI", label: "In hospital" },
-  { value: "DC,CN", label: "Discharged" },
+  { value: "DC,CN", label: "Discharged or cancelled" },
 ];
+const EMPTY = {
+  RQ: "No admission requests waiting. When a doctor asks for a patient to be admitted, the request appears here.",
+  "AD,DI": "No patients are in hospital right now.",
+  "DC,CN": "No discharged or cancelled stays yet.",
+};
 
 export default function AdmissionsPage() {
   const role = useIpdRole();
@@ -45,29 +50,34 @@ export default function AdmissionsPage() {
         action={role.doctorOnly && <button className="btn-primary" onClick={() => setDialog({ kind: "request" })}><ClipboardPlus size={15} /> Request admission</button>}>
         <Tabs tabs={VIEWS} value={view} onChange={setView} />
         <div className="ipd-toolbar">
-          <input className="form-input" placeholder="IP number or UHID" value={q} onChange={e => setQ(e.target.value)} />
+          <input className="form-input" type="search" placeholder="Search by IP number or UHID" aria-label="Search by IP number or UHID" value={q} onChange={e => setQ(e.target.value)} />
           {(role.doctorOnly || role.nurseOnly) && (
             <label className="ipd-muted"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} /> {role.doctorOnly ? "My patients only" : "My ward only"}</label>
           )}
         </div>
         <div className="card" style={{ padding: 0, overflowX: "auto" }}>
           <table className="data-table">
-            <thead><tr><th>Patient</th><th>IP No.</th><th>Status</th><th>Bed</th><th>Department / Doctor</th><th>Type</th><th>{view === "RQ" ? "Requested" : "Admitted"}</th><th /></tr></thead>
+            <thead><tr><th>Patient</th><th>IP no.</th><th>Status</th><th>Bed</th><th>Department &amp; doctor</th><th>Admission type</th><th>{view === "RQ" ? "Requested" : "Admitted"}</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
-              {rows?.length === 0 && <tr><td colSpan={8} className="ipd-muted">Nothing here.</td></tr>}
+              {rows == null && <tr><td colSpan={8} className="ipd-muted" style={{ textAlign: "center", padding: 32 }}>Loading…</td></tr>}
+              {rows?.length === 0 && <tr><td colSpan={8} className="ipd-muted" style={{ textAlign: "center", padding: 32 }}>{q ? `No stay matches "${q}".` : EMPTY[view] || "No stays here."}</td></tr>}
               {(rows || []).map(a => (
                 <tr key={a.admission_id}>
                   <td><Link to={ROUTES.IPD.STAY(a.admission_id)}><PatientLine patient={a.patient} /></Link>{a.is_readmission && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Re-admission</span>}{a.is_mlc && <span className="badge badge--error" style={{ marginLeft: 6 }}>MLC</span>}</td>
-                  <td>{a.admission_number || "—"}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{a.admission_number || "—"}</td>
                   <td><StayBadge status={a.status} awaitingBed={a.awaiting_bed} /></td>
                   <td>{a.bed?.label || "—"}</td>
                   <td>{a.department}<div className="ipd-muted">Dr. {a.attending_doctor}</div></td>
                   <td>{labelOf(options?.lists?.admission_type, a.admission_type)}</td>
                   <td>{fmtDateTime(view === "RQ" ? a.requested_at : a.admitted_at)}</td>
                   <td style={{ whiteSpace: "nowrap" }}>
-                    {a.status === "RQ" && role.isDesk && <button className="btn-primary ipd-btn-sm" onClick={() => setDialog({ kind: "admit", stay: a })}>Admit</button>}{" "}
-                    {["RQ", "AD"].includes(a.status) && (role.isDesk || role.isDoctor) && <button className="btn-outline ipd-btn-sm" onClick={() => setDialog({ kind: "cancel", stay: a })}>Cancel</button>}{" "}
-                    <Link className="btn-outline ipd-btn-sm" to={ROUTES.IPD.STAY(a.admission_id)}>Open</Link>
+                    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                      {a.status === "RQ" && role.isDesk && <button className="btn-primary btn-sm" onClick={() => setDialog({ kind: "admit", stay: a })}>Admit</button>}
+                      <Link className="btn-outline btn-sm" to={ROUTES.IPD.STAY(a.admission_id)} aria-label={`Open ${a.patient?.name || "the"} stay`}>Open</Link>
+                      {["RQ", "AD"].includes(a.status) && (role.isDesk || role.isDoctor) && (
+                        <button className="btn-danger-outline btn-sm" onClick={() => setDialog({ kind: "cancel", stay: a })}>{a.status === "RQ" ? "Cancel request" : "Cancel stay"}</button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

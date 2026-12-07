@@ -1,6 +1,7 @@
 /** pages/ipd/StayPage.jsx — one stay: who, where and why, the actions its status allows (bed, department, discharge), and the ward's work in tabs:
  *  notes, readings, medicines (orders, chart, issues), procedures, the running bill and the discharge. */
 import { useCallback, useEffect, useState } from "react";
+import { formatDate } from "../../utils/dates";
 import { Link, useParams } from "react-router-dom";
 import { ArrowRightLeft, BedDouble, LogOut } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
@@ -56,7 +57,7 @@ export default function StayPage() {
               <span>{labelOf(options?.lists?.admission_type, stay.admission_type)} · from {labelOf(options?.lists?.admission_source, stay.admission_source)}</span>
               <span>Admitted {fmtDateTime(stay.admitted_at)}</span>
               {stay.discharged_at && <span>Discharged {fmtDateTime(stay.discharged_at)} ({labelOf(options?.discharge_types, stay.discharge_type)})</span>}
-              {stay.expected_discharge_date && open && <span>Expected discharge {stay.expected_discharge_date}</span>}
+              {stay.expected_discharge_date && open && <span>Expected discharge {formatDate(stay.expected_discharge_date)}</span>}
               {stay.attendant_name && <span>Attendant {stay.attendant_name} {stay.attendant_phone}</span>}
             </div>
             <p style={{ margin: "8px 0 0", fontSize: 14 }}>{stay.reason}</p>

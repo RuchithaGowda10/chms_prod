@@ -1,4 +1,5 @@
 import DependentBadge from "../../../components/common/DependentBadge";
+import { formatDate } from "../../../utils/dates";
 import { User, Cake, CalendarClock, Stethoscope, Activity } from "lucide-react";
 import { formatYearsMonths } from "../../../utils/age";
 
@@ -22,7 +23,7 @@ export function ClinicalSummaryHeader({ enc, history, activeProblems, vitals, is
               </span>
             )}
             <span>· UHID: {enc.patient_uhid || "—"}</span>
-            <span>· {enc.encounter_date}</span>
+            <span>· {formatDate(enc.encounter_date)}</span>
             {enc.patient_last_visit && (
               <span style={{ display: "flex", alignItems: "center", gap: 3 }}>
                 <CalendarClock size={12} /> Last visit {new Date(enc.patient_last_visit).toLocaleDateString("en-IN")}

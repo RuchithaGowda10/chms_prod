@@ -3,11 +3,11 @@
 export const APPOINTMENT_STATUS_LABEL = {
   scheduled:   "Scheduled",
   waiting:     "Waiting",
-  vitals_done: "Vitals Done",
-  in_progress: "In Progress",
+  vitals_done: "Vitals done",
+  in_progress: "In consultation",
   done:        "Completed",
   cancelled:   "Cancelled",
-  no_show:     "No Show",
+  no_show:     "Did not come",
 };
 
 /** Label for a stored status value (an unknown value is shown readably rather than hidden). */
@@ -17,4 +17,7 @@ export function appointmentStatusLabel(status) {
 }
 
 /** [{ value, label }] in lifecycle order, for status filters. */
+/** What each appointment type is called on screen. */
+export const APPOINTMENT_TYPE_LABEL = { opd: "OPD visit", followup: "Follow-up", emergency: "Emergency" };
+
 export const APPOINTMENT_STATUS_OPTIONS = Object.entries(APPOINTMENT_STATUS_LABEL).map(([value, label]) => ({ value, label }));
