@@ -31,12 +31,24 @@ export function useIpdRole() {
   };
 }
 
-export function Tabs({ tabs, value, onChange }) {
+/** Tabs with the keyboard pattern screen readers expect: Left/Right/Home/End move between tabs; only the chosen tab is in the Tab order.
+ *  The page wraps the chosen tab's content in <div role="tabpanel" id={`${idBase}-panel`} aria-labelledby={`${idBase}-${value}`}>. */
+export function Tabs({ tabs, value, onChange, label, idBase = "tabs" }) {
+  function onKey(e) {
+    const i = tabs.findIndex(t => t.value === value);
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    onChange(next.value);
+    document.getElementById(`${idBase}-${next.value}`)?.focus();
+  }
   return (
-    <div className="ipd-tabs" role="tablist">
+    <div className="ipd-tabs" role="tablist" aria-label={label} onKeyDown={onKey}>
       {tabs.map(t => (
-        <button key={t.value} type="button" role="tab" className="ipd-tab" aria-selected={value === t.value} onClick={() => onChange(t.value)}>
-          {t.label}{t.count != null ? ` (${t.count})` : ""}
+        <button key={t.value} id={`${idBase}-${t.value}`} type="button" role="tab" className="ipd-tab" aria-selected={value === t.value}
+                aria-controls={`${idBase}-panel`} tabIndex={value === t.value ? 0 : -1} onClick={() => onChange(t.value)}>
+          {t.label}{t.count != null ? <span className="ipd-tab-count">{t.count}</span> : null}
         </button>
       ))}
     </div>

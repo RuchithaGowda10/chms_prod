@@ -1,4 +1,5 @@
 import { useApi } from "../../../hooks/useApi";
+import { askReason } from "../../../components/common/ConfirmHost";
 import API_ENDPOINTS from "../../../config/api.config";
 import { useToast } from "../../../hooks/useToast";
 import { useState } from "react";
@@ -83,10 +84,11 @@ export function HistorySidebar({ patientPk, patientUhid, history, isLoading, ope
     }
   }
 
-  // Quick, low-friction "not required" action — window.prompt for an
+  // Quick "not required" action, with an optional reason
   async function declineVaccination(v) {
     if (!patientPk) return;
-    const reason = window.prompt("Reason (optional) — why isn't this vaccine required for this patient?", v.reason || "");
+    const reason = await askReason({ title: `Mark ${v.vaccine_name} as not required?`, message: "It stops showing as due for this patient.",
+      label: "Why it is not required", required: false, confirmLabel: "Mark not required" });
     if (reason === null) return; // cancelled
     setDecliningId(v.record_id ?? v.vaccine_name);
     try {

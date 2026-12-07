@@ -61,3 +61,81 @@ a.ipd-bed:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(
 .ipd-checklist { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
 .ipd-section-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--color-primary); margin: 18px 0 8px; }
 @media (max-width: 720px) { .ipd-head { grid-template-columns: 1fr; } .ipd-actions { justify-content: flex-start; } }
+/* Theatre list */
+.ipd-daypick { display: flex; align-items: center; gap: 6px; }
+.ipd-daypick .form-input { max-width: 170px; }
+.ipd-day-title { font-size: 17px; margin: 0 0 10px; }
+.ipd-day-title small { font-weight: 400; font-size: 14px; color: var(--color-text-muted); }
+.ipd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.ipd-chip { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text-secondary); cursor: pointer; }
+.ipd-chip.is-on { background: var(--color-primary-light); border-color: var(--color-primary); color: var(--color-primary-text, var(--color-primary)); font-weight: 600; }
+.ipd-proc { border-left: 4px solid var(--color-info); padding: 12px 14px; }
+.ipd-proc--PR { border-left-color: var(--color-warning); }
+.ipd-proc--DN { border-left-color: var(--color-success); }
+.ipd-proc--CN { border-left-color: var(--color-border-strong); opacity: .75; }
+.ipd-proc-head { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; }
+.ipd-proc-time { font-weight: 700; font-size: 15px; min-width: 64px; }
+.ipd-proc-title { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 14.5px; }
+.ipd-proc .ipd-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--color-text-secondary); margin-top: 4px; }
+.ipd-proc-side { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.ipd-proc-body { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--color-border); }
+.ipd-fieldset { border: 0; padding: 0; margin: 0 0 8px; min-width: 0; }
+.ipd-fieldset legend { padding: 0; }
+.ipd-check { display: flex; gap: 6px; align-items: center; min-height: 32px; }
+.ipd-span2 { grid-column: span 2; }
+.ipd-proc-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 10px; }
+.ipd-ok { color: var(--color-success); font-weight: 600; }
+.ipd-warn { color: var(--color-warning); font-weight: 600; font-size: 13px; }
+@media (max-width: 640px) {
+  .ipd-proc-head { grid-template-columns: 1fr; gap: 6px; }
+  .ipd-proc-side { justify-content: flex-start; }
+  .ipd-span2 { grid-column: 1 / -1; }
+}
+.ipd-proc .badge, .ipd-bed-state { text-transform: none; }
+.ipd-tab-count { margin-left: 6px; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--color-border); color: var(--color-text-secondary); }
+/* Stay page: patient banner */
+.ipd-banner { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; margin-bottom: 16px; padding: 16px 18px; }
+.ipd-banner-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ipd-banner-tags .badge { text-transform: none; }
+.ipd-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 18px; margin: 0; }
+.ipd-facts div { min-width: 0; }
+.ipd-facts dt { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--color-text-muted); }
+.ipd-facts dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.ipd-reason { margin: 12px 0 0; font-size: 14px; padding-top: 10px; border-top: 1px solid var(--color-border); }
+.ipd-reason b { font-weight: 600; color: var(--color-text-secondary); }
+.ipd-next { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px; border-radius: 12px; font-size: 14px;
+  background: var(--color-warning-light); border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent); }
+@media (max-width: 720px) { .ipd-banner { grid-template-columns: 1fr; } }
+/* Stay tabs */
+.ipd-compose { margin-bottom: 14px; }
+.ipd-card-title { font-size: 15px; margin: 0 0 10px; }
+.ipd-inline-label { font-size: 13px; font-weight: 600; color: var(--color-text-secondary); }
+.ipd-block-label { display: block; font-size: 12.5px; font-weight: 600; margin: 8px 0 4px; }
+.ipd-full { width: 100%; }
+.ipd-row-end { display: flex; flex-wrap: wrap; gap: 8px 10px; justify-content: flex-end; align-items: center; margin-top: 10px; }
+.ipd-push { margin-left: auto; }
+.ipd-gap-l { margin-left: 6px; }
+.ipd-gap-t { margin-top: 14px; }
+.ipd-nowrap { white-space: nowrap; }
+.ipd-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ipd-hint { margin: -4px 0 8px; font-size: 12.5px; }
+.ipd-note-sec { margin: 4px 0; }
+.ipd-void-why { color: var(--color-error); }
+.ipd-item--void p { text-decoration: line-through; }
+.ipd-item--void { text-decoration: none; }
+.ipd-row-void td { opacity: .55; text-decoration: line-through; }
+.ipd-row-dim td { color: var(--color-text-muted); }
+.ipd-table-card { padding: 0; overflow-x: auto; }
+.ipd-radios { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.ipd-picklist { max-height: 240px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: 10px; padding: 6px 10px; margin: 0 0 12px; }
+.ipd-span3 { grid-column: span 3; }
+.ipd-repeat { margin-bottom: 6px; }
+.ipd-suggest { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ipd-sec-head { display: flex; gap: 8px; align-items: center; }
+.ipd-sec-head label { cursor: pointer; }
+.ipd-totals { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.ipd-totals > div { display: grid; padding: 10px 16px; border-radius: 12px; background: var(--color-surface); border: 1px solid var(--color-border); min-width: 140px; }
+.ipd-totals span { font-size: 12.5px; color: var(--color-text-muted); }
+.ipd-totals b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ipd-totals .is-due { border-color: var(--color-warning); background: var(--color-warning-light); }
+@media (max-width: 640px) { .ipd-span3 { grid-column: 1 / -1; } .ipd-push { margin-left: 0; } }

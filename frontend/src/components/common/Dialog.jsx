@@ -5,7 +5,7 @@
  *    <Section title="Contact" hint="Shown on printed documents.">…fields…</Section>
  *    <Field label="Phone" hint="10 digits" error="…" required>…the input…</Field>
  */
-import { useEffect, useId, useRef } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 import "../../styles/admin-ui.css";
 
@@ -63,14 +63,25 @@ export function Section({ title, hint, children }) {
 }
 
 /** One labelled field. `wide` makes it take the whole row. The input itself is the child, so any control works. */
+/** Tie the label (and the hint or error) to a single input, select or textarea child, so screen readers announce them. */
+const FIELD_TAGS = new Set(["input", "select", "textarea"]);
+function linkTo(child, id, describedBy, invalid) {
+  if (!isValidElement(child) || !FIELD_TAGS.has(child.type)) return child;
+  return cloneElement(child, {
+    id: child.props.id || id,
+    "aria-describedby": child.props["aria-describedby"] || describedBy,
+    "aria-invalid": invalid || child.props["aria-invalid"] || undefined,
+  });
+}
+
 export function Field({ label, hint, error, required, wide, htmlFor, children }) {
   const id = useId();
   const forId = htmlFor || id;
   return (
     <div className={`ad-field${wide ? " ad-field--wide" : ""}${error ? " ad-field--error" : ""}`}>
       <label htmlFor={forId}>{label}{required && <span className="ad-req" aria-hidden="true"> *</span>}</label>
-      {typeof children === "function" ? children(forId) : children}
-      {error ? <small role="alert" className="ad-error">{error}</small> : hint ? <small className="ad-hint">{hint}</small> : null}
+      {typeof children === "function" ? children(forId) : linkTo(children, forId, error ? `${forId}-msg` : hint ? `${forId}-msg` : undefined, !!error)}
+      {error ? <small id={`${forId}-msg`} role="alert" className="ad-error">{error}</small> : hint ? <small id={`${forId}-msg`} className="ad-hint">{hint}</small> : null}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 /** pages/hospital-admin/RoomsPage.jsx */
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { Link } from "react-router-dom";
+import { ROUTES } from "../../config/routes.config";
+import { ipdApi } from "../../api/ipd";
 import { askConfirm } from "../../components/common/ConfirmHost";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
@@ -336,7 +339,7 @@ function RoomForm({ branches, floors, roomTypes, departments, initial, onSave, o
   );
 }
 
-function RoomsTable({ rooms, roomTypes, onEdit, onDeactivate }) {
+function RoomsTable({ rooms, roomTypes, bedsByRoom, onEdit, onDeactivate }) {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState("active");
@@ -390,6 +393,7 @@ function RoomsTable({ rooms, roomTypes, onEdit, onDeactivate }) {
                     <div className="rm-meta">
                       <Pill label={meta.label} bg={meta.bg} text={meta.text} />
                       {room.department_name && <span>{room.department_name}</span>}
+                      {bedsByRoom && <span>{bedsByRoom[room.room_id] ? `${bedsByRoom[room.room_id]} bed${bedsByRoom[room.room_id] === 1 ? "" : "s"}` : "No beds"}</span>}
                       {!room.is_active && <span className="rm-off">Inactive</span>}
                     </div>
                   </div>
@@ -435,7 +439,8 @@ export default function RoomsPage() {
   const branches = useMemo(() => branchData || [], [branchData]);
 
   useEffect(() => {
-    if (!branchId && branches.length) setBranchId(String(branches[0].branch_id));
+    // the main branch (the first one made) is where most rooms are; open on it, not on whichever branch the list puts first
+    if (!branchId && branches.length) setBranchId(String([...branches].sort((a, b) => Number(a.branch_id) - Number(b.branch_id))[0].branch_id));
   }, [branches, branchId]);
 
   // Branch switch resets whichever floor was selected for the old branch —
@@ -462,6 +467,14 @@ export default function RoomsPage() {
       setRooms(roomRes.data || []);
     } catch { setRooms([]); }
     finally { setLoadingRooms(false); }
+  }, [branchId]);
+
+  const [bedsByRoom, setBedsByRoom] = useState(null);
+  useEffect(() => {
+    if (!branchId) return;
+    ipdApi.beds({ branch: branchId, include_inactive: "0" })
+      .then(b => { const out = {}; (b?.beds || []).forEach(x => { out[x.room_id] = (out[x.room_id] || 0) + 1; }); setBedsByRoom(out); })
+      .catch(() => setBedsByRoom(null));
   }, [branchId]);
 
   const fetchRoomTypes = useCallback(() => {
@@ -582,14 +595,19 @@ export default function RoomsPage() {
     <AppShell>
       <PageShell
         title="Floors, rooms & beds"
-        description="Lay out each branch: its floors, the rooms on each floor and the beds in each room. Beds added here appear on the bed board."
+        description="Lay out each branch: its floors and the rooms on each floor, with how many beds each room has. Pick the branch first."
         action={<button type="button" className="btn-primary ad-btn" disabled={!branchId} onClick={() => { setEditing(null); setModal("floor"); }}><Plus size={16} aria-hidden="true" /> Add floor</button>}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 14, margin: "-6px 0 20px", flexWrap: "wrap" }}>
           <BranchSelector branches={branches} value={branchId} onChange={handleBranchChange} />
           <span className="cp-chip" style={{ cursor: "default" }}>{floors.length} {floors.length === 1 ? "floor" : "floors"}</span>
           <span className="cp-chip" style={{ cursor: "default" }}>{rooms.length} {rooms.length === 1 ? "room" : "rooms"}</span>
+          {bedsByRoom && <span className="cp-chip" style={{ cursor: "default" }}>{Object.values(bedsByRoom).reduce((a, b) => a + b, 0)} beds</span>}
         </div>
+        <p style={{ margin: "-8px 0 18px", fontSize: 13, color: "var(--color-text-muted)" }}>
+          {branches.length > 1 && <>Showing one branch at a time; switch branch above to see its floors and rooms. </>}
+          {bedsByRoom && <>Beds are added and numbered under <Link to={`${ROUTES.IPD.SETUP}?tab=beds`}>Inpatient rules → Beds and wards</Link>.</>}
+        </p>
 
         <div style={{ display: "grid", gridTemplateColumns: "340px 1fr", gap: 20, alignItems: "start" }}>
           {/* Left column: Floors + Room Types */}
@@ -683,7 +701,7 @@ export default function RoomsPage() {
                 {loadingRooms ? (
                   <div style={{ textAlign: "center", padding: 40, color: "var(--color-text-muted)" }}>Loading…</div>
                 ) : (
-                  <RoomsTable rooms={roomsOnFloor} roomTypes={roomTypes}
+                  <RoomsTable rooms={roomsOnFloor} roomTypes={roomTypes} bedsByRoom={bedsByRoom}
                     onEdit={(r) => { setEditing(r); setModal("room"); }}
                     onDeactivate={handleDeactivateRoom} />
                 )}

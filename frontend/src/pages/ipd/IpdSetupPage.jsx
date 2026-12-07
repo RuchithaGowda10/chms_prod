@@ -2,6 +2,7 @@
  *  charges, the beds and the nurses' ward shifts, the medicines on the price list, the dose times and pre-op checklist, and the discharge summary
  *  templates. Everything here is saved through /api/v1/ipd/ (settings, room-types, beds, wards, medicines). */
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Settings2 } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
@@ -30,7 +31,9 @@ function useSaver() {
 export default function IpdSetupPage() {
   const options = useIpdOptions();
   const { toastApiError } = useToast();
-  const [tab, setTab] = useState("rules");
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some(t => t.value === params.get("tab")) ? params.get("tab") : "rules";
+  const setTab = (value) => setParams(p => { const n = new URLSearchParams(p); n.set("tab", value); return n; }, { replace: true });
   const [settings, setSettings] = useState(null);
   const load = useCallback(() => ipdApi.settings().then(setSettings).catch(e => toastApiError(e, "Could not load the IPD settings.")), [toastApiError]);
   useEffect(() => { load(); }, [load]);

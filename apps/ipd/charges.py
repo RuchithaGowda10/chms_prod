@@ -199,7 +199,7 @@ def _sync_stay_charges(db, admission, settings, user_id, until):
             continue
         source = f"{DAILY}{service.pk}"
         seen.add(source)
-        _set_line(db, invoice, source, service, total_days, f"{service.name} (per day)", user_id)
+        _set_line(db, invoice, source, service, total_days, service.name if "per day" in service.name.lower() else f"{service.name} (per day)", user_id)
     for stale in InvoiceItem.objects.using(db).filter(invoice=invoice).filter(source__startswith=BED).exclude(source__in=seen):
         stale.delete(using=db)
     for stale in InvoiceItem.objects.using(db).filter(invoice=invoice).filter(source__startswith=DAILY).exclude(source__in=seen):
