@@ -28,6 +28,10 @@ export const ipdApi = {
   admission:      (id)           => get(`/admissions/${id}/`),
   admit:          (id, body)     => post(`/admissions/${id}/admit/`, body),
   cancel:         (id, body)     => post(`/admissions/${id}/cancel/`, body),
+  askDoctor:      (body)         => post("/admissions/ask/", body),
+  confirmAsk:     (id, body)     => post(`/admissions/${id}/confirm/`, body),
+  saveDetails:    (id, body)     => post(`/admissions/${id}/details/`, body),
+  reserveBed:     (id, bed)      => post(`/admissions/${id}/reserve/`, { bed }),
   moveBed:        (id, body)     => post(`/admissions/${id}/bed/`, body),
   moveDepartment: (id, body)     => post(`/admissions/${id}/department/`, body),
   startDischarge: (id, body)     => post(`/admissions/${id}/discharge/start/`, body),
@@ -66,6 +70,7 @@ export const ipdApi = {
 };
 
 export const STAY_STATUS = {
+  AQ: { label: "Asked of doctor", badge: "badge--error" },
   RQ: { label: "Requested", badge: "badge--warning" }, AD: { label: "Admitted", badge: "badge--success" },
   DI: { label: "Discharging", badge: "badge--primary" },
   DC: { label: "Discharged", badge: "badge--neutral" }, CN: { label: "Cancelled", badge: "badge--error" },
@@ -78,3 +83,10 @@ export const PROCEDURE_STATUS = {
 
 export const fmtDateTime = (iso) => iso ? new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 export const fmtTime = (iso) => iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—";
+
+export const TRIAGE = {
+  R: { label: "Red: immediate", short: "Red", badge: "badge--error" },
+  A: { label: "Amber: urgent", short: "Amber", badge: "badge--warning" },
+  G: { label: "Green: can wait", short: "Green", badge: "badge--success" },
+};
+export const ARRIVAL_MODES = { walk_in: "Walked in", ambulance: "Ambulance", police: "Brought by police", referred: "Referred" };
