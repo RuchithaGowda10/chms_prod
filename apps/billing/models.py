@@ -137,7 +137,8 @@ class InvoiceItem(models.Model):
     class Meta:
         db_table  = "invoice_item"
         constraints = [
-            models.CheckConstraint(check=models.Q(quantity__gt=0, unit_price__gte=0, total__gte=0), name="invoice_item_values_valid"),
+            models.CheckConstraint(check=models.Q(quantity__gt=0, unit_price__gte=0, total__gte=0)
+                                   | models.Q(quantity__gt=0, unit_price__lte=0, total__lte=0, source__startswith="discount:"), name="invoice_item_values_valid"),
             models.UniqueConstraint(fields=["invoice", "source"], condition=~models.Q(source=""), name="uniq_invoice_item_source"),
         ]
 
@@ -179,7 +180,7 @@ class Payment(models.Model):
     class Meta:
         db_table  = "payment"
         constraints = [
-            models.CheckConstraint(check=models.Q(amount__gt=0), name="payment_amount_positive"),
+            models.CheckConstraint(check=~models.Q(amount=0), name="payment_amount_not_zero"),
             models.UniqueConstraint(fields=["invoice", "transaction_ref"], condition=~models.Q(transaction_ref=""),
                                     name="uniq_payment_reference_per_invoice"),
         ]

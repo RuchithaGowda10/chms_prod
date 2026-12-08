@@ -189,9 +189,11 @@ class AppointmentListCreateView(OnceOnly, APIView):
             default=5,
             output_field=IntegerField(),
         )
+        triage_rank = Case(When(intake__triage="R", then=0), When(intake__triage="A", then=1), When(intake__triage="G", then=2),
+                           default=3, output_field=IntegerField())     # among those waiting, the sickest first
         qs = qs.annotate(
-            _prio=status_priority
-        ).order_by("_prio", "token_number")
+            _prio=status_priority, _triage=triage_rank,
+        ).order_by("_prio", "_triage", "token_number")
         db = request.hospital_db
         page_items, meta = paginate_queryset(request, qs)
         return Response({
@@ -255,6 +257,10 @@ class AppointmentListCreateView(OnceOnly, APIView):
         )
         doctor_id = data.pop("doctor_id")
         try:
+            data["intake"] = clean_visit_intake(db, patient, data.get("intake"), {}, request.user, branch_id=place.branch_id)
+        except ValueError as exc:
+            return api_error(str(exc))
+        try:
             with transaction.atomic(using=db):
                 _lock_doctor(db, doctor_id)
                 if scheduled_time and _slot_is_taken(db, doctor_id, appt_date, scheduled_time):
@@ -278,6 +284,103 @@ class AppointmentListCreateView(OnceOnly, APIView):
 
         appointment = _appointments(db).get(pk=appointment.pk)
         return Response(_serialize_appointments([appointment], db)[0], status=status.HTTP_201_CREATED)
+
+
+def clean_visit_intake(db, patient, new, old, user, branch_id=None):
+    """The visit's intake details (opd.intake), with the follow-up checked: it must be this patient's earlier visit."""
+    from apps.hospital_setup.models import OptionList
+    from apps.opd.intake import clean_intake
+    payers = set(OptionList.objects.using(db).filter(list_type=OptionList.LIST_PAYER, is_active=True).values_list("value", flat=True))
+    intake = clean_intake(new, old, user=user, payers=payers)
+    follows = intake.get("follows_visit")
+    if follows:
+        earlier = Appointment.objects.using(db).filter(pk=follows, patient=patient).first() if _is_uuid(follows) else None
+        if earlier is None:
+            raise ValueError("The follow-up must be of this patient's earlier visit.")
+    if intake.get("mlc") and not intake["mlc"].get("number"):
+        from apps.hospital_setup.models import NextNumber
+        intake["mlc"] = {**intake["mlc"], "number": NextNumber.next(branch_id, "mlc", db)[0]}
+    return intake
+
+
+def _is_uuid(text):
+    import uuid
+    try:
+        uuid.UUID(str(text))
+        return True
+    except ValueError:
+        return False
+
+
+class AppointmentIntakeView(OnceOnly, APIView):
+    """POST /api/v1/opd/appointments/<id>/intake/ — how the patient came in: any of triage, arrival, referral, follows_visit, payer, mlc, death.
+    Front desk, doctors and nurses."""
+    permission_classes = [IsHospitalStaff]
+
+    def post(self, request, pk):
+        db = request.hospital_db
+        appt = _appointments(db).filter(pk=pk).first()
+        if appt is None:
+            return api_not_found("Visit not found.")
+        try:
+            appt.intake = clean_visit_intake(db, appt.patient, request.data, appt.intake, request.user, branch_id=appt.branch_department.branch_id)
+        except ValueError as exc:
+            return api_error(str(exc))
+        appt.save(using=db, update_fields=["intake", "updated_at"])
+        from apps.hospital_setup.compliance_services import log_action
+        log_action(request, db, action="appointment.intake", resource_type="Appointment", resource_id=appt.pk, patient_id=appt.patient,
+                   metadata={"sections": sorted(str(k) for k in request.data.keys())})
+        return success(data=_serialize_appointments([_appointments(db).get(pk=pk)], db)[0], message="Saved.")
+
+
+class BroughtDeadView(OnceOnly, APIView):
+    """POST /api/v1/opd/brought-dead/ {patient? | register?: {full_name, gender?, age_years?, mobile?}, doctor, death: {declared_at, declared_by, cause?,
+    handed_to_name?, handed_to_relation?, handed_at?, certificate_number?}, arrival?, mlc?} — someone brought in dead: recorded as a finished
+    emergency visit with the death details, never admitted. A brought-dead case is medico-legal unless the doctor says otherwise."""
+    permission_classes = [IsHospitalStaff]
+
+    def post(self, request):
+        from apps.hospital_setup.branch_utils import primary_place
+        from apps.hospital_patients.services import PatientService
+        db = request.hospital_db
+        doctor = StaffUser.objects.using(db).filter(acts_as_q("doctor"), pk=request.data.get("doctor"), is_active=True).first()
+        if doctor is None:
+            return api_error("Choose the doctor who declared the death.")
+        place = primary_place(doctor, db)
+        if place is None:
+            return api_error("This doctor has no branch or department set up yet.")
+        intake_in = {k: request.data[k] for k in ("death", "arrival", "mlc") if request.data.get(k)}
+        if not intake_in.get("death"):
+            return api_error("Give the death details.")
+        if "mlc" not in intake_in and request.data.get("is_mlc", True):
+            intake_in["mlc"] = {"brought_by": ((request.data.get("arrival") or {}).get("brought_by_name") or "")}
+        from apps.opd.intake import clean_intake
+        try:
+            clean_intake(intake_in, {}, user=request.user)        # checked before anyone is registered
+        except ValueError as exc:
+            return api_error(str(exc))
+        with transaction.atomic(using=db):
+            patient = HospitalPatient.objects.using(db).filter(pk=request.data.get("patient")).first() if request.data.get("patient") else None
+            if patient is None:
+                reg = request.data.get("register") or {}
+                if not (reg.get("full_name") or "").strip():
+                    return api_error("Find the patient, or give a name or description (e.g. Unknown male).")
+                try:
+                    from apps.ipd.services import clean_new_patient
+                    details = clean_new_patient(reg)
+                    patient = PatientService.register_emergency({**details, "date_of_birth": None}, place.branch_id, request.user.hospital_id, db,
+                                                                user_id=request.user.pk)
+                except ValueError as exc:
+                    return api_error(str(exc))
+            intake = clean_visit_intake(db, patient, intake_in, {}, request.user, branch_id=place.branch_id)
+            now = timezone.now()
+            appt = Appointment.objects.using(db).create(
+                patient=patient, doctor=doctor, branch_department=place, appointment_type=Appointment.TYPE_EMERGENCY, status=Appointment.STATUS_DONE,
+                scheduled_date=timezone.localdate(), started_at=now, completed_at=now, chief_complaint="Brought dead", intake=intake,
+                token_number=Appointment.next_token(place.pk, timezone.localdate(), db))
+        from apps.hospital_setup.compliance_services import log_action
+        log_action(request, db, action="appointment.brought_dead", resource_type="Appointment", resource_id=appt.pk, patient_id=patient, metadata={})
+        return Response(_serialize_appointments([_appointments(db).get(pk=appt.pk)], db)[0], status=status.HTTP_201_CREATED)
 
 
 class AppointmentHistoryView(APIView):
@@ -615,8 +718,9 @@ class AppointmentStatusView(APIView):
 
     VALID_TRANSITIONS = {
         Appointment.STATUS_SCHEDULED:   [Appointment.STATUS_WAITING, Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW],
-        Appointment.STATUS_WAITING:     [Appointment.STATUS_VITALS_DONE, Appointment.STATUS_IN_PROGRESS, Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW],
-        Appointment.STATUS_VITALS_DONE: [Appointment.STATUS_IN_PROGRESS, Appointment.STATUS_WAITING],
+        Appointment.STATUS_WAITING:     [Appointment.STATUS_VITALS_DONE, Appointment.STATUS_IN_PROGRESS, Appointment.STATUS_CANCELLED, Appointment.STATUS_NO_SHOW,
+                                         Appointment.STATUS_LEFT],
+        Appointment.STATUS_VITALS_DONE: [Appointment.STATUS_IN_PROGRESS, Appointment.STATUS_WAITING, Appointment.STATUS_LEFT],
         Appointment.STATUS_IN_PROGRESS: [Appointment.STATUS_DONE, Appointment.STATUS_WAITING],
     }
 

@@ -5,7 +5,7 @@ A stay goes RQ (the doctor asks) → AD (the front desk admits: number, bill, de
 (discharged: bed released for cleaning, bill brought up to date, signed summary published to the patient's record). RQ or AD can be cancelled (CN).
 A bed is free when it is active, available (not cleaning or blocked) and no open stay points at it."""
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from django.db import transaction
 from django.db.models import F, Value
@@ -22,7 +22,8 @@ from apps.ipd.models import (Admission, AdmissionMovement, DischargeSummary, IPD
 
 logger = logging.getLogger(__name__)
 
-OPEN = (Admission.STATUS_REQUESTED, Admission.STATUS_ADMITTED, Admission.STATUS_DISCHARGING)
+OPEN = (Admission.STATUS_ASKED, Admission.STATUS_REQUESTED, Admission.STATUS_ADMITTED, Admission.STATUS_DISCHARGING)
+NOT_IN_YET = (Admission.STATUS_ASKED, Admission.STATUS_REQUESTED)
 NEEDS_SIGNED_SUMMARY = (Admission.DISCHARGE_NORMAL, Admission.DISCHARGE_TRANSFER)
 LATE_ENTRY_LIMIT = timedelta(hours=48)      # how far back a note or a set of readings may be dated
 CLOCK_SLACK = timedelta(minutes=5)          # a device clock a little ahead of the server's
@@ -269,6 +270,8 @@ def admit(db, hospital_id, admission, user_id, *, bed=None, deposit=None, patien
     (`patient`), or the details to register them with (`register`: full_name, gender?, date_of_birth?, mobile?). An emergency stay never waits
     for its deposit: it can be taken later on the bill."""
     admission = _lock(db, admission)
+    if admission.status == Admission.STATUS_ASKED:
+        raise IPDError("The doctor has not asked for this admission yet.")
     if admission.status != Admission.STATUS_REQUESTED:
         raise IPDError("Only a requested stay can be admitted.")
     if admission.patient_id is None:
@@ -289,10 +292,16 @@ def _admit(db, hospital_id, admission, user_id, bed, deposit):
     from apps.hospital_setup.models import NextNumber
 
     settings = ipd_settings(hospital_id)
+    held = admission.bed if admission.bed_id else None           # a bed reserved for this stay: the patient goes into it unless another is chosen
+    if held is not None:
+        release_bed_hold(db, admission, "")
+        bed = bed or held
+    if bed is not None:
+        check_bed_suits(settings, admission, bed)
     asked = charges.deposit_asked(settings, bed)
     paid_now = money((deposit or {}).get("amount"))
-    if asked > 0 and paid_now < asked and admission.admission_type != EMERGENCY:
-        raise IPDError(f"A deposit of {asked} is asked for this kind of room.")
+    if asked > 0 and paid_now < asked and admission.admission_type != EMERGENCY and not (settings.get("partial_deposit") and paid_now > 0):
+        raise IPDError(f"A deposit of {asked} is asked for this kind of room." + (" Part of it can be taken now." if settings.get("partial_deposit") else ""))
     admission.admission_number, _ = NextNumber.next(admission.branch_department.branch_id, "admission", db)
     admission.status, admission.admitted_at, admission.registered_by_id = Admission.STATUS_ADMITTED, timezone.now(), user_id
     admission.save(using=db)
@@ -332,13 +341,199 @@ def _patient_for_request(db, hospital_id, admission, user_id, patient, register)
         raise IPDError(str(exc))
 
 
+# ── an emergency the front desk starts, the stay's other details, a bed held for a requested stay ──
+
+def ask_doctor(db, hospital_id, *, patient, new_patient, branch_department, doctor_id, asked_by, data):
+    """The front desk asks a doctor to admit an emergency arrival (AQ). The patient may be registered already (`patient`) or not yet
+    (`new_patient`: what is known). The doctor completes it into a request (confirm_ask), or cancels it with a reason."""
+    from apps.hospital_setup.rbac import role_q
+    from .details import clean_details
+    if patient is None:
+        new_patient = clean_new_patient(new_patient)
+    elif Admission.objects.using(db).filter(patient=patient, status__in=OPEN).exists():
+        raise IPDError("This patient already has an open stay.")
+    if not StaffUser.objects.using(db).filter(role_q("doctor"), pk=doctor_id, is_active=True).exists():
+        raise IPDError("Choose the doctor to ask.")
+    note = (data.get("note") or "").strip()
+    if not note:
+        raise IPDError("Say what happened, for the doctor (e.g. chest pain, came by ambulance).")
+    try:
+        details = clean_details({k: data[k] for k in ("triage", "arrival", "guardian_missing", "mlc", "consent_exception") if k in data}, user=asked_by)
+    except ValueError as exc:
+        raise IPDError(str(exc))
+    details["ask"] = {"asked_by_id": asked_by.pk, "asked_by": _staff_label(asked_by), "note": note[:1000], "at": timezone.now().isoformat()}
+    from django.db import IntegrityError
+    try:
+        with transaction.atomic(using=db):
+            stay = Admission.objects.using(db).create(
+                patient=patient, new_patient={} if patient is not None else new_patient, branch_department=branch_department,
+                requested_by_id=doctor_id, attending_doctor_id=doctor_id, admission_type=EMERGENCY, admission_source=EMERGENCY,
+                status=Admission.STATUS_ASKED, reason=note[:1000], is_mlc=bool(data.get("is_mlc") or details.get("mlc")), details=details,
+                attendant_name=(data.get("attendant_name") or "")[:100], attendant_phone=(data.get("attendant_phone") or "")[:20])
+    except IntegrityError:
+        raise IPDError("This patient already has an open stay.")
+    if stay.is_mlc:
+        assign_mlc_number(db, stay)
+    return stay
+
+
+def confirm_ask(db, hospital_id, admission, doctor_id, data):
+    """The doctor completes the front desk's ask into a request (RQ): their reason, the kind of admission and the attending doctor."""
+    from apps.hospital_setup.rbac import role_q
+    admission = _lock(db, admission)
+    if admission.status != Admission.STATUS_ASKED:
+        raise IPDError("This is not waiting for a doctor.")
+    reason = (data.get("reason") or "").strip()
+    if not reason:
+        raise IPDError("Give the reason for the admission.")
+    admission_type = data.get("admission_type") or EMERGENCY
+    _check_option(db, OptionList.LIST_ADMISSION_TYPE, admission_type, "admission type")
+    if admission.patient_id is None and admission_type != EMERGENCY:
+        raise IPDError("Only an emergency admission can be asked for someone not registered yet.")
+    attending = data.get("attending_doctor") or doctor_id
+    if not StaffUser.objects.using(db).filter(role_q("doctor"), pk=attending, is_active=True).exists():
+        raise IPDError("Choose the attending doctor.")
+    admission.status, admission.reason, admission.admission_type = Admission.STATUS_REQUESTED, reason[:2000], admission_type
+    admission.requested_by_id, admission.attending_doctor_id = doctor_id, attending
+    if data.get("is_mlc") is not None:
+        admission.is_mlc = bool(data.get("is_mlc"))
+    admission.save(using=db)
+    if admission.is_mlc:
+        assign_mlc_number(db, admission)
+    return admission
+
+
+def update_details(db, admission, data, user):
+    """Staff add what else is known of the stay (ipd.details). `is_mlc` turns the medico-legal flag on or off; an MLC gets its number."""
+    from .details import clean_details
+    admission = _lock(db, admission)
+    if admission.status in (Admission.STATUS_DISCHARGED, Admission.STATUS_CANCELLED):
+        raise IPDError("A closed stay cannot be changed.")
+    sections = {k: v for k, v in data.items() if k != "is_mlc"}
+    try:
+        admission.details = clean_details(sections, admission.details, user=user)
+    except ValueError as exc:
+        raise IPDError(str(exc))
+    if "is_mlc" in data:
+        admission.is_mlc = bool(data.get("is_mlc"))
+    if admission.details.get("mlc"):
+        admission.is_mlc = True
+    admission.save(using=db, update_fields=["details", "is_mlc", "updated_at"])
+    if admission.is_mlc:
+        assign_mlc_number(db, admission)
+    return admission
+
+
+def assign_mlc_number(db, admission):
+    """A medico-legal case gets the hospital's next MLC number once; it is kept even if the flag is later turned off."""
+    mlc = dict((admission.details or {}).get("mlc") or {})
+    if mlc.get("number"):
+        return mlc["number"]
+    from apps.hospital_setup.models import NextNumber
+    mlc["number"], _ = NextNumber.next(admission.branch_department.branch_id, "mlc", db)
+    admission.details = {**(admission.details or {}), "mlc": mlc}
+    admission.save(using=db, update_fields=["details", "updated_at"])
+    return mlc["number"]
+
+
+def check_bed_suits(settings, admission, bed):
+    """A stay that needs isolation goes to an isolation room, an ICU stay to an ICU room (the room types the hospital marked in its IPD settings)."""
+    details = admission.details or {}
+    room_type = bed.room.room_type_id
+    if details.get("isolation") and settings.get("isolation_room_types") and room_type not in settings["isolation_room_types"]:
+        raise IPDError(f"This patient needs isolation: {bed_label(bed)} is not in an isolation room.")
+    if details.get("care_level") in ("IC", "NI") and settings.get("icu_room_types") and room_type not in settings["icu_room_types"]:
+        raise IPDError(f"This patient needs ICU care: {bed_label(bed)} is not in an ICU room.")
+
+
+def reserve_bed(db, hospital_id, admission, bed, user_id):
+    """Hold a free bed for a requested stay until it is admitted (or for the hospital's reservation hours, after which it is let go)."""
+    admission = _lock(db, admission)
+    if admission.status != Admission.STATUS_REQUESTED:
+        raise IPDError("A bed is held only for a requested stay.")
+    if admission.bed_id:
+        release_bed_hold(db, admission, "")
+    bed = Bed.objects.using(db).select_for_update().select_related("room").get(pk=bed.pk)
+    if not bed.is_active or bed.status != Bed.STATUS_AVAILABLE or Admission.objects.using(db).filter(bed=bed).exists():
+        raise IPDError(f"{bed_label(bed)} is not free.")
+    settings = ipd_settings(hospital_id)
+    check_bed_suits(settings, admission, bed)
+    hours = int(settings.get("reservation_hours") or 24)
+    planned = (admission.details or {}).get("planned_date")
+    until = timezone.now() + timedelta(hours=hours)
+    if planned:
+        from datetime import datetime, time
+        until = max(until, timezone.make_aware(datetime.combine(date.fromisoformat(planned), time(23, 59))))
+    admission.bed = bed
+    admission.details = {**(admission.details or {}), "bed_held_until": until.isoformat()}
+    admission.save(using=db, update_fields=["bed", "details", "updated_at"])
+    return admission
+
+
+def release_bed_hold(db, admission, reason=""):
+    """Let go of the bed held for a stay that is not in yet."""
+    if admission.status not in NOT_IN_YET or not admission.bed_id:
+        return
+    details = dict(admission.details or {})
+    details.pop("bed_held_until", None)
+    admission.bed, admission.details = None, details
+    admission.save(using=db, update_fields=["bed", "details", "updated_at"])
+
+
+def release_expired_holds(db):
+    """Beds held past their time go back to the free pool (run when the bed board or the admissions list is read)."""
+    now = timezone.now()
+    for stay in Admission.objects.using(db).filter(status__in=NOT_IN_YET, bed__isnull=False):
+        until = (stay.details or {}).get("bed_held_until")
+        if until and datetime_from(until) < now:
+            with transaction.atomic(using=db):
+                release_bed_hold(db, _lock(db, stay), "expired")
+
+
+def datetime_from(text):
+    from datetime import datetime
+    moment = datetime.fromisoformat(text)
+    return timezone.make_aware(moment) if timezone.is_naive(moment) else moment
+
+
+def _staff_label(user):
+    name = getattr(user, "get_full_name", None)
+    return (name() if callable(name) else "") or getattr(user, "email", "") or ""
+
+
+CONSENT_FIELDS = ("kind", "given_by", "relation", "witness", "decided_by", "reason", "procedure", "document_id")
+
+
+def _consent_note(db, admission, text, user_id, written_at, sections):
+    """A consent on the stay, kept as a note of type CN: who gave it (or, in an emergency, which doctor decided without it, and why), for what,
+    witnessed by whom, and the signed form among the patient's documents. A refusal or a withdrawal is a consent note of its own kind."""
+    from apps.opd.intake import CONSENT_KINDS
+    s = {k: str((sections or {}).get(k) or "").strip()[:500] for k in CONSENT_FIELDS}
+    if s["kind"] not in CONSENT_KINDS:
+        raise IPDError("Choose what the consent is for.")
+    if s["kind"] == "EX":
+        if not s["decided_by"] or not s["reason"]:
+            raise IPDError("An emergency exception needs the doctor who decided and the reason.")
+    elif not s["given_by"]:
+        raise IPDError("Give who signed (the patient, or their relative or guardian).")
+    if s["kind"] in ("RF", "WD") and not s["reason"]:
+        raise IPDError("Say what was refused or withdrawn.")
+    if s["document_id"] and not s["document_id"].isdigit():
+        raise IPDError("Attach the signed form from the patient's documents.")
+    clean = {k: v for k, v in s.items() if v}
+    return IPDNote.objects.using(db).create(admission=admission, note_type=IPDNote.TYPE_CONSENT, text=(text or "").strip(), sections=clean,
+                                            written_by_id=user_id, written_at=_entry_time(admission, written_at, "consent"))
+
+
 def cancel(db, admission, user_id, reason, note=""):
     """Cancel a stay that has not reached a bed (RQ, or AD still waiting for one); a patient in a bed is discharged instead. Its bill is cancelled
     when nothing was paid on it, and medicine orders written meanwhile stop."""
     from apps.billing.services import cancel_invoice
 
     admission = _lock(db, admission)
-    if admission.status not in (Admission.STATUS_REQUESTED, Admission.STATUS_ADMITTED) or admission.bed_id:
+    if admission.status in NOT_IN_YET and admission.bed_id:
+        release_bed_hold(db, admission, "The admission was cancelled.")
+    if admission.status not in (Admission.STATUS_ASKED, Admission.STATUS_REQUESTED, Admission.STATUS_ADMITTED) or admission.bed_id:
         raise IPDError("Only a stay that is not yet in a bed can be cancelled; discharge it instead.")
     _check_option(db, OptionList.LIST_CANCEL_REASON, reason, "reason")
     kept_bill = None
@@ -727,11 +922,13 @@ def sign_summary(db, hospital_id, summary, doctor_id):
 def add_note(db, admission, note_type, text, user_id, written_at=None, sections=None):
     """A note on an admitted stay. An admission note (AN) has its history and examination under the set headings; a stay has one valid admission
     note (a wrong one is marked entered in error and written again)."""
-    if admission.status not in OPEN or admission.status == Admission.STATUS_REQUESTED:
+    if admission.status not in OPEN or admission.status in NOT_IN_YET:
         raise IPDError("Notes are written on an admitted stay.")
     if note_type not in dict(IPDNote.TYPE_CHOICES):
         raise IPDError("Unknown note type.")
     clean = {}
+    if note_type == IPDNote.TYPE_CONSENT:
+        return _consent_note(db, admission, text, user_id, written_at, sections)
     if note_type == IPDNote.TYPE_ADMISSION:
         if IPDNote.objects.using(db).filter(admission=admission, note_type=IPDNote.TYPE_ADMISSION, status=IPDNote.STATUS_VALID).exists():
             raise IPDError("This stay already has an admission note; mark it entered in error to write it again.")
@@ -916,9 +1113,10 @@ def schedule_procedure(db, hospital_id, data, user_id):
 
     admission = appointment = None
     if data.get("admission"):
-        admission = Admission.objects.using(db).filter(pk=data["admission"], status__in=OPEN).exclude(status=Admission.STATUS_REQUESTED).first()
+        # a requested stay may have its planned procedure booked already; it is done once the patient is in
+        admission = Admission.objects.using(db).filter(pk=data["admission"], status__in=OPEN).exclude(status=Admission.STATUS_ASKED).first()
         if admission is None:
-            raise IPDError("The stay is not admitted.")
+            raise IPDError("The stay is not admitted or requested.")
     else:
         appointment = Appointment.objects.using(db).filter(pk=data.get("appointment")).first()
         if appointment is None:

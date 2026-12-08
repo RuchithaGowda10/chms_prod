@@ -35,6 +35,7 @@ class Appointment(models.Model):
     STATUS_DONE         = "done"
     STATUS_CANCELLED    = "cancelled"
     STATUS_NO_SHOW      = "no_show"
+    STATUS_LEFT         = "left"          # left without being seen
     STATUS_CHOICES = [
         (STATUS_SCHEDULED,   "Scheduled"),
         (STATUS_WAITING,     "Waiting"),
@@ -43,6 +44,7 @@ class Appointment(models.Model):
         (STATUS_DONE,        "Done"),
         (STATUS_CANCELLED,   "Cancelled"),
         (STATUS_NO_SHOW,     "No Show"),
+        (STATUS_LEFT,        "Left without being seen"),
     ]
 
     TYPE_OPD = "opd"
@@ -78,6 +80,7 @@ class Appointment(models.Model):
     booked_by_name     = models.CharField(max_length=100, blank=True)    # when someone else booked it for the patient (a relative): who, their phone and relation
     booked_by_phone    = models.CharField(max_length=20, blank=True)
     booked_by_relation = models.CharField(max_length=30, blank=True)
+    intake             = models.JSONField(default=dict, blank=True)    # how the patient came in (opd.intake.clean_intake): triage, arrival, referral, follows_visit, payer, mlc, death
     created_at         = models.DateTimeField(auto_now_add=True)
     updated_at         = models.DateTimeField(auto_now=True)
 

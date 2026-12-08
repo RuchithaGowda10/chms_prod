@@ -142,11 +142,16 @@ def admission_row(a, patients=None):
     else:
         patient = (patients or {}).get(a.patient_id) or _patient_rows([a.patient])[a.patient_id]
     to_complete = []
+    details = a.details or {}
     if a.admission_type == services.EMERGENCY and a.patient_id is not None and a.status in services.OPEN:
         to_complete = [label for key, label in TO_COMPLETE if not patient.get(key)]
+    if details.get("guardian_missing") and a.status in services.OPEN:
+        to_complete.append("guardian (the child came without one)")
     return {
         "admission_id": a.pk, "admission_number": a.admission_number, "status": a.status, "status_label": a.get_status_display(), "awaiting_bed": a.status == Admission.STATUS_ADMITTED and not a.bed_id,
-        "patient": patient, "new_patient": a.new_patient or {}, "to_complete": to_complete,
+        "patient": patient, "new_patient": a.new_patient or {}, "to_complete": to_complete, "details": details,
+        "mlc_number": (details.get("mlc") or {}).get("number", ""), "triage": details.get("triage", ""), "ask": details.get("ask"),
+        "bed_held_until": details.get("bed_held_until") if a.status in services.NOT_IN_YET else None, "referral": a.referral or {},
         "branch_department_id": a.branch_department_id, "department": a.branch_department.department.name, "branch_id": a.branch_department.branch_id,
         "attending_doctor_id": a.attending_doctor_id, "attending_doctor": _staff_name(a.attending_doctor), "requested_by": _staff_name(a.requested_by),
         "bed": _bed_row(a.bed) if a.bed_id else None, "admission_type": a.admission_type, "admission_source": a.admission_source, "reason": a.reason,
@@ -300,7 +305,7 @@ class SettingsView(IPDView):
     """GET / PATCH /ipd/settings/ — the hospital's IPD rules (HospitalParameters.ipd_settings). PATCH sends the keys to change; admin only."""
     write = (ADMIN,)
     KEYS = ("bed_day", "discharge_cutoff", "deposit", "daily_charges", "dose_times", "missed_dose_after_minutes", "pre_op_checklist", "readmission_days",
-            "discharge_templates")
+            "discharge_templates", "reservation_hours", "partial_deposit", "icu_room_types", "isolation_room_types", "discount_limit_pct")
 
     def get(self, request):
         return success(data=services.ipd_settings(request.user.hospital_id))
@@ -315,6 +320,18 @@ class SettingsView(IPDView):
             return error("Bed-day must be 'midnight' or '24h'.")
         if "discharge_templates" in changes:
             changes["discharge_templates"] = services.clean_templates(changes["discharge_templates"])
+        try:
+            if "reservation_hours" in changes:
+                changes["reservation_hours"] = max(1, min(int(changes["reservation_hours"]), 24 * 14))
+            if "discount_limit_pct" in changes:
+                changes["discount_limit_pct"] = max(0, min(int(changes["discount_limit_pct"]), 100))
+            for key in ("icu_room_types", "isolation_room_types"):
+                if key in changes:
+                    changes[key] = sorted({int(x) for x in changes[key] or []})
+        except (TypeError, ValueError):
+            return error("Check the numbers: reservation hours and discount limit are whole numbers, room types are a list.")
+        if "partial_deposit" in changes:
+            changes["partial_deposit"] = bool(changes["partial_deposit"])
         if "pre_op_checklist" in changes:
             changes["pre_op_checklist"] = [str(x).strip()[:80] for x in changes["pre_op_checklist"] or [] if str(x).strip()]
         params.ipd_settings = {**services.ipd_settings(request.user.hospital_id), **changes}
@@ -337,18 +354,22 @@ class BedListView(IPDView):
             beds = beds.filter(room__floor__branch_id=branch)
         if request.query_params.get("include_inactive") != "1":
             beds = beds.filter(is_active=True)
+        services.release_expired_holds(db)
+        settings = services.ipd_settings(request.user.hospital_id)
+        icu, isolation = set(settings.get("icu_room_types") or []), set(settings.get("isolation_room_types") or [])
         stays = {a.bed_id: a for a in _admissions(db).filter(bed__in=list(beds))}
         patients = _patient_rows([a.patient for a in stays.values()])
         rows = []
         for bed in beds:
             stay = stays.get(bed.pk)
             row = _bed_row(bed)
-            row["occupancy"] = "occupied" if stay else (
+            row["is_icu"], row["is_isolation"] = bed.room.room_type_id in icu, bed.room.room_type_id in isolation
+            row["occupancy"] = ("reserved" if stay.status in services.NOT_IN_YET else "occupied") if stay else (
                 "free" if bed.status == Bed.STATUS_AVAILABLE and bed.is_active else bed.get_status_display().lower())
             row["admission"] = {"admission_id": stay.pk, "admission_number": stay.admission_number, "status": stay.status, "patient": patients.get(stay.patient_id),
                                 "attending_doctor": _staff_name(stay.attending_doctor), "since": _when(stay.admitted_at)} if stay else None
             rows.append(row)
-        counts = {k: sum(1 for r in rows if r["occupancy"] == k) for k in ("free", "occupied", "cleaning", "blocked")}
+        counts = {k: sum(1 for r in rows if r["occupancy"] == k) for k in ("free", "occupied", "reserved", "cleaning", "blocked")}
         return success(data={"beds": rows, "counts": counts})
 
     def post(self, request):
@@ -477,7 +498,10 @@ class AdmissionListView(IPDView):
         q = (request.query_params.get("q") or "").strip()
         if q:
             stays = stays.filter(admission_number__icontains=q) | stays.filter(patient__uhid__icontains=q)
+        services.release_expired_holds(db)
         stays = list(stays.order_by("-created_at")[:200])
+        rank = {"R": 0, "A": 1, "G": 2}
+        stays.sort(key=lambda a: (a.status != Admission.STATUS_ASKED, rank.get((a.details or {}).get("triage"), 3)))    # asks first, reds first
         patients = _patient_rows([a.patient for a in stays])
         return success(data=[admission_row(a, patients) for a in stays])
 
@@ -535,6 +559,58 @@ def _bed_from(request, db, required=True):
     return bed
 
 
+class AskDoctorView(IPDView):
+    """POST /ipd/admissions/ask/ — the front desk asks a doctor to admit an emergency arrival: {patient? | new_patient?, branch_department, doctor,
+    note, triage?, arrival?, is_mlc?, mlc?, guardian_missing?, consent_exception?, attendant_name?, attendant_phone?}. The doctor completes it
+    (confirm) or cancels it."""
+    write = (DESK,)
+
+    def post(self, request):
+        db = request.hospital_db
+        patient = HospitalPatient.objects.using(db).filter(pk=request.data.get("patient")).first() if request.data.get("patient") else None
+        place = _in_branch(request, BranchDepartment.objects.using(db), "branch_id").filter(pk=request.data.get("branch_department"), is_active=True).first()
+        if place is None:
+            return error("Choose the department.")
+        if patient is None and not request.data.get("new_patient"):
+            return error("Find the patient, or give what you know of them.")
+        with transaction.atomic(using=db):
+            stay = services.ask_doctor(db, request.user.hospital_id, patient=patient, new_patient=request.data.get("new_patient"), branch_department=place,
+                                       doctor_id=request.data.get("doctor"), asked_by=request.user, data=request.data)
+        return created(data=admission_row(_admission(request, stay.pk)), message="The doctor has been asked.")
+
+
+class ConfirmAskView(_StayAction):
+    """POST /ipd/admissions/<id>/confirm/ {reason, admission_type?, attending_doctor?, is_mlc?} — the doctor turns the desk's ask into a request."""
+    write = (DOCTOR,)
+
+    def act(self, request, db, stay):
+        services.confirm_ask(db, request.user.hospital_id, stay, request.user.pk, request.data)
+        return None, "Admission requested. The front desk can admit now."
+
+
+class StayDetailsView(_StayAction):
+    """POST /ipd/admissions/<id>/details/ — the stay's other details (ipd.details): any of planned_date, care_level, isolation, maternity, mlc,
+    custody, attendants, consent_exception, guardian_missing, triage, arrival, death; and is_mlc."""
+    write = (DESK_OR_WARD,)
+
+    def act(self, request, db, stay):
+        services.update_details(db, stay, request.data, request.user)
+        return None, "Details saved."
+
+
+class ReserveBedView(_StayAction):
+    """POST /ipd/admissions/<id>/reserve/ {bed} — hold a bed for a requested stay; {bed: null} lets it go."""
+    write = (DESK,)
+
+    def act(self, request, db, stay):
+        bed = _bed_from(request, db, required=False)
+        if bed is None:
+            services.release_bed_hold(db, services._lock(db, stay), "")
+            return None, "The bed is no longer held."
+        services.reserve_bed(db, request.user.hospital_id, stay, bed, request.user.pk)
+        return None, "Bed held for this patient."
+
+
 class AdmitView(_StayAction):
     """POST /ipd/admissions/<id>/admit/ {bed?, deposit?: {amount, payment_mode, transaction_ref?}, patient?, register?} — the front desk admits a
     requested stay. An emergency request for someone not registered yet also names them: `patient` (a registered patient the desk found) or
@@ -573,7 +649,9 @@ class BedMoveView(_StayAction):
 
     def act(self, request, db, stay):
         moving = stay.bed_id is not None
-        services.assign_bed(db, stay, _bed_from(request, db), request.user.pk, request.data.get("notes"))
+        bed = _bed_from(request, db)
+        services.check_bed_suits(services.ipd_settings(request.user.hospital_id), stay, bed)
+        services.assign_bed(db, stay, bed, request.user.pk, request.data.get("notes"))
         return None, "Bed changed." if moving else "Bed given."
 
 

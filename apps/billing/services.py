@@ -123,8 +123,11 @@ def patient_due(invoice, db):
     return max(invoice.total_amount - invoice.payer_amount - by_patient, ZERO)
 
 
-def add_payment(invoice, db, amount, payment_mode, transaction_ref="", recorded_by_id=None, is_third_party=False):
-    """Record a payment against the invoice and move its paid amount and status. The caller holds the invoice row locked."""
+def add_payment(invoice, db, amount, payment_mode, transaction_ref="", recorded_by_id=None, is_third_party=False, refund=False):
+    """Record a payment against the invoice and move its paid amount and status. The caller holds the invoice row locked. A refund is a
+    payment of a negative amount (refund_payment); anything else must be above zero."""
+    if refund != (money(amount) < 0) or money(amount) == 0:
+        raise BillingError("Enter an amount above zero.")
     payment = Payment.objects.using(db).create(
         invoice=invoice, patient_id=invoice.patient_id, amount=amount, payment_mode=payment_mode,
         transaction_ref=transaction_ref or "", recorded_by_id=recorded_by_id, is_third_party=is_third_party)

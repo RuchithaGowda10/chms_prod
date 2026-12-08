@@ -31,8 +31,9 @@ from apps.opd.models import Appointment, MedicineFields
 class Admission(models.Model):
     """One hospital stay, from the doctor's request to discharge. The department is the one that owns the patient now; the bed is where they lie now."""
     STATUS_REQUESTED, STATUS_ADMITTED, STATUS_DISCHARGING, STATUS_DISCHARGED, STATUS_CANCELLED = "RQ", "AD", "DI", "DC", "CN"
+    STATUS_ASKED = "AQ"         # the front desk asked a doctor to admit an emergency arrival; the doctor completes it into a request (RQ)
     STATUS_CHOICES = [
-        (STATUS_REQUESTED, "Requested"), (STATUS_ADMITTED, "Admitted"), (STATUS_DISCHARGING, "Discharge started"),
+        (STATUS_ASKED, "Asked of doctor"), (STATUS_REQUESTED, "Requested"), (STATUS_ADMITTED, "Admitted"), (STATUS_DISCHARGING, "Discharge started"),
         (STATUS_DISCHARGED, "Discharged"), (STATUS_CANCELLED, "Cancelled"),
     ]    # admitted and waiting for a bed is AD with no bed
     DISCHARGE_NORMAL, DISCHARGE_LAMA, DISCHARGE_DAMA, DISCHARGE_TRANSFER, DISCHARGE_DEATH = "NR", "LA", "DA", "TR", "EX"
@@ -44,6 +45,7 @@ class Admission(models.Model):
     admission_id       = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     admission_number   = models.CharField(max_length=30, unique=True, null=True, blank=True)    # set when the front desk admits (counter "admission")
     patient            = models.ForeignKey(HospitalPatient, on_delete=models.PROTECT, null=True, blank=True, related_name="p_admissions")    # empty only on an emergency request for someone not yet registered
+    details            = models.JSONField(default=dict, blank=True)     # what else is known of the stay (ipd.details.clean_details): planned date, care level, isolation, maternity, MLC, custody, attendants, consent exception, births, ...
     new_patient        = models.JSONField(default=dict, blank=True)     # that emergency request's patient as the doctor gave it {full_name, gender, age_years, mobile}; kept after the desk registers them
     branch_department  = models.ForeignKey(BranchDepartment, on_delete=models.PROTECT, related_name="bdp_admissions")    # changes on a department transfer
     requested_by       = models.ForeignKey(StaffUser, on_delete=models.PROTECT, related_name="u_admissions_requested")   # the doctor who asked for the admission
@@ -77,9 +79,9 @@ class Admission(models.Model):
             models.CheckConstraint(check=models.Q(admission_source="opd", source_appointment__isnull=False) | ~models.Q(admission_source="opd"),
                                    name="admission_opd_source_has_visit"),
             # a patient has at most one open stay (requested, admitted or discharging), even when two requests arrive at once
-            models.UniqueConstraint(fields=["patient"], condition=models.Q(status__in=["RQ", "AD", "DI"]), name="uniq_admission_open_per_patient"),
+            models.UniqueConstraint(fields=["patient"], condition=models.Q(status__in=["AQ", "RQ", "AD", "DI"]), name="uniq_admission_open_per_patient"),
             # only a request (or a cancelled one) may wait without a registered patient
-            models.CheckConstraint(check=models.Q(patient__isnull=False) | models.Q(status__in=["RQ", "CN"]), name="admission_in_hospital_has_patient"),
+            models.CheckConstraint(check=models.Q(patient__isnull=False) | models.Q(status__in=["AQ", "RQ", "CN"]), name="admission_in_hospital_has_patient"),
         ]
         ordering = ["-created_at"]
 
@@ -157,8 +159,9 @@ class AdmissionMovement(models.Model):
 class IPDNote(models.Model):
     """A note on a stay: the doctor's admission note (history and examination on admission, AN; one valid per stay), a doctor's note, a nursing note
     or a shift handover. Never edited: a wrong one is marked entered in error (EE) with the reason, and a new one is written."""
-    TYPE_ADMISSION, TYPE_DOCTOR, TYPE_NURSING, TYPE_HANDOVER = "AN", "DR", "NS", "HO"
-    TYPE_CHOICES = [(TYPE_ADMISSION, "Admission note"), (TYPE_DOCTOR, "Doctor's note"), (TYPE_NURSING, "Nursing note"), (TYPE_HANDOVER, "Handover")]
+    TYPE_ADMISSION, TYPE_DOCTOR, TYPE_NURSING, TYPE_HANDOVER, TYPE_CONSENT = "AN", "DR", "NS", "HO", "CN"
+    TYPE_CHOICES = [(TYPE_ADMISSION, "Admission note"), (TYPE_DOCTOR, "Doctor's note"), (TYPE_NURSING, "Nursing note"), (TYPE_HANDOVER, "Handover"),
+                    (TYPE_CONSENT, "Consent")]    # a consent: sections {kind, given_by, relation, witness, decided_by, reason, procedure, document_id}
     # the headings of an admission note, in print order; `sections` holds {key: text}
     ADMISSION_SECTIONS = [
         ("chief_complaints", "Chief complaints"), ("history_present_illness", "History of present illness"), ("past_history", "Past history"),

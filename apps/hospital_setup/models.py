@@ -113,7 +113,7 @@ class NextNumber(models.Model):
 
     # prefix and zero-padding a counter starts with; the hospital can change them on its row afterwards
     DEFAULTS = {"uhid": ("UHID-", 6), "invoice": ("INV-", 6), "prescription": ("RX-", 6), "queue": ("Q-", 4), "employee_id": ("EMP-", 6),
-                "lab_test": ("LT-", 4), "lab_request": ("LR-", 6), "lab_report": ("LAB-", 6), "admission": ("IP-", 6)}
+                "lab_test": ("LT-", 4), "lab_request": ("LR-", 6), "lab_report": ("LAB-", 6), "admission": ("IP-", 6), "mlc": ("MLC-", 6)}
 
     @classmethod
     def next(cls, branch_id, entity, using):
@@ -411,12 +411,13 @@ class OptionList(models.Model):
     LIST_ADMISSION_SOURCE = "admission_source"       # IPD: where the patient came from: OPD, emergency, referral, ...
     LIST_CANCEL_REASON    = "admission_cancel"       # IPD: why an admission request was cancelled
     LIST_DOSE_SKIP_REASON = "dose_skip_reason"       # IPD: why a ward dose was not given
+    LIST_PAYER            = "payer"                  # who else pays: companies, government schemes, insurers
     LIST_TYPE_CHOICES = [(LIST_PAYMENT_MODE, "Payment Mode"), (LIST_SAMPLE_TYPE, "Sample Type"), (LIST_ADMISSION_TYPE, "Admission Type"),
                          (LIST_ADMISSION_SOURCE, "Admission Source"), (LIST_CANCEL_REASON, "Admission Cancel Reason"),
-                         (LIST_DOSE_SKIP_REASON, "Dose Skip Reason")]
+                         (LIST_DOSE_SKIP_REASON, "Dose Skip Reason"), (LIST_PAYER, "Payer")]
     # the IPD lists a hospital starts with, created on first use; the hospital edits them afterwards
     IPD_DEFAULTS = {
-        LIST_ADMISSION_TYPE:   [("planned", "Planned"), ("emergency", "Emergency"), ("day_care", "Day care"), ("maternity", "Maternity")],
+        LIST_ADMISSION_TYPE:   [("planned", "Planned"), ("emergency", "Emergency"), ("day_care", "Day care"), ("maternity", "Maternity"), ("medical", "Medical"), ("surgical", "Surgical"), ("icu", "ICU")],
         LIST_ADMISSION_SOURCE: [("opd", "OPD"), ("emergency", "Emergency"), ("referral", "Referred from outside"), ("transfer", "Transfer from another hospital")],
         LIST_CANCEL_REASON:    [("patient_declined", "Patient declined"), ("no_bed", "No bed available"), ("treated_opd", "Treated as OPD"),
                                 ("referred_out", "Referred elsewhere"), ("other", "Other")],

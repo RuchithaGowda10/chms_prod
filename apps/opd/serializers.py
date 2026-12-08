@@ -76,7 +76,7 @@ class AppointmentSerializer(PkModelSerializer):
             "booked_by_name", "booked_by_phone", "booked_by_relation",
             "room_id", "room_name", "floor",
             "started_at", "completed_at",
-            "vitals", "has_encounter", "encounter", "created_at",
+            "vitals", "has_encounter", "encounter", "created_at", "intake",
         ]
         read_only_fields = ["appointment_id", "token_number", "created_at"]
 
@@ -143,7 +143,7 @@ class AppointmentCreateSerializer(PkModelSerializer):
         fields = [
             "patient_id", "doctor_id",
             "appointment_type", "scheduled_date", "scheduled_time", "chief_complaint", "notes",
-            "booked_by_name", "booked_by_phone", "booked_by_relation",
+            "booked_by_name", "booked_by_phone", "booked_by_relation", "intake",
         ]
 
     def validate_appointment_type(self, value):
