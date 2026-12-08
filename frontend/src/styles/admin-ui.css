@@ -83,3 +83,13 @@
 .em-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .em-empty { text-align: center; padding: 32px 16px; color: var(--color-text-muted); }
 .em-muted { font-size: 12px; color: var(--color-text-muted); }
+
+/* Admissions asked of a doctor (components/doctor/AdmissionAsks.jsx) */
+.doc-asks { border: 1.5px solid color-mix(in srgb, var(--color-error) 45%, transparent); background: var(--color-error-light, #fdecec); border-radius: 14px; padding: 14px 16px; margin-bottom: 20px; }
+.doc-asks-head { display: flex; align-items: center; gap: 8px; color: var(--color-error); margin-bottom: 8px; }
+.doc-asks-head h2 { font-size: 15px; margin: 0; color: var(--color-error); }
+.doc-ask { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--color-error) 20%, transparent); font-size: 13.5px; }
+.doc-ask-main { display: grid; gap: 3px; min-width: 0; flex: 1 1 320px; }
+.doc-ask-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.doc-ask-muted { color: var(--color-text-muted); font-size: 12.5px; }
+.doc-ask-actions { display: flex; gap: 8px; }

@@ -19,6 +19,7 @@ import { ROUTES }           from "../../config/routes.config";
 import { formatDateLabel, addDays } from "../../utils/dates";
 import { todayLocal } from "../../utils/dates";
 import PaginationControls from "../../components/common/PaginationControls";
+import AdmissionAsks from "../../components/doctor/AdmissionAsks";
 import { TriageBadge } from "../../components/front-desk/IntakeControls";
 
 const TODAY = todayLocal();
@@ -174,6 +175,8 @@ export default function DoctorQueuePage() {
   return (
     <AppShell>
       <PageShell title="Today's queue" description="The patients waiting to see you today, in token order. Press Start to begin a consultation.">
+
+        <AdmissionAsks />
 
         {/* Stats row */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 24 }}>

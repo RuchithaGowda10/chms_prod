@@ -92,6 +92,14 @@ _NAMES = {}
 _NAME_SECONDS = 60
 
 
+def _ask_row(stay, ask):
+    """Who at the desk asked the doctor, by name (the login's name; kept text when the person is gone)."""
+    if not ask:
+        return None
+    who = StaffUser.objects.using(stay._state.db).filter(pk=ask.get("asked_by_id")).first() if ask.get("asked_by_id") else None
+    return {**ask, "asked_by": (_staff_name(who) if who else "") or ask.get("asked_by", "")}
+
+
 def _staff_name(staff):
     if not staff:
         return ""
@@ -150,7 +158,7 @@ def admission_row(a, patients=None):
     return {
         "admission_id": a.pk, "admission_number": a.admission_number, "status": a.status, "status_label": a.get_status_display(), "awaiting_bed": a.status == Admission.STATUS_ADMITTED and not a.bed_id,
         "patient": patient, "new_patient": a.new_patient or {}, "to_complete": to_complete, "details": details,
-        "mlc_number": (details.get("mlc") or {}).get("number", ""), "triage": details.get("triage", ""), "ask": details.get("ask"),
+        "mlc_number": (details.get("mlc") or {}).get("number", ""), "triage": details.get("triage", ""), "ask": _ask_row(a, details.get("ask")),
         "bed_held_until": details.get("bed_held_until") if a.status in services.NOT_IN_YET else None, "referral": a.referral or {},
         "branch_department_id": a.branch_department_id, "department": a.branch_department.department.name, "branch_id": a.branch_department.branch_id,
         "attending_doctor_id": a.attending_doctor_id, "attending_doctor": _staff_name(a.attending_doctor), "requested_by": _staff_name(a.requested_by),

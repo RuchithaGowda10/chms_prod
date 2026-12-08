@@ -312,7 +312,7 @@ function AdmitDialog({ stay, options, onClose, onDone }) {
   );
 }
 
-function CancelDialog({ stay, options, onClose, onDone }) {
+export function CancelDialog({ stay, options, onClose, onDone }) {
   const { toastSuccess, toastApiError } = useToast();
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
@@ -427,7 +427,7 @@ export function AskDoctorDialog({ options, onClose, onDone }) {
 }
 
 /** The doctor confirms the desk's emergency ask into an admission request (or declines it with Decline in the list). */
-function ConfirmAskDialog({ stay, options, onClose, onDone }) {
+export function ConfirmAskDialog({ stay, options, onClose, onDone }) {
   const { toastSuccess, toastApiError } = useToast();
   const role = useIpdRole();
   const [form, setForm] = useState({ reason: stay.ask?.note || stay.reason || "", admission_type: "emergency", attending_doctor: role.userId || "", is_mlc: !!stay.is_mlc });

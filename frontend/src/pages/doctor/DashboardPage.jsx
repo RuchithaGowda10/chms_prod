@@ -14,6 +14,7 @@ import BranchSwitcher    from "../../components/common/BranchSwitcher";
 import PaginationControls from "../../components/common/PaginationControls";
 import apiClient         from "../../services/api.client";
 import API_ENDPOINTS     from "../../config/api.config";
+import AdmissionAsks from "../../components/doctor/AdmissionAsks";
 import { todayLocal, toLocalISODate } from "../../utils/dates";
 
 const TODAY = todayLocal();
@@ -186,6 +187,8 @@ export default function DoctorDashboardPage() {
             </button>
           </div>
         </div>
+
+        <AdmissionAsks />
 
         {/* ── Dark hero card ─────────────────────────────────────────── */}
         <div className="hero-card" style={{ marginBottom: 22 }}>
