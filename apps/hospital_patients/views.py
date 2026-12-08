@@ -223,6 +223,19 @@ class PatientDetailView(APIView):
             return error(message="Validation error.", errors=ser.errors)
         new = ser.validated_data
         reason = (new.pop("reason", "") or "").strip()
+        if "mobile" in new:
+            # the main mobile is the patient's sign-in, changed from their own app: the desk only adds one for a patient who has none yet
+            # (registered in an emergency). For anyone else it is ignored, as before.
+            mobile = new.pop("mobile")
+            if not person.mobile and not person.is_dependent:
+                from core.validation import stored_mobile
+                try:
+                    mobile = stored_mobile(mobile)
+                except ValueError:
+                    return error(message="Enter a valid 10-digit mobile number.", errors={"mobile": ["Enter a valid 10-digit mobile number."]})
+                if Patient.objects.using("default").filter(mobile=mobile, is_dependent=False).exclude(pk=person.pk).exists():
+                    return error(message="Another patient is already registered with this mobile number.", errors={"mobile": ["Already in use."]})
+                new["mobile"] = mobile
 
         changes = {}
         for field, value in new.items():

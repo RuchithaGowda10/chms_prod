@@ -60,3 +60,21 @@ class PatientEditTests(_Helpers, HospitalDBTestCase):
 
     def test_a_hospital_admin_can_edit(self):
         self.assertEqual(self.edit(self.hp, {"city": "Mandya"}, role="hospital_admin").status_code, 200)
+
+    def test_a_main_mobile_can_be_added_when_there_is_none(self):
+        from apps.patients.models import Patient
+        Patient.objects.using("default").filter(pk=self.acct.pk).update(mobile=None)
+        resp = self.edit(self.hp, {"mobile": "9812345670"})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.shared().mobile, "9812345670")
+        # once set, it is the sign-in and is no longer changed here
+        self.assertEqual(self.edit(self.hp, {"mobile": "9812345671"}).status_code, 200)
+        self.assertEqual(self.shared().mobile, "9812345670")
+
+    def test_a_mobile_someone_else_uses_is_refused(self):
+        from apps.patients.models import Patient
+        Patient.objects.using("default").create(awpid="AWTESTMOB1", full_name="Other Person", mobile="9812345679")
+        Patient.objects.using("default").filter(pk=self.acct.pk).update(mobile=None)
+        resp = self.edit(self.hp, {"mobile": "9812345679"})
+        self.assertEqual(resp.status_code, 400)
+        self.assertIsNone(self.shared().mobile)

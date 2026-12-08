@@ -87,7 +87,8 @@ class PatientRegisterSerializer(serializers.Serializer):
 
 class PatientEditSerializer(serializers.Serializer):
     """What the front desk may change on a registered patient. Contact details save directly; name, date of birth and gender (the patient's
-    identity) also need a reason. The main mobile number is not here: it is the patient's sign-in and is changed from their own account."""
+    identity) also need a reason. The main mobile number is the patient's sign-in and is changed from their own account; the desk may only add
+    one for a patient who has none yet (someone registered in an emergency)."""
     CONTACT_FIELDS = ("alternate_mobile", "email", "address_line1", "city", "state", "pincode", "blood_group", "marital_status", "nationality",
                       "occupation", "preferred_language", "emergency_contact_name", "emergency_contact_phone", "emergency_contact_relation")
     IDENTITY_FIELDS = ("full_name", "date_of_birth", "gender")
@@ -96,6 +97,7 @@ class PatientEditSerializer(serializers.Serializer):
     date_of_birth   = serializers.DateField(required=False)
     gender          = serializers.ChoiceField(choices=["M", "F", "O"], required=False)
     reason          = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    mobile          = serializers.CharField(max_length=15, required=False, validators=[mobile_validator])
 
     alternate_mobile = serializers.CharField(max_length=15, required=False, allow_blank=True, validators=[mobile_validator])
     email            = serializers.EmailField(required=False, allow_blank=True)

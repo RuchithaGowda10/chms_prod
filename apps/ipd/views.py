@@ -116,7 +116,7 @@ def _patient_rows(patients):
         d = p.get_patient_details()
         dob = d.get("date_of_birth")
         out[p.pk] = {"patient_id": p.pk, "name": d.get("full_name") or "-", "uhid": p.uhid, "gender": d.get("gender") or "",
-                     "date_of_birth": dob.isoformat() if hasattr(dob, "isoformat") else dob}
+                     "date_of_birth": dob.isoformat() if hasattr(dob, "isoformat") else dob, "mobile": d.get("mobile") or ""}
     return out
 
 
@@ -125,11 +125,28 @@ def _bed_row(bed):
             "room_type_id": bed.room.room_type_id, "room_type": bed.room.room_type.name, "floor": bed.room.floor.name, "status": bed.status, "is_active": bed.is_active}
 
 
+# What the desk still has to ask an emergency patient (or their family) once they are admitted
+TO_COMPLETE = (("mobile", "mobile number"), ("date_of_birth", "date of birth"), ("gender", "sex"))
+
+
+def _new_patient_row(a):
+    """The patient of an emergency request who is not registered yet, as the doctor gave them."""
+    n = a.new_patient or {}
+    return {"patient_id": None, "name": n.get("full_name") or "Unknown", "uhid": "", "gender": n.get("gender") or "", "date_of_birth": None,
+            "age_years": n.get("age_years"), "mobile": n.get("mobile") or "", "not_registered": True}
+
+
 def admission_row(a, patients=None):
-    patient = (patients or {}).get(a.patient_id) or _patient_rows([a.patient])[a.patient_id]
+    if a.patient_id is None:
+        patient = _new_patient_row(a)
+    else:
+        patient = (patients or {}).get(a.patient_id) or _patient_rows([a.patient])[a.patient_id]
+    to_complete = []
+    if a.admission_type == services.EMERGENCY and a.patient_id is not None and a.status in services.OPEN:
+        to_complete = [label for key, label in TO_COMPLETE if not patient.get(key)]
     return {
         "admission_id": a.pk, "admission_number": a.admission_number, "status": a.status, "status_label": a.get_status_display(), "awaiting_bed": a.status == Admission.STATUS_ADMITTED and not a.bed_id,
-        "patient": patient,
+        "patient": patient, "new_patient": a.new_patient or {}, "to_complete": to_complete,
         "branch_department_id": a.branch_department_id, "department": a.branch_department.department.name, "branch_id": a.branch_department.branch_id,
         "attending_doctor_id": a.attending_doctor_id, "attending_doctor": _staff_name(a.attending_doctor), "requested_by": _staff_name(a.requested_by),
         "bed": _bed_row(a.bed) if a.bed_id else None, "admission_type": a.admission_type, "admission_source": a.admission_source, "reason": a.reason,
@@ -466,10 +483,12 @@ class AdmissionListView(IPDView):
 
     def post(self, request):
         db = request.hospital_db
-        patient = HospitalPatient.objects.using(db).filter(pk=request.data.get("patient")).first()
+        patient = HospitalPatient.objects.using(db).filter(pk=request.data.get("patient")).first() if request.data.get("patient") else None
         place = _in_branch(request, BranchDepartment.objects.using(db), "branch_id").filter(pk=request.data.get("branch_department"), is_active=True).first()
-        if patient is None or place is None:
-            return error("Choose the patient and the department.")
+        if place is None:
+            return error("Choose the department.")
+        if patient is None and not request.data.get("new_patient"):
+            return error("Choose the patient, or for an emergency give what you know of them.")
         with transaction.atomic(using=db):
             stay = services.request_admission(db, request.user.hospital_id, patient=patient, branch_department=place, requested_by_id=request.user.pk,
                                               data=request.data)
@@ -517,11 +536,25 @@ def _bed_from(request, db, required=True):
 
 
 class AdmitView(_StayAction):
-    """POST /ipd/admissions/<id>/admit/ {bed?, deposit?: {amount, payment_mode, transaction_ref?}} — the front desk admits a requested stay."""
+    """POST /ipd/admissions/<id>/admit/ {bed?, deposit?: {amount, payment_mode, transaction_ref?}, patient?, register?} — the front desk admits a
+    requested stay. An emergency request for someone not registered yet also names them: `patient` (a registered patient the desk found) or
+    `register` ({full_name, gender?, date_of_birth?, mobile?}, registered now)."""
     write = (DESK,)
 
     def act(self, request, db, stay):
-        services.admit(db, request.user.hospital_id, stay, request.user.pk, bed=_bed_from(request, db, required=False), deposit=request.data.get("deposit"))
+        unregistered = stay.patient_id is None
+        patient = None
+        if unregistered and request.data.get("patient"):
+            patient = HospitalPatient.objects.using(db).filter(pk=request.data.get("patient")).first()
+            if patient is None:
+                raise IPDError("That patient was not found.")
+        stay = services.admit(db, request.user.hospital_id, stay, request.user.pk, bed=_bed_from(request, db, required=False), deposit=request.data.get("deposit"),
+                              patient=patient, register=request.data.get("register"))
+        if unregistered:
+            from apps.hospital_setup.compliance_services import log_action
+            log_action(request, db, action="patient.register" if patient is None else "admission.patient_linked", resource_type="Patient",
+                       resource_id=stay.patient_id, patient_id=stay.patient, metadata={"admission": str(stay.pk), "emergency": True})
+            return None, f"Patient {'registered and ' if patient is None else ''}admitted."
         return None, "Patient admitted."
 
 

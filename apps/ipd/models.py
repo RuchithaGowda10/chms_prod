@@ -43,7 +43,8 @@ class Admission(models.Model):
 
     admission_id       = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     admission_number   = models.CharField(max_length=30, unique=True, null=True, blank=True)    # set when the front desk admits (counter "admission")
-    patient            = models.ForeignKey(HospitalPatient, on_delete=models.PROTECT, related_name="p_admissions")
+    patient            = models.ForeignKey(HospitalPatient, on_delete=models.PROTECT, null=True, blank=True, related_name="p_admissions")    # empty only on an emergency request for someone not yet registered
+    new_patient        = models.JSONField(default=dict, blank=True)     # that emergency request's patient as the doctor gave it {full_name, gender, age_years, mobile}; kept after the desk registers them
     branch_department  = models.ForeignKey(BranchDepartment, on_delete=models.PROTECT, related_name="bdp_admissions")    # changes on a department transfer
     requested_by       = models.ForeignKey(StaffUser, on_delete=models.PROTECT, related_name="u_admissions_requested")   # the doctor who asked for the admission
     attending_doctor   = models.ForeignKey(StaffUser, on_delete=models.PROTECT, related_name="u_admissions_attending")   # the doctor responsible now
@@ -77,6 +78,8 @@ class Admission(models.Model):
                                    name="admission_opd_source_has_visit"),
             # a patient has at most one open stay (requested, admitted or discharging), even when two requests arrive at once
             models.UniqueConstraint(fields=["patient"], condition=models.Q(status__in=["RQ", "AD", "DI"]), name="uniq_admission_open_per_patient"),
+            # only a request (or a cancelled one) may wait without a registered patient
+            models.CheckConstraint(check=models.Q(patient__isnull=False) | models.Q(status__in=["RQ", "CN"]), name="admission_in_hospital_has_patient"),
         ]
         ordering = ["-created_at"]
 

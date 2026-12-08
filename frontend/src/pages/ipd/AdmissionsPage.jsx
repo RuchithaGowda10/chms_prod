@@ -65,7 +65,7 @@ export default function AdmissionsPage() {
               {rows?.length === 0 && <tr><td colSpan={8} className="ipd-muted" style={{ textAlign: "center", padding: 32 }}>{q ? `No stay matches "${q}".` : EMPTY[view] || "No stays here."}</td></tr>}
               {pageRows.map(a => (
                 <tr key={a.admission_id}>
-                  <td><Link to={ROUTES.IPD.STAY(a.admission_id)}><PatientLine patient={a.patient} /></Link>{a.is_readmission && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Re-admission</span>}{a.is_mlc && <span className="badge badge--error" style={{ marginLeft: 6 }}>MLC</span>}</td>
+                  <td><Link to={ROUTES.IPD.STAY(a.admission_id)}><PatientLine patient={a.patient} /></Link>{a.patient?.not_registered && <span className="badge badge--error" style={{ marginLeft: 6 }}>Not registered yet</span>}{a.to_complete?.length > 0 && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Details to complete</span>}{a.is_readmission && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Re-admission</span>}{a.is_mlc && <span className="badge badge--error" style={{ marginLeft: 6 }}>MLC</span>}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{a.admission_number || "—"}</td>
                   <td><StayBadge status={a.status} awaitingBed={a.awaiting_bed} /></td>
                   <td>{a.bed?.label || "—"}</td>
@@ -100,6 +100,9 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
   const { toastSuccess, toastApiError } = useToast();
   const role = useIpdRole();
   const [patient, setPatient] = useState(given || null);
+  const [unregistered, setUnregistered] = useState(false);       // an emergency patient who is not registered: the doctor gives what is known
+  const [newPatient, setNewPatient] = useState({ full_name: "", gender: "", age_years: "", mobile: "" });
+  const setNew = (k, v) => setNewPatient(n => ({ ...n, [k]: v }));
   const [q, setQ] = useState("");
   const [found, setFound] = useState([]);
   const [form, setForm] = useState({ admission_type: "planned", admission_source: given ? "opd" : "emergency", branch_department: "", attending_doctor: role.doctorOnly ? role.userId : "",
@@ -116,7 +119,8 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
   async function save() {
     setBusy(true);
     try {
-      const r = await ipdApi.requestAdmission({ ...form, patient: patient.patient_id, expected_discharge_date: form.expected_discharge_date || null });
+      const who = unregistered ? { new_patient: newPatient } : { patient: patient.patient_id };
+      const r = await ipdApi.requestAdmission({ ...form, ...who, expected_discharge_date: form.expected_discharge_date || null });
       toastSuccess(r.message || "Admission requested."); onDone(r.data);
     } catch (e) { toastApiError(e, "Could not request the admission."); }
     finally { setBusy(false); }
@@ -125,9 +129,21 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
   return (
     <Dialog title="Request admission" subtitle="The front desk admits the patient and gives a bed." icon={ClipboardPlus} onClose={onClose} busy={busy} size="lg"
       footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Cancel</button>
-               <button className="btn-primary ad-btn" onClick={save} disabled={busy || !patient || !form.branch_department || !form.attending_doctor || !form.reason.trim()}>Request</button></>}>
-      <Section title="Patient">
-        {patient ? (
+               <button className="btn-primary ad-btn" onClick={save} disabled={busy || (unregistered ? !newPatient.full_name.trim() : !patient) || !form.branch_department || !form.attending_doctor || !form.reason.trim()}>Request</button></>}>
+      <Section title="Patient" hint={unregistered ? "An emergency request. The front desk registers the patient when it admits them, and fills in the rest later." : undefined}>
+        {unregistered ? (
+          <>
+            <Field label="Name" required hint={'Or a description, such as "Unknown male".'}><input value={newPatient.full_name} onChange={e => setNew("full_name", e.target.value)} /></Field>
+            <Field label="Sex">
+              <select value={newPatient.gender} onChange={e => setNew("gender", e.target.value)}>
+                <option value="">Not known</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option>
+              </select>
+            </Field>
+            <Field label="Age (years)" hint="About, if not known exactly."><input type="number" min="0" max="120" value={newPatient.age_years} onChange={e => setNew("age_years", e.target.value)} /></Field>
+            <Field label="Mobile" hint="If known."><input inputMode="numeric" maxLength={10} value={newPatient.mobile} onChange={e => setNew("mobile", e.target.value.replace(/\D/g, ""))} /></Field>
+            <Field label=" " wide><button type="button" className="btn-ghost btn-sm" onClick={() => setUnregistered(false)}>Find a registered patient instead</button></Field>
+          </>
+        ) : patient ? (
           <Field label="Patient" wide><div><b>{patient.full_name || patient.name}</b> · {patient.uhid} {!given && <button className="btn-outline ipd-btn-sm" onClick={() => setPatient(null)}>Change</button>}</div></Field>
         ) : (
           <Field label="Find the patient" hint="Name, mobile or UHID" wide>
@@ -138,6 +154,12 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
                   <b>{p.full_name}</b> <span className="ipd-muted">· {p.uhid} · {p.mobile || ""}</span>
                 </button>
               ))}
+              {!given && (
+                <button type="button" className="btn-outline btn-sm" style={{ marginTop: 8 }}
+                  onClick={() => { setUnregistered(true); setForm(f => ({ ...f, admission_type: "emergency", admission_source: f.admission_source === "opd" ? "emergency" : f.admission_source })); }}>
+                  Not registered? Emergency: enter what you know
+                </button>
+              )}
             </div>
           </Field>
         )}
@@ -155,14 +177,14 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
             {(options?.doctors || []).map(d => <option key={d.staff_id} value={d.staff_id}>Dr. {d.name}</option>)}
           </select>
         </Field>
-        <Field label="Admission type">
-          <select value={form.admission_type} onChange={e => set("admission_type", e.target.value)}>
+        <Field label="Admission type" hint={unregistered ? "Emergency, as the patient is not registered yet." : undefined}>
+          <select value={form.admission_type} disabled={unregistered} onChange={e => set("admission_type", e.target.value)}>
             {(options?.lists?.admission_type || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
         <Field label="Came from" hint={form.admission_source === "opd" ? "The patient's latest OPD visit is linked." : undefined}>
           <select value={form.admission_source} onChange={e => set("admission_source", e.target.value)}>
-            {(options?.lists?.admission_source || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {(options?.lists?.admission_source || []).filter(o => !unregistered || o.value !== "opd").map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
         <Field label="Reason for admission" required wide><textarea value={form.reason} onChange={e => set("reason", e.target.value)} /></Field>
@@ -178,6 +200,19 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
 /** The front desk admits: a free bed now (or later from the bed board) and the deposit the hospital asks for that kind of room. */
 function AdmitDialog({ stay, options, onClose, onDone }) {
   const { toastSuccess, toastApiError } = useToast();
+  const unregistered = !!stay.patient?.not_registered;
+  const emergency = stay.admission_type === "emergency";
+  const given = stay.new_patient || {};
+  const [who, setWho] = useState(null);           // for a patient not registered yet: {patient} found, or {register} details
+  const [details, setDetails] = useState({ full_name: given.full_name || "", gender: given.gender || "", date_of_birth: "", mobile: given.mobile || "" });
+  const setDetail = (k, v) => setDetails(d => ({ ...d, [k]: v }));
+  const [q, setQ] = useState(given.mobile || "");
+  const [found, setFound] = useState([]);
+  useEffect(() => {
+    if (!unregistered || q.trim().length < 2) { setFound([]); return; }
+    const t = setTimeout(() => http.get("/api/v1/patients/search/", { params: { q } }).then(r => setFound(unwrap(r)?.results || [])).catch(() => setFound([])), 300);
+    return () => clearTimeout(t);
+  }, [q, unregistered]);
   const [beds, setBeds] = useState([]);
   const [bed, setBed] = useState("");
   const [deposit, setDeposit] = useState({ amount: "", payment_mode: "", transaction_ref: "" });
@@ -191,6 +226,8 @@ function AdmitDialog({ stay, options, onClose, onDone }) {
     setBusy(true);
     try {
       const body = { bed: bed || undefined, deposit: deposit.amount ? deposit : undefined };
+      if (unregistered && who?.patient) body.patient = who.patient.patient_id;
+      if (unregistered && who === "new") body.register = { ...details, date_of_birth: details.date_of_birth || null };
       const r = await ipdApi.admit(stay.admission_id, body);
       toastSuccess(`${r.message || "Admitted."} ${r.data?.admission_number || ""}`); onDone();
     } catch (e) { toastApiError(e, "Could not admit."); }
@@ -199,7 +236,39 @@ function AdmitDialog({ stay, options, onClose, onDone }) {
   return (
     <Dialog title={`Admit ${stay.patient.name}`} subtitle={`${stay.department} · Dr. ${stay.attending_doctor}. ${stay.reason}`} icon={BedDouble} onClose={onClose} busy={busy}
       footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Cancel</button>
-               <button className="btn-primary ad-btn" onClick={save} disabled={busy}>Admit</button></>}>
+               <button className="btn-primary ad-btn" onClick={save} disabled={busy || (unregistered && (!who || (who === "new" && !details.full_name.trim())))}>{unregistered && who === "new" ? "Register and admit" : "Admit"}</button></>}>
+      {unregistered && (
+        <Section title="Who is the patient?" hint={`The doctor wrote: ${given.full_name || "Unknown"}${given.gender ? `, ${({ M: "male", F: "female", O: "other" })[given.gender]}` : ""}${given.age_years != null ? `, about ${given.age_years} years` : ""}${given.mobile ? `, mobile ${given.mobile}` : ""}. Look for them first, so they are not registered twice.`}>
+          {who?.patient ? (
+            <Field label="Patient" wide><div><b>{who.patient.full_name}</b> · {who.patient.uhid} <button className="btn-outline ipd-btn-sm" onClick={() => setWho(null)}>Change</button></div></Field>
+          ) : who === "new" ? (
+            <>
+              <Field label="Name" required><input value={details.full_name} onChange={e => setDetail("full_name", e.target.value)} /></Field>
+              <Field label="Sex">
+                <select value={details.gender} onChange={e => setDetail("gender", e.target.value)}>
+                  <option value="">Not known</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option>
+                </select>
+              </Field>
+              <Field label="Date of birth" hint="If known; can be added later."><input type="date" value={details.date_of_birth} onChange={e => setDetail("date_of_birth", e.target.value)} /></Field>
+              <Field label="Mobile" hint="If known; can be added later."><input inputMode="numeric" maxLength={10} value={details.mobile} onChange={e => setDetail("mobile", e.target.value.replace(/\D/g, ""))} /></Field>
+              <Field label=" " wide><button type="button" className="btn-ghost btn-sm" onClick={() => setWho(null)}>Search again</button></Field>
+            </>
+          ) : (
+            <Field label="Find the patient" hint="Name, mobile or UHID" wide>
+              <div>
+                <input aria-label="Find the patient by name, mobile or UHID" value={q} onChange={e => setQ(e.target.value)} placeholder="Type at least 2 letters" />
+                {found.slice(0, 8).map(p => (
+                  <button key={p.patient_id} type="button" className="ipd-item" style={{ display: "block", width: "100%", textAlign: "left", marginTop: 6, cursor: "pointer" }} onClick={() => setWho({ patient: p })}>
+                    <b>{p.full_name}</b> <span className="ipd-muted">· {p.uhid} · {p.mobile || ""}</span>
+                  </button>
+                ))}
+                {q.trim().length >= 2 && found.length === 0 && <div className="ipd-muted" style={{ marginTop: 6 }}>Nobody registered matches.</div>}
+                <button type="button" className="btn-outline btn-sm" style={{ marginTop: 8 }} onClick={() => setWho("new")}>Not registered: register as a new patient</button>
+              </div>
+            </Field>
+          )}
+        </Section>
+      )}
       <Section title="Bed" hint="Leave empty to admit now and give a bed later from the bed board.">
         <Field label="Free bed" wide>
           <select value={bed} onChange={e => setBed(e.target.value)}>
@@ -208,7 +277,7 @@ function AdmitDialog({ stay, options, onClose, onDone }) {
           </select>
         </Field>
       </Section>
-      <Section title="Deposit" hint={asked ? `This kind of room asks a deposit of ₹${asked}.` : "Optional advance, kept on the stay's bill."}>
+      <Section title="Deposit" hint={emergency ? `An emergency: the deposit can be taken later on the bill${asked ? ` (this kind of room asks ₹${asked})` : ""}.` : asked ? `This kind of room asks a deposit of ₹${asked}.` : "Optional advance, kept on the stay's bill."}>
         <Field label="Amount"><input type="number" min="0" value={deposit.amount} onChange={e => setDeposit(d => ({ ...d, amount: e.target.value }))} /></Field>
         <Field label="Paid by">
           <select value={deposit.payment_mode} onChange={e => setDeposit(d => ({ ...d, payment_mode: e.target.value }))}>

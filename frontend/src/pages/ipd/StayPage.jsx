@@ -88,7 +88,7 @@ export default function StayPage() {
               {stay.is_mlc && <span className="badge badge--error">Medico-legal case</span>}
             </div>
             <dl className="ipd-facts">
-              <Fact label="Patient">{p.uhid}{p.gender ? ` · ${p.gender}` : ""}</Fact>
+              <Fact label="Patient">{p.not_registered ? <span className="ipd-warn">Not registered yet{p.age_years != null ? ` · about ${p.age_years} years` : ""}</span> : p.uhid}{p.gender ? ` · ${p.gender}` : ""}</Fact>
               <Fact label="Bed">{stay.bed?.label || <span className="ipd-warn">No bed yet</span>}</Fact>
               <Fact label="Department">{stay.department}</Fact>
               <Fact label="Doctor">Dr. {stay.attending_doctor}</Fact>
@@ -102,6 +102,16 @@ export default function StayPage() {
           </div>
         </section>
 
+        {p.not_registered && (
+          <div className="ipd-next" role="status">
+            <b>Emergency request: {p.name} is not registered yet.</b> The front desk registers them when it admits them{role.isDesk ? ", from Admissions" : ""}.
+          </div>
+        )}
+        {stay.to_complete?.length > 0 && (
+          <div className="ipd-next" role="status">
+            <b>Details to complete: {stay.to_complete.join(", ")}.</b> {role.isDesk ? `Ask the patient or their family, then add them on Patients (search ${p.uhid}).` : "The front desk adds them."}
+          </div>
+        )}
         {open && !stay.bed && (role.isDesk || role.isNurse) && (
           <div className="ipd-next" role="status">
             <b>This patient has no bed yet.</b>

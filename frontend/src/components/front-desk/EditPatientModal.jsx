@@ -38,6 +38,7 @@ export default function EditPatientModal({ patientId, onClose, onSaved }) {
   const [form, setForm] = useState(null);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [newMobile, setNewMobile] = useState("");   // only for a patient with no main mobile yet (registered in an emergency)
   const [error, setError] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -68,7 +69,10 @@ export default function EditPatientModal({ patientId, onClose, onSaved }) {
     emergency_contact_phone: mobileError(form.emergency_contact_phone),
     email: form.email && !/^\S+@\S+\.\S+$/.test(form.email) ? "Enter a valid email address." : "",
   } : {};
+  const canAddMobile = !!orig && !orig.mobile && !orig.is_dependent;
+  if (form && canAddMobile) errs.mobile = mobileError(newMobile);
   const hasErr = Object.values(errs).some(Boolean);
+  const edits = changed.length + (canAddMobile && newMobile ? 1 : 0);
 
   async function submit(e) {
     e.preventDefault();
@@ -79,6 +83,8 @@ export default function EditPatientModal({ patientId, onClose, onSaved }) {
     changed.forEach(k => { payload[k] = k === "full_name" ? form[k].trim() : form[k]; });
     if (identityChanged) payload.reason = reason.trim();
     if (payload.date_of_birth === "") delete payload.date_of_birth;
+    if (canAddMobile && newMobile) payload.mobile = newMobile;
+    if (!Object.keys(payload).length) { setError("Nothing was changed."); return; }
     setSaving(true);
     try {
       const { data } = await apiClient.patch(API_ENDPOINTS.PATIENTS.DETAIL(patientId), payload);
@@ -137,12 +143,21 @@ export default function EditPatientModal({ patientId, onClose, onSaved }) {
 
             <Section title="Contact and personal details" />
             <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "18px 16px", alignItems: "start" }}>
-              <Field label="Main mobile number">
-                <div style={{ position: "relative" }}>
-                  <input className="form-input" value={orig.mobile || (orig.is_dependent ? "— (dependent)" : "—")} readOnly disabled style={{ paddingRight: 32 }} />
-                  <Lock size={13} style={{ position: "absolute", right: 11, top: 13, color: "var(--color-text-muted)" }} aria-hidden="true" />
-                </div>
-                <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 4 }}>The patient's sign-in; they change it in their own app.</div>
+              <Field label="Main mobile number" error={canAddMobile ? errs.mobile : undefined}>
+                {canAddMobile ? (
+                  <>
+                    <input className="form-input" inputMode="numeric" maxLength={10} value={newMobile} onChange={e => setNewMobile(sanitizeMobileInput(e.target.value))} placeholder="Not given yet" aria-label="Main mobile number" />
+                    <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 4 }}>None yet. Once added it becomes the patient's sign-in, which they change in their own app.</div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ position: "relative" }}>
+                      <input className="form-input" value={orig.mobile || (orig.is_dependent ? "— (dependent)" : "—")} readOnly disabled style={{ paddingRight: 32 }} />
+                      <Lock size={13} style={{ position: "absolute", right: 11, top: 13, color: "var(--color-text-muted)" }} aria-hidden="true" />
+                    </div>
+                    <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 4 }}>The patient's sign-in; they change it in their own app.</div>
+                  </>
+                )}
               </Field>
               <Field label="Alternate mobile" error={errs.alternate_mobile}>{text("alternate_mobile", { maxLength: 10, onChange: e => set("alternate_mobile")(sanitizeMobileInput(e.target.value)), placeholder: "10 digits (optional)" })}</Field>
               <Field label="Email" error={errs.email}>{text("email", { placeholder: "patient@example.com (optional)" })}</Field>
@@ -174,8 +189,8 @@ export default function EditPatientModal({ patientId, onClose, onSaved }) {
             {error && <div role="alert" style={{ marginTop: 14, color: "var(--color-error)", fontSize: 12.5, fontWeight: 600 }}>{error}</div>}
             <div style={{ position: "sticky", bottom: 0, display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 26, padding: "14px 0 18px", background: "var(--color-surface)", borderTop: "1px solid var(--color-border)" }}>
               <button type="button" className="btn-outline" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn-primary" disabled={saving || changed.length === 0}>
-                {saving ? "Saving…" : changed.length ? `Save ${changed.length} change${changed.length > 1 ? "s" : ""}` : "No changes"}
+              <button type="submit" className="btn-primary" disabled={saving || edits === 0}>
+                {saving ? "Saving…" : edits ? `Save ${edits} change${edits > 1 ? "s" : ""}` : "No changes"}
               </button>
             </div>
           </form>

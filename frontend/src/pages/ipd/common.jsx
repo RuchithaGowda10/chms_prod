@@ -62,7 +62,8 @@ export function StayBadge({ status, awaitingBed }) {
 
 export function PatientLine({ patient }) {
   if (!patient) return <span className="ipd-muted">—</span>;
-  return <span><b>{patient.name}</b> <span className="ipd-muted">· {patient.uhid}{patient.gender ? ` · ${patient.gender}` : ""}</span></span>;
+  const rest = [patient.uhid, patient.gender, patient.not_registered && patient.age_years != null ? `about ${patient.age_years} y` : ""].filter(Boolean);
+  return <span><b>{patient.name}</b>{rest.length > 0 && <span className="ipd-muted"> · {rest.join(" · ")}</span>}</span>;
 }
 
 /** The label for a stored value; an unknown value is shown as words ("day_care" -> "Day care"), never as a raw code. */

@@ -181,3 +181,74 @@ class IPDReleaseZeroTests(HospitalDBTestCase):
                 services.add_note(self.db, self.stay, IPDNote.TYPE_DOCTOR, "x", self.doctor.pk, written_at=when)
         note = services.add_note(self.db, self.stay, IPDNote.TYPE_DOCTOR, "x", self.doctor.pk, written_at=timezone.now() - timedelta(hours=1))
         self.assertLess(note.written_at, timezone.now())
+
+
+@requires_hospital_db
+class EmergencyAdmissionTests(HospitalDBTestCase):
+    """An emergency request for someone not registered yet: the doctor gives what is known, the front desk registers (or finds) them and admits."""
+
+    def setUp(self):
+        super().setUp()
+        db = self.db = self.hospital_alias
+        ensure_hospital(1)
+        self.branch, self.place = make_branch(db, "E")
+        self.doctor = make_staff(db, "doctor", place=self.place, email="er-doc@x.test", phone="9000000011")
+        self.desk = make_staff(db, "front_desk", place=self.place, email="er-desk@x.test", phone="9000000012")
+        services.ensure_lists(db)
+
+    def _request(self, **extra):
+        data = {"admission_type": "emergency", "admission_source": "emergency", "reason": "Chest pain, collapsed",
+                "new_patient": {"full_name": "Unknown male", "gender": "M", "age_years": 55}, **extra}
+        return services.request_admission(self.db, 1, patient=None, branch_department=self.place, requested_by_id=self.doctor.pk, data=data)
+
+    def test_only_an_emergency_request_may_come_without_a_patient(self):
+        with self.assertRaisesMessage(IPDError, "Only an emergency admission"):
+            self._request(admission_type="planned")
+        stay = self._request()
+        self.assertIsNone(stay.patient_id)
+        self.assertEqual(stay.status, Admission.STATUS_REQUESTED)
+        self.assertEqual(stay.new_patient, {"full_name": "Unknown male", "gender": "M", "age_years": 55})
+        row = v.admission_row(Admission.objects.using(self.db).get(pk=stay.pk))
+        self.assertTrue(row["patient"]["not_registered"])
+        self.assertEqual(row["patient"]["name"], "Unknown male")
+
+    def test_the_database_refuses_an_admitted_stay_without_a_patient(self):
+        stay = self._request()
+        with self.assertRaises(IntegrityError), transaction.atomic(using=self.db):
+            Admission.objects.using(self.db).filter(pk=stay.pk).update(status=Admission.STATUS_ADMITTED, admitted_at=timezone.now())
+
+    def test_the_desk_registers_a_patient_with_no_mobile_and_admits_without_the_deposit(self):
+        from decimal import Decimal
+        from apps.patients.models import Patient
+        stay = self._request()
+        with self.assertRaisesMessage(IPDError, "Find the patient, or register them"):
+            services.admit(self.db, 1, stay, self.desk.pk)
+        with mock.patch("apps.ipd.services.charges.deposit_asked", return_value=Decimal("5000")):
+            stay = services.admit(self.db, 1, stay, self.desk.pk, register={"full_name": "Unknown male", "gender": "M"})
+        self.assertEqual(stay.status, Admission.STATUS_ADMITTED)
+        self.assertIsNotNone(stay.patient_id)
+        self.assertTrue(stay.admission_number)
+        identity = Patient.objects.using("default").get(awpid=stay.patient.awpid)
+        self.assertIsNone(identity.mobile)
+        row = v.admission_row(Admission.objects.using(self.db).get(pk=stay.pk))
+        self.assertEqual(row["to_complete"], ["mobile number", "date of birth"])
+
+    def test_the_desk_links_a_registered_patient_who_has_no_open_stay(self):
+        busy = make_patient(self.db, "AW-ER-BUSY")
+        Admission.objects.using(self.db).create(patient=busy, branch_department=self.place, requested_by=self.doctor, attending_doctor=self.doctor,
+                                                admission_type="planned", admission_source="emergency", reason="x", status=Admission.STATUS_ADMITTED,
+                                                admitted_at=timezone.now())
+        stay = self._request()
+        with self.assertRaisesMessage(IPDError, "already has an open stay"):
+            services.admit(self.db, 1, stay, self.desk.pk, patient=busy)
+        known = make_patient(self.db, "AW-ER-KNOWN")
+        stay = services.admit(self.db, 1, Admission.objects.using(self.db).get(pk=stay.pk), self.desk.pk, patient=known)
+        self.assertEqual(stay.patient_id, known.pk)
+
+    def test_a_deposit_is_still_asked_for_a_planned_stay(self):
+        from decimal import Decimal
+        patient = make_patient(self.db, "AW-ER-PLANNED")
+        stay = services.request_admission(self.db, 1, patient=patient, branch_department=self.place, requested_by_id=self.doctor.pk,
+                                          data={"admission_type": "planned", "admission_source": "emergency", "reason": "Knee replacement"})
+        with mock.patch("apps.ipd.services.charges.deposit_asked", return_value=Decimal("5000")), self.assertRaisesMessage(IPDError, "deposit"):
+            services.admit(self.db, 1, stay, self.desk.pk)

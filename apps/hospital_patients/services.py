@@ -185,6 +185,35 @@ class PatientService:
 
         return patient
 
+    @staticmethod
+    def register_emergency(data: dict, branch_id: int, hospital_id: int, db_name: str, user_id=None) -> HospitalPatient:
+        """Register someone brought in as an emergency, with what is known now: a name (or "Unknown male"), and if known the sex, date of birth
+        and mobile. With a mobile this is the usual registration (an Atomwalk patient with that number is reused); without one the patient gets a
+        record of their own, and the desk adds the mobile and the rest later from the patient's page."""
+        full_name = (data.get("full_name") or "").strip()[:100]
+        if not full_name:
+            raise ValueError("Give the patient's name, or a description such as \"Unknown male\".")
+        mobile = (data.get("mobile") or "").strip()
+        if mobile:
+            try:
+                normalize_mobile(mobile)
+            except ValueError:
+                raise ValueError("Enter a valid 10-digit mobile number, or leave it empty.")
+            return PatientService.register({"full_name": full_name, "mobile": mobile, "branch_id": branch_id,
+                                            "gender": data.get("gender") or "", "date_of_birth": data.get("date_of_birth") or None}, hospital_id, db_name)
+        if not Branch.objects.filter(pk=branch_id, is_active=True).exists():
+            raise ValueError("Branch not found.")
+        with transaction.atomic(using="default"):
+            identity = Patient.objects.using("default").create(
+                awpid=generate_unique_awpid(), full_name=full_name, mobile=None, date_of_birth=data.get("date_of_birth") or None,
+                gender=_normalize_gender(data.get("gender") or ""), created_by="hospital", source_hospital_id=hospital_id)
+        uhid, _ = NextNumber.next(branch_id, "uhid", db_name)
+        patient = HospitalPatient.objects.using(db_name).create(awpid=identity.awpid, uhid=uhid, created_by_id=user_id)
+        from apps.patients.patient_lifecycle import link_hospital
+        link_hospital(identity.awpid, hospital_id)
+        logger.info("Emergency patient registered without a mobile: awpid=%s uhid=%s", identity.awpid, uhid)
+        return patient
+
     # ── Dependents / family members ─────────────────────────────────────
     @staticmethod
     def resolve_dependent_identity(guardian_awpid: str, guardian_mobile, full_name: str,

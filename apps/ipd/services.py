@@ -179,9 +179,51 @@ def _lock(db, admission):
 
 # ── asking for, admitting and cancelling a stay ──
 
+EMERGENCY = "emergency"
+GENDERS = {"M", "F", "O"}
+
+
+def clean_new_patient(data):
+    """The patient of an emergency request who is not registered yet, as the doctor gave them: a name (or "Unknown male"), and the sex, age in
+    years and mobile when known."""
+    data = data if isinstance(data, dict) else {}
+    out = {"full_name": (data.get("full_name") or "").strip()[:100]}
+    if not out["full_name"]:
+        raise IPDError("Give the patient's name, or a description such as \"Unknown male\".")
+    gender = (data.get("gender") or "").strip().upper()[:1]
+    if gender:
+        if gender not in GENDERS:
+            raise IPDError("Choose the patient's sex, or leave it empty.")
+        out["gender"] = gender
+    age = data.get("age_years")
+    if age not in (None, ""):
+        try:
+            age = int(age)
+        except (TypeError, ValueError):
+            raise IPDError("Give the age in whole years, or leave it empty.")
+        if not 0 <= age <= 120:
+            raise IPDError("Give the age in whole years, or leave it empty.")
+        out["age_years"] = age
+    mobile = "".join(ch for ch in str(data.get("mobile") or "") if ch.isdigit())
+    if mobile:
+        if len(mobile) != 10:
+            raise IPDError("Enter a 10-digit mobile number, or leave it empty.")
+        out["mobile"] = mobile
+    return out
+
+
 def request_admission(db, hospital_id, *, patient, branch_department, requested_by_id, data):
-    """The doctor asks for a stay (RQ). A patient has one open stay; a stay within the re-admission days of a discharge points at it."""
-    if Admission.objects.using(db).filter(patient=patient, status__in=OPEN).exists():
+    """The doctor asks for a stay (RQ). A patient has one open stay; a stay within the re-admission days of a discharge points at it.
+    In an emergency the patient may not be registered yet: the request then carries what the doctor knows of them (new_patient), and the
+    front desk registers them when it admits."""
+    new_patient = {}
+    if patient is None:
+        if data.get("admission_type") != EMERGENCY:
+            raise IPDError("Choose the patient. Only an emergency admission can be asked for someone not registered yet.")
+        new_patient = clean_new_patient(data.get("new_patient"))
+        if data.get("admission_source") == "opd":
+            raise IPDError("A patient who is not registered has no OPD visit: choose where they came from.")
+    elif Admission.objects.using(db).filter(patient=patient, status__in=OPEN).exists():
         raise IPDError("This patient already has an open stay.")
     _check_option(db, OptionList.LIST_ADMISSION_TYPE, data.get("admission_type"), "admission type")
     _check_option(db, OptionList.LIST_ADMISSION_SOURCE, data.get("admission_source"), "admission source")
@@ -201,39 +243,43 @@ def request_admission(db, hospital_id, *, patient, branch_department, requested_
         raise IPDError("Choose the attending doctor.")
     days = int(ipd_settings(hospital_id).get("readmission_days") or 0)
     previous = None
-    if days:
+    if days and patient is not None:
         previous = (Admission.objects.using(db).filter(patient=patient, status=Admission.STATUS_DISCHARGED,
                                                        discharged_at__gte=timezone.now() - timedelta(days=days)).order_by("-discharged_at").first())
     from django.db import IntegrityError
     try:
         with transaction.atomic(using=db):       # a savepoint: the database refuses a second open stay that slipped past the check above
-            return _create_request(db, patient, branch_department, requested_by_id, attending_id, source_appointment, previous, data)
+            return _create_request(db, patient, branch_department, requested_by_id, attending_id, source_appointment, previous, data, new_patient)
     except IntegrityError:
         raise IPDError("This patient already has an open stay.")
 
 
-def _create_request(db, patient, branch_department, requested_by_id, attending_id, source_appointment, previous, data):
+def _create_request(db, patient, branch_department, requested_by_id, attending_id, source_appointment, previous, data, new_patient=None):
     return Admission.objects.using(db).create(
-        patient=patient, branch_department=branch_department, requested_by_id=requested_by_id, attending_doctor_id=attending_id,
+        patient=patient, new_patient=new_patient or {}, branch_department=branch_department, requested_by_id=requested_by_id, attending_doctor_id=attending_id,
         source_appointment=source_appointment, admission_type=data["admission_type"], admission_source=data["admission_source"],
         reason=data["reason"].strip(), referral=data.get("referral") or {}, is_mlc=bool(data.get("is_mlc")),
         attendant_name=(data.get("attendant_name") or "")[:100], attendant_phone=(data.get("attendant_phone") or "")[:20],
         expected_discharge_date=data.get("expected_discharge_date") or None, previous_admission=previous)
 
 
-def admit(db, hospital_id, admission, user_id, *, bed=None, deposit=None):
+def admit(db, hospital_id, admission, user_id, *, bed=None, deposit=None, patient=None, register=None):
     """The front desk admits a requested stay: its IP number, its running bill, the deposit (when the hospital asks one for the bed's room type) and,
-    when a bed is free now, the bed."""
+    when a bed is free now, the bed. An emergency request for someone not registered yet needs them first: a registered patient the desk found
+    (`patient`), or the details to register them with (`register`: full_name, gender?, date_of_birth?, mobile?). An emergency stay never waits
+    for its deposit: it can be taken later on the bill."""
     from apps.billing.services import add_payment, money
     from apps.hospital_setup.models import NextNumber
 
     admission = _lock(db, admission)
     if admission.status != Admission.STATUS_REQUESTED:
         raise IPDError("Only a requested stay can be admitted.")
+    if admission.patient_id is None:
+        admission.patient = _patient_for_request(db, hospital_id, admission, user_id, patient, register)
     settings = ipd_settings(hospital_id)
     asked = charges.deposit_asked(settings, bed)
     paid_now = money((deposit or {}).get("amount"))
-    if asked > 0 and paid_now < asked:
+    if asked > 0 and paid_now < asked and admission.admission_type != EMERGENCY:
         raise IPDError(f"A deposit of {asked} is asked for this kind of room.")
     admission.admission_number, _ = NextNumber.next(admission.branch_department.branch_id, "admission", db)
     admission.status, admission.admitted_at, admission.registered_by_id = Admission.STATUS_ADMITTED, timezone.now(), user_id
@@ -247,6 +293,31 @@ def admit(db, hospital_id, admission, user_id, *, bed=None, deposit=None):
     if bed is not None:
         assign_bed(db, admission, bed, user_id)
     return Admission.objects.using(db).get(pk=admission.pk)
+
+
+def _patient_for_request(db, hospital_id, admission, user_id, patient, register):
+    """Who an emergency request is for, settled by the front desk: a patient already registered here, or one registered now."""
+    if patient is not None:
+        if Admission.objects.using(db).filter(patient=patient, status__in=OPEN).exclude(pk=admission.pk).exists():
+            raise IPDError("This patient already has an open stay.")
+        return patient
+    if not isinstance(register, dict) or not register:
+        raise IPDError("Find the patient, or register them, before admitting.")
+    from datetime import date
+    from apps.hospital_patients.services import PatientService
+    details = {**clean_new_patient(register), "date_of_birth": None}
+    dob = str(register.get("date_of_birth") or "").strip()
+    if dob:
+        try:
+            details["date_of_birth"] = date.fromisoformat(dob)
+        except ValueError:
+            raise IPDError("Give the date of birth as a date, or leave it empty.")
+        if details["date_of_birth"] > timezone.localdate():
+            raise IPDError("The date of birth cannot be in the future.")
+    try:
+        return PatientService.register_emergency(details, admission.branch_department.branch_id, hospital_id, db, user_id=user_id)
+    except ValueError as exc:
+        raise IPDError(str(exc))
 
 
 def cancel(db, admission, user_id, reason, note=""):
