@@ -13,6 +13,7 @@ import { openDataUrlInNewTab, downloadFile } from "../../utils/fileViewer";
 import DependentBadge from "../common/DependentBadge";
 import { APPOINTMENT_STATUS_BADGE as BADGE } from "../../constants/badges";
 import { todayLocal } from "../../utils/dates";
+import PaginationControls from "../../components/common/PaginationControls";
 
 
 // Today / Upcoming / Past — the flat, date-descending list this used to be
@@ -158,10 +159,8 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
     return () => clearTimeout(t);
   }, [patient, dateFrom, dateTo, statusFilter, fetchHistory]);
 
-  useEffect(() => {
-    if (page !== 1) fetchHistory(page);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page]);
+  // A page chosen in the pager loads that page (page 1 after a filter change is loaded above).
+  const pickPage = (p) => { setPage(p); fetchHistory(p); };
 
   function clearFilters() {
     setPatient(""); setDateFrom(""); setDateTo(""); setStatusFilter("");
@@ -309,23 +308,7 @@ export default function VisitHistoryView({ role, initialPatient = "" }) {
             ));
           })()}
 
-          {pagination && pagination.total_pages > 1 && (
-            <div className={panelClass} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, padding: "16px 20px" }}>
-              <button className="btn-outline btn-sm"
-                disabled={!pagination.has_previous}
-                onClick={() => setPage(p => Math.max(1, p - 1))}>
-                ← Previous
-              </button>
-              <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-                Page {pagination.page} of {pagination.total_pages} · {pagination.total_count} visits
-              </span>
-              <button className="btn-outline btn-sm"
-                disabled={!pagination.has_next}
-                onClick={() => setPage(p => Math.min(pagination.total_pages, p + 1))}>
-                Next →
-              </button>
-            </div>
-          )}
+          {pagination?.total_pages > 1 && <div className={panelClass}><PaginationControls pagination={pagination} page={page} pageSize={10} onPageChange={pickPage} label="visits" /></div>}
         </div>
       )}
     </div>

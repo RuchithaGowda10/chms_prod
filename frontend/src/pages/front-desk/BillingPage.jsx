@@ -1,5 +1,6 @@
 /** pages/front-desk/BillingPage.jsx */
 import { useState, useCallback, useEffect, useMemo } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FileText, Clock3, CheckCircle2, Mail } from "lucide-react";
 import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
@@ -810,7 +811,8 @@ export default function BillingPage() {
     topay: visits.filter(v => v.state === "issued" || v.state === "partially_paid").length,
     paid: visits.filter(v => v.state === "paid").length,
   };
-  const owed = invoices.filter(i => ["issued", "partially_paid"].includes(i.status)).reduce((t, i) => t + Number(i.total_amount) - Number(i.paid_amount), 0);
+  const unpaid = invoices.filter(i => ["issued", "partially_paid"].includes(i.status));
+  const owed = unpaid.reduce((t, i) => t + Number(i.total_amount) - Number(i.paid_amount), 0);
   const collectedToday = invoices.filter(i => i.created_at?.slice(0, 10) === TODAY).reduce((t, i) => t + Number(i.paid_amount || 0), 0);
 
   const q = search.trim().toLowerCase();
@@ -820,6 +822,8 @@ export default function BillingPage() {
   }, [visits, tab, q]);
   const invoiceRows = useMemo(() => invoices.filter(i => !q || i.invoice_number?.toLowerCase().includes(q) || i.patient_name?.toLowerCase().includes(q)), [invoices, q]);
 
+  const [pageRows, rowsPager] = useListPager(rows, 10, "visits");
+  const [pageInvoices, invoicesPager] = useListPager(invoiceRows, 10, "invoices");
   const TABS = [["tobill", "To bill", counts.tobill], ["saved", "Saved", counts.saved], ["topay", "To pay", counts.topay], ["paid", "Paid", counts.paid], ["all", "All invoices", null]];
   const loading = apptLoading || invLoading;
 
@@ -848,9 +852,9 @@ export default function BillingPage() {
           </div>
           <div className="fdc-stat-card">
             <div className="fdc-stat-icon fdc-tint-amber"><Clock3 size={18} /></div>
-            <div className="fdc-stat-label">Waiting for payment</div>
+            <div className="fdc-stat-label">Unpaid bills, all days</div>
             <div className="fdc-stat-value">{loading ? "—" : money(owed)}</div>
-            <div className="fdc-stat-delta">{loading ? "" : `${counts.topay} visit${counts.topay === 1 ? "" : "s"} today`}</div>
+            <div className="fdc-stat-delta">{loading ? "" : `${unpaid.length} bill${unpaid.length === 1 ? "" : "s"} · ${counts.topay} from today's visits`}</div>
           </div>
           <div className="fdc-stat-card">
             <div className="fdc-stat-icon fdc-tint-violet"><CheckCircle2 size={18} /></div>
@@ -869,14 +873,14 @@ export default function BillingPage() {
 
         <div className="fdc-panel" style={{ padding: 0, overflow: "hidden" }}>
           <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--color-border)" }}>
-            <input className="form-input" placeholder={tab === "all" ? "Search by patient or invoice number…" : "Search by patient, doctor or token…"}
+            <input className="form-input" type="search" aria-label={tab === "all" ? "Search by patient or invoice number" : "Search by patient, doctor or token"} placeholder={tab === "all" ? "Search by patient or invoice number…" : "Search by patient, doctor or token…"}
               value={search} onChange={e => setSearch(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }} />
           </div>
 
           {loading ? (
             <div className="bl-empty">Loading…</div>
           ) : tab === "all" ? (
-            invoiceRows.length === 0 ? <div className="bl-empty">No invoices found.</div> : invoiceRows.map(inv => (
+            invoiceRows.length === 0 ? <div className="bl-empty">No invoices found.</div> : pageInvoices.map(inv => (
               <div className="bl-row" key={inv.invoice_id}>
                 <div className="bl-main">
                   <b>{inv.patient_name || "—"}</b>
@@ -891,7 +895,7 @@ export default function BillingPage() {
             ))
           ) : rows.length === 0 ? (
             <div className="bl-empty">{{ tobill: "Every visit today has a bill.", saved: "No saved bills.", topay: "Nothing is waiting for payment.", paid: "No paid visits yet." }[tab]}</div>
-          ) : rows.map(v => (
+          ) : pageRows.map(v => (
             <div className="bl-row" key={v.a.appointment_id}>
               <div className="bl-main">
                 <b>{v.a.patient_name || "—"}</b>
@@ -906,6 +910,7 @@ export default function BillingPage() {
               </div>
             </div>
           ))}
+          {!loading && (tab === "all" ? invoicesPager : rowsPager)}
         </div>
 
         {billModal && (

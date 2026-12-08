@@ -12,6 +12,7 @@ import { dataUrlToBlob, openDataUrlInNewTab } from "../../utils/fileViewer";
 import { LAB_STATUS_BADGE } from "../../constants/badges";
 import { fileToDataUrl } from "../../utils/files";
 import { todayLocal } from "../../utils/dates";
+import PaginationControls from "../../components/common/PaginationControls";
 
 const TODAY = todayLocal();
 
@@ -301,27 +302,7 @@ export default function NurseTasksPage() {
           </div>
         )}
 
-        {pagination && pagination.total_pages > 1 && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, marginTop: 20 }}>
-            <button
-              className="btn-outline btn-sm"
-              disabled={!pagination.has_previous}
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-            >
-              ← Previous
-            </button>
-            <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-              Page {pagination.page} of {pagination.total_pages}
-            </span>
-            <button
-              className="btn-outline btn-sm"
-              disabled={!pagination.has_next}
-              onClick={() => setPage(p => Math.min(pagination.total_pages, p + 1))}
-            >
-              Next →
-            </button>
-          </div>
-        )}
+        <PaginationControls pagination={pagination} page={page} pageSize={10} onPageChange={setPage} label="tasks" />
       </PageShell>
     </AppShell>
   );

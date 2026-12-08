@@ -1,5 +1,6 @@
 /** pages/front-desk/AppointmentsPage.jsx */
 import SlotPicker from "../../components/front-desk/SlotPicker";
+import { useListPager } from "../../components/common/PaginationControls";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Search, User, CalendarPlus, Users, Siren, UserPlus, Stethoscope, X } from "lucide-react";
@@ -170,6 +171,7 @@ export function AppointmentsPageContent({ embedded = false }) {
     params: { date: TODAY, page_size: 100 },
   });
   const appointments = useMemo(() => apptData?.results || [], [apptData]);
+  const [pageAppts, apptsPager] = useListPager(appointments, 10, "visits");
   // Patients registered today who do not have a live appointment today yet: the ones the desk still has to book.
   const [showAllUnbooked, setShowAllUnbooked] = useState(false);
   const unbookedToday = useMemo(() => {
@@ -713,7 +715,7 @@ export function AppointmentsPageContent({ embedded = false }) {
                 </tr>
               </thead>
               <tbody>
-                {appointments.map(a => (
+                {pageAppts.map(a => (
                   <tr key={a.appointment_id}>
                     <td style={{ fontWeight: 800, color: "var(--color-primary)" }}>{a.token_number}</td>
                     <td style={{ fontWeight: 600 }}>
@@ -746,6 +748,7 @@ export function AppointmentsPageContent({ embedded = false }) {
               </tbody>
             </table>
           )}
+          {apptsPager}
         </div>
     </>
   );

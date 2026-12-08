@@ -1,6 +1,7 @@
 /** pages/nurse/VitalsPage.jsx */
 
 import { useState, useEffect } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { AppShell }   from "../../components/layout/AppShell";
 import { PageShell }  from "../../components/common/PageShell";
 import DependentBadge from "../../components/common/DependentBadge";
@@ -92,6 +93,7 @@ export default function VitalsPage() {
     setAppointments(prev => prev.filter(a => a.appointment_id !== selected.appointment_id));
     setSelected(null);
   }
+  const [pageAppts, apptsPager] = useListPager(appointments, 8, "patients waiting");
 
   return (
     <AppShell>
@@ -114,7 +116,7 @@ export default function VitalsPage() {
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {appointments.map(appt => (
+                {pageAppts.map(appt => (
                   <div key={appt.appointment_id}
                     onClick={() => selectAppointment(appt)}
                     className="card"
@@ -153,6 +155,7 @@ export default function VitalsPage() {
                     </div>
                   </div>
                 ))}
+                {apptsPager}
               </div>
             )}
           </div>
