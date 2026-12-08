@@ -19,6 +19,7 @@ import { ROUTES }           from "../../config/routes.config";
 import { formatDateLabel, addDays } from "../../utils/dates";
 import { todayLocal } from "../../utils/dates";
 import PaginationControls from "../../components/common/PaginationControls";
+import { TriageBadge } from "../../components/front-desk/IntakeControls";
 
 const TODAY = todayLocal();
 
@@ -290,6 +291,8 @@ export default function DoctorQueuePage() {
                         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                           <div style={{ fontWeight: 600, fontSize: 13 }}>{appt.patient_name || "—"}</div>
                           <DependentBadge patient={appt} />
+                          <TriageBadge level={appt.intake?.triage} />
+                          {appt.intake?.mlc && <span className="badge badge--error">MLC {appt.intake.mlc.number || ""}</span>}
                           {appt.appointment_type && appt.appointment_type !== "opd" && (
                             <span className={`badge ${appt.appointment_type === "emergency" ? "badge--error" : "badge--info"}`}>{APPOINTMENT_TYPE_LABEL[appt.appointment_type] || appt.appointment_type}</span>
                           )}

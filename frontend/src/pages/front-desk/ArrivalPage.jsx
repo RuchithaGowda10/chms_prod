@@ -31,6 +31,7 @@ import { sanitizeMobileInput, isValidMobile } from "../../utils/validation";
 import { openDataUrlInNewTab } from "../../utils/fileViewer";
 import "../../styles/arrival.css";
 import PossibleMatches from "../../components/front-desk/PossibleMatches";
+import { TRIAGE, ARRIVAL_MODES } from "../../api/ipd";
 
 const STEPS = [
   { key: "search",   label: "Search" },
@@ -536,7 +537,7 @@ function VisitStep({ patient, appointment, isNew, onCreated, onContinue }) {
   const [types, setTypes] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [slots, setSlots] = useState([]);
-  const [f, setF] = useState({ department: "", doctor: "", type: "opd", slot: "", reason: "", date: todayLocal() });
+  const [f, setF] = useState({ department: "", doctor: "", type: "opd", slot: "", reason: "", date: todayLocal(), triage: "", arrival: "walk_in", mlc: false });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const today = todayLocal();
@@ -576,6 +577,7 @@ function VisitStep({ patient, appointment, isNew, onCreated, onContinue }) {
       const { data: res } = await apiClient.post(API_ENDPOINTS.OPD.APPOINTMENTS, {
         patient_id: patient.patient_id, doctor_id: f.doctor, appointment_type: f.type, scheduled_date: f.date,
         ...(f.slot ? { scheduled_time: f.slot } : {}), chief_complaint: f.reason.trim(),
+        ...(emergency ? { intake: { ...(f.triage ? { triage: f.triage } : {}), arrival: { mode: f.arrival }, ...(f.mlc ? { mlc: { brought_by: "" } } : {}) } } : {}),
       });
       const a = res?.data || res;
       onCreated({ ...a, doctor_name: a.doctor_name || (chosen ? doctorName(chosen) : ""), department: a.department_name || f.department || chosen?.doctor_profile?.specialisation || "", type: f.type, reason: f.reason.trim(), scheduled_date: f.date }, skipBilling === true);
@@ -637,6 +639,24 @@ function VisitStep({ patient, appointment, isNew, onCreated, onContinue }) {
             <input id="arv-v-date" type="date" className="arv-input" value={f.date} min={today} onChange={e => e.target.value && set("date")(e)} />
           </Field>
         </div>
+        {emergency && (
+          <div className="arv-grid cols-3">
+            <Field label="Triage" htmlFor="arv-v-triage" hint="Red is seen first in the doctor's queue.">
+              <select id="arv-v-triage" className="arv-select" value={f.triage} onChange={set("triage")}>
+                <option value="">Not triaged yet</option>
+                {Object.entries(TRIAGE).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
+              </select>
+            </Field>
+            <Field label="How they came" htmlFor="arv-v-arrival">
+              <select id="arv-v-arrival" className="arv-select" value={f.arrival} onChange={set("arrival")}>
+                {Object.entries(ARRIVAL_MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </Field>
+            <Field label="Medico-legal case" htmlFor="arv-v-mlc" hint="Gives an MLC number.">
+              <label><input id="arv-v-mlc" type="checkbox" checked={f.mlc} onChange={e => setF(x => ({ ...x, mlc: e.target.checked }))} /> MLC</label>
+            </Field>
+          </div>
+        )}
         {slots.length > 0 && <SlotPicker slots={slots} value={f.slot} error={errors.slot} onChange={(t) => { setF(x => ({ ...x, slot: t })); setErrors(er => ({ ...er, slot: undefined })); if (t) setTimeout(() => document.getElementById("arv-v-reason")?.focus(), 0); }} />}
         <div style={{ marginTop: 16 }}>
           <Field label="Reason for visit" htmlFor="arv-v-reason">

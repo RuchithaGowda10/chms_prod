@@ -8,6 +8,7 @@ export const APPOINTMENT_STATUS_LABEL = {
   done:        "Completed",
   cancelled:   "Cancelled",
   no_show:     "Did not come",
+  left:        "Left without being seen",
 };
 
 /** Label for a stored status value (an unknown value is shown readably rather than hidden). */

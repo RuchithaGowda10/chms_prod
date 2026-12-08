@@ -33,7 +33,8 @@ function useAct() {
 
 // ── notes ──
 
-const NOTE_LABEL = { AN: "Admission note", DR: "Doctor's note", NS: "Nursing note", HO: "Handover" };
+const NOTE_LABEL = { AN: "Admission note", DR: "Doctor's note", NS: "Nursing note", HO: "Handover", CN: "Consent" };
+const CONSENT_KINDS = { GN: "Admission and treatment", PR: "Procedure", AN: "Anaesthesia", BL: "Blood transfusion", HR: "High-risk", EX: "Emergency exception (no consent possible)", RF: "Refused", WD: "Withdrawn" };
 const AN_REQUIRED = ["chief_complaints", "general_examination"];
 
 export function NotesTab({ stay, open, options }) {
@@ -41,7 +42,7 @@ export function NotesTab({ stay, open, options }) {
   const [filter, setFilter] = useState("");
   const [notes, load] = useLoad(() => ipdApi.notes(stay.admission_id, filter), [stay.admission_id, filter]);
   const hasAdmissionNote = (notes || []).some(n => n.note_type === "AN" && n.status === "OK");
-  const mayWrite = [role.isDoctor && !hasAdmissionNote && "AN", role.isDoctor && "DR", role.isNurse && "NS", role.isNurse && "HO"].filter(Boolean);
+  const mayWrite = [role.isDoctor && !hasAdmissionNote && "AN", role.isDoctor && "DR", role.isNurse && "NS", role.isNurse && "HO", (role.isDoctor || role.isNurse) && "CN"].filter(Boolean);
   const [type, setType] = useState(role.isDoctor ? "DR" : "NS");
   const [text, setText] = useState("");
   const [sections, setSections] = useState({});
@@ -49,7 +50,10 @@ export function NotesTab({ stay, open, options }) {
   const headings = options?.admission_note_sections || [];
   const writing = mayWrite.includes(type) ? type : mayWrite[0];
   const [pageNotes, notesPager] = useListPager(notes || [], 10, "notes");
-  const ready = writing === "AN" ? AN_REQUIRED.every(k => (sections[k] || "").trim()) : !!text.trim();
+  const cs = (k) => (sections[k] || "").trim();
+  const ready = writing === "AN" ? AN_REQUIRED.every(k => (sections[k] || "").trim())
+    : writing === "CN" ? !!cs("kind") && (cs("kind") === "EX" ? !!(cs("decided_by") && cs("reason")) : !!cs("given_by")) && (!["RF", "WD"].includes(cs("kind")) || !!cs("reason"))
+    : !!text.trim();
 
   return (
     <div>
@@ -71,12 +75,22 @@ export function NotesTab({ stay, open, options }) {
               ))}
             </div>
           )}
+          {writing === "CN" && (
+            <div className="ipd-form">
+              <label>For *<select className="form-input" value={sections.kind || ""} onChange={e => setSections(x => ({ ...x, kind: e.target.value }))}>
+                <option value="">Choose…</option>{Object.entries(CONSENT_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+              {[["given_by", sections.kind === "EX" ? "Signed by (if anyone)" : "Signed by *"], ["relation", "Relation to patient"], ["witness", "Witness"],
+                ["procedure", "Procedure"], ["decided_by", sections.kind === "EX" ? "Doctor who decided *" : "Doctor"], ["reason", ["EX", "RF", "WD"].includes(sections.kind) ? "Reason *" : "Reason"]].map(([k, l]) => (
+                <label key={k}>{l}<input className="form-input" value={sections[k] || ""} onChange={e => setSections(x => ({ ...x, [k]: e.target.value }))} /></label>
+              ))}
+            </div>
+          )}
           <label className="ipd-block-label" htmlFor="note-text">{writing === "AN" ? "Anything else (optional)" : NOTE_LABEL[writing]}</label>
           <textarea id="note-text" className="form-input ipd-full" rows={writing === "AN" ? 2 : 3} value={text} onChange={e => setText(e.target.value)} />
           <div className="ipd-row-end">
             {!ready && <span className="ipd-muted">{writing === "AN" ? "Fill in the starred sections to save." : "Write the note to save it."}</span>}
             <button className="btn-primary" disabled={busy || !ready} aria-busy={busy || undefined}
-              onClick={() => act(() => ipdApi.addNote(stay.admission_id, { note_type: writing, text, sections: writing === "AN" ? sections : undefined }),
+              onClick={() => act(() => ipdApi.addNote(stay.admission_id, { note_type: writing, text, sections: ["AN", "CN"].includes(writing) ? sections : undefined }),
                 () => { setText(""); setSections({}); return load(); })}>Save note</button>
           </div>
         </div>

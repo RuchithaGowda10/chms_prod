@@ -137,6 +137,8 @@ export const API_ENDPOINTS = {
     APPOINTMENTS:     `${API_V1}/opd/appointments/`,
     APPOINTMENTS_UPCOMING: `${API_V1}/opd/appointments/upcoming/`,
     APPT_STATUS:(id) => `${API_V1}/opd/appointments/${id}/status/`,
+    APPT_INTAKE:(id) => `${API_V1}/opd/appointments/${id}/intake/`,
+    BROUGHT_DEAD:     `${API_V1}/opd/brought-dead/`,
     APPT_RESCHEDULE:(id) => `${API_V1}/opd/appointments/${id}/reschedule/`,
     APPT_VITALS:(id) => `${API_V1}/opd/appointments/${id}/vitals/`,
     ENCOUNTERS:       `${API_V1}/opd/encounters/`,

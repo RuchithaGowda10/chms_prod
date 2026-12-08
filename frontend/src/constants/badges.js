@@ -6,6 +6,7 @@ export const APPOINTMENT_STATUS_BADGE = {
   done:        "badge--success",
   cancelled:   "badge--error",
   no_show:     "badge--neutral",
+  left:        "badge--neutral",
 };
 
 export const PORTAL_APPOINTMENT_BADGE = {

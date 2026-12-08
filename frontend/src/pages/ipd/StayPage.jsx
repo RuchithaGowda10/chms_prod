@@ -12,13 +12,14 @@ import { useToast } from "../../hooks/useToast";
 import { ipdApi, fmtDateTime } from "../../api/ipd";
 import { ROUTES } from "../../config/routes.config";
 import { StayBadge, Tabs, labelOf, useIpdOptions, useIpdRole } from "./common";
+import { DetailsTab, HoldBedDialog } from "./StayDetails";
 import { BillTab, DischargeTab, InsuranceTab, LabTab, MedicinesTab, NotesTab, ProceduresTab, VitalsTab } from "./StayTabs";
 
 const OPEN = ["AD", "DI"];
 const TABS = [
   { value: "notes", label: "Notes" }, { value: "vitals", label: "Readings" }, { value: "medicines", label: "Medicines" },
   { value: "procedures", label: "Procedures" }, { value: "lab", label: "Lab tests" }, { value: "bill", label: "Bill" }, { value: "insurance", label: "Insurance" },
-  { value: "discharge", label: "Discharge" },
+  { value: "discharge", label: "Discharge" }, { value: "details", label: "Other details" },
 ];
 const BACK = { to: ROUTES.IPD.ADMISSIONS, label: "All inpatients" };
 
@@ -70,6 +71,7 @@ export default function StayPage() {
   const p = stay.patient || {};
   const actions = (
     <>
+      {stay.status === "RQ" && role.isDesk && <button className="btn-outline" onClick={() => setDialog("hold")}><BedDouble size={15} aria-hidden="true" /> {stay.bed ? "Change held bed" : "Hold a bed"}</button>}
       {open && (role.isDesk || role.isNurse) && <button className="btn-outline" onClick={() => setDialog("bed")}><BedDouble size={15} aria-hidden="true" /> {stay.bed ? "Move to another bed" : "Give a bed"}</button>}
       {open && (role.isDoctor || role.isDesk) && <button className="btn-outline" onClick={() => setDialog("department")}><ArrowRightLeft size={15} aria-hidden="true" /> Move department</button>}
       {stay.status === "AD" && role.isDoctor && <button className="btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={startDischarge}><LogOut size={15} aria-hidden="true" /> Start discharge</button>}
@@ -85,7 +87,10 @@ export default function StayPage() {
             <div className="ipd-banner-tags">
               <StayBadge status={stay.status} awaitingBed={stay.awaiting_bed} />
               {stay.is_readmission && <span className="badge badge--warning">Re-admission</span>}
-              {stay.is_mlc && <span className="badge badge--error">Medico-legal case</span>}
+              {stay.is_mlc && <span className="badge badge--error">Medico-legal case{stay.mlc_number ? ` · ${stay.mlc_number}` : ""}</span>}
+              {stay.details?.custody?.in_custody && <span className="badge badge--error">Police custody</span>}
+              {stay.details?.isolation && <span className="badge badge--warning">Isolation</span>}
+              {stay.details?.guardian_missing && <span className="badge badge--warning">No guardian yet</span>}
             </div>
             <dl className="ipd-facts">
               <Fact label="Patient">{p.not_registered ? <span className="ipd-warn">Not registered yet{p.age_years != null ? ` · about ${p.age_years} years` : ""}</span> : p.uhid}{p.gender ? ` · ${p.gender}` : ""}</Fact>
@@ -128,9 +133,11 @@ export default function StayPage() {
           {tab === "lab" && <LabTab stay={stay} open={open} />}
           {tab === "bill" && <BillTab stay={stay} />}
           {tab === "insurance" && <InsuranceTab stay={stay} options={options} />}
+          {tab === "details" && <DetailsTab stay={stay} canEdit={!["DC", "CN"].includes(stay.status) && (role.isDesk || role.isNurse || role.isDoctor)} onSaved={load} />}
           {tab === "discharge" && <DischargeTab stay={stay} options={options} onChanged={load} onStart={startDischarge} />}
         </div>
         {dialog === "bed" && <BedDialog stay={stay} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
+        {dialog === "hold" && <HoldBedDialog stay={stay} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
         {dialog === "department" && <DepartmentDialog stay={stay} options={options} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       </PageShell>
     </AppShell>

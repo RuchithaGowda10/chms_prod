@@ -16,6 +16,7 @@ import { PatientLine, humanize, useIpdRole } from "./common";
 const STATES = [
   { key: "free",     label: "Free",           hint: "Ready for a patient" },
   { key: "occupied", label: "Occupied",       hint: "A patient is in it" },
+  { key: "reserved", label: "Held",           hint: "Kept for a patient about to be admitted" },
   { key: "cleaning", label: "Being cleaned",  hint: "Patient left; mark it cleaned when ready" },
   { key: "blocked",  label: "Blocked",        hint: "Cannot be used for now" },
 ];
@@ -174,7 +175,7 @@ function BedCard({ bed, canManage, canGive, busy, anyBusy, onGive, onBlock, onCl
         {head}
         <PatientLine patient={a.patient} />
         <small>{a.admission_number}{a.attending_doctor ? ` · Dr. ${a.attending_doctor}` : ""}</small>
-        <small>In since {fmtDateTime(a.since)}</small>
+        {bed.occupancy === "reserved" ? <small>Held for a requested admission</small> : <small>In since {fmtDateTime(a.since)}</small>}
         <span className="ipd-bed-open">Open stay →</span>
       </Link>
     );
@@ -183,7 +184,7 @@ function BedCard({ bed, canManage, canGive, busy, anyBusy, onGive, onBlock, onCl
   return (
     <div className={`ipd-bed ipd-bed--${bed.occupancy}`}>
       {head}
-      <small>{bed.room_type || "Bed"}</small>
+      <small>{bed.room_type || "Bed"}{bed.is_icu ? " · ICU" : ""}{bed.is_isolation ? " · isolation" : ""}</small>
       {canManage && (
         <div className="ipd-bed-actions">
           {bed.occupancy === "free" && canGive &&

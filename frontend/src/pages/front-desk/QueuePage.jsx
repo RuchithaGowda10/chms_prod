@@ -18,6 +18,7 @@ import { Search, Filter, X, CalendarDays, Users, Clock, Stethoscope, CheckCircle
 import { APPOINTMENT_STATUS_BADGE as BADGE } from "../../constants/badges";
 import { appointmentStatusLabel, APPOINTMENT_STATUS_OPTIONS } from "../../constants/appointmentStatus";
 import AppointmentTimingTag from "../../components/common/AppointmentTimingTag";
+import { BroughtDeadDialog, TriageBadge, TriageSelect } from "../../components/front-desk/IntakeControls";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { appointmentTiming, formatMinutes, NO_SHOW_GRACE_MINUTES } from "../../utils/appointmentTiming";
 import { useNow } from "../../hooks/useNow";
@@ -130,7 +131,7 @@ function RescheduleModal({ appt, onClose, onDone }) {
 }
 
 // What the desk is told after changing a visit's status.
-const STATUS_DONE = { waiting: "Marked as arrived. The patient is now waiting.", cancelled: "Appointment cancelled.", no_show: "Marked as did not come." };
+const STATUS_DONE = { waiting: "Marked as arrived. The patient is now waiting.", cancelled: "Appointment cancelled.", no_show: "Marked as did not come.", left: "Marked as left without being seen." };
 
 export function QueuePageContent({ embedded = false }) {
   const { toastSuccess, toastInfo, toastApiError } = useToast();
@@ -142,6 +143,7 @@ export function QueuePageContent({ embedded = false }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [broughtDead, setBroughtDead] = useState(false);
 
   // ── Search + filters — shared across both Today and Upcoming, matching
   const [showFilters,  setShowFilters]  = useState(false);
@@ -253,6 +255,10 @@ export function QueuePageContent({ embedded = false }) {
             subtitle="Live queue showing patients for today's OPD consultations."
             actions={<button className="btn-primary" style={{ fontSize: 12 }} onClick={() => navigate(ROUTES.FRONT_DESK.ARRIVAL)}>+ Patient arrival</button>} />
         )}
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+          <button type="button" className="btn-outline btn-sm" onClick={() => setBroughtDead(true)}>Record: brought in dead</button>
+        </div>
+        {broughtDead && <BroughtDeadDialog onClose={() => setBroughtDead(false)} onDone={() => { setBroughtDead(false); refetch(); }} />}
 
         {paidNotice && (
           <div className="callout" style={{ marginBottom: 14 }}>
@@ -411,6 +417,9 @@ export function QueuePageContent({ embedded = false }) {
                           {appointmentStatusLabel(a.status)}
                         </span>
                         <AppointmentTimingTag appt={a} />
+                        <TriageBadge level={a.intake?.triage} />
+                        {a.intake?.mlc?.number && <span className="badge badge--error" style={{ fontSize: 10 }}>{a.intake.mlc.number}</span>}
+                        {["scheduled", "waiting", "vitals_done"].includes(a.status) && <TriageSelect appt={a} onSaved={refetch} />}
                         {a.payment_preference === "pay_at_desk" && (
                           <span className="badge badge--warning" style={{ fontSize: 10 }}>Pay at desk</span>
                         )}
@@ -446,6 +455,13 @@ export function QueuePageContent({ embedded = false }) {
                             disabled={busy === a.appointment_id}
                             onClick={() => setNoShowTarget(a)}>
                             Mark No Show
+                          </button>
+                        )}
+                        {["waiting", "vitals_done"].includes(a.status) && (
+                          <button className="btn-outline btn-sm" disabled={busy === a.appointment_id}
+                            title="The patient went away before the doctor saw them"
+                            onClick={async () => { if (await askConfirm({ title: `${a.patient_name || "The patient"} left without being seen?`, message: "The visit is closed as left without being seen.", confirmLabel: "Mark left", cancelLabel: "Back" })) moveStatus(a.appointment_id, "left"); }}>
+                            Left without being seen
                           </button>
                         )}
                         {a.status === "no_show" && (

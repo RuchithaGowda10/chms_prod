@@ -11,6 +11,7 @@ import { useToast } from "../../hooks/useToast";
 import { http, unwrap } from "../../api/http";
 import { ipdApi, fmtDateTime, TRIAGE, ARRIVAL_MODES } from "../../api/ipd";
 import { ROUTES } from "../../config/routes.config";
+import { HoldBedDialog } from "./StayDetails";
 import { PatientLine, StayBadge, Tabs, labelOf, useIpdOptions, useIpdRole } from "./common";
 
 const VIEWS = [
@@ -76,6 +77,7 @@ export default function AdmissionsPage() {
                   <td style={{ whiteSpace: "nowrap" }}>
                     <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                       {a.status === "AQ" && role.isDoctor && <button className="btn-primary btn-sm" onClick={() => setDialog({ kind: "confirm", stay: a })}>Confirm admission</button>}
+                      {a.status === "RQ" && role.isDesk && <button className="btn-outline btn-sm" onClick={() => setDialog({ kind: "hold", stay: a })}>{a.bed ? "Held bed" : "Hold a bed"}</button>}
                       {a.status === "RQ" && role.isDesk && <button className="btn-primary btn-sm" onClick={() => setDialog({ kind: "admit", stay: a })}>Admit</button>}
                       <Link className="btn-outline btn-sm" to={ROUTES.IPD.STAY(a.admission_id)} aria-label={`Open ${a.patient?.name || "the"} stay`}>Open</Link>
                       {["AQ", "RQ", "AD"].includes(a.status) && (role.isDesk || role.isDoctor) && (
@@ -91,6 +93,7 @@ export default function AdmissionsPage() {
         </div>
         {dialog?.kind === "request" && <RequestDialog options={options} onClose={() => setDialog(null)} onDone={done} />}
         {dialog?.kind === "admit" && <AdmitDialog stay={dialog.stay} options={options} onClose={() => setDialog(null)} onDone={done} />}
+        {dialog?.kind === "hold" && <HoldBedDialog stay={dialog.stay} onClose={() => setDialog(null)} onDone={done} />}
         {dialog?.kind === "ask" && <AskDoctorDialog options={options} onClose={() => setDialog(null)} onDone={done} />}
         {dialog?.kind === "confirm" && <ConfirmAskDialog stay={dialog.stay} options={options} onClose={() => setDialog(null)} onDone={done} />}
         {dialog?.kind === "cancel" && <CancelDialog stay={dialog.stay} options={options} onClose={() => setDialog(null)} onDone={done} />}
