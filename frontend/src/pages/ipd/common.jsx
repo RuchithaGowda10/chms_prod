@@ -78,3 +78,15 @@ export function openPdf(base64, fileName) {
   if (!w) { const a = document.createElement("a"); a.href = url; a.download = fileName || "document.pdf"; a.click(); }
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+
+/** The doctors who work in the chosen department (branch_department_id), from the IPD options. `all` is true when the department has none
+ *  set up yet and the doctors of that branch are offered instead, so the screen can say so. */
+export function doctorsOfDepartment(options, branchDepartmentId) {
+  const doctors = options?.doctors || [];
+  const place = (options?.departments || []).find(d => String(d.branch_department_id) === String(branchDepartmentId));
+  if (!place) return { doctors: [], all: false, chosen: false };
+  const mine = doctors.filter(d => (d.places || []).some(([b, dep]) => b === place.branch_id && dep === place.department_id));
+  if (mine.length) return { doctors: mine, all: false, chosen: true };
+  const branch = doctors.filter(d => (d.places || []).some(([b]) => b === place.branch_id));
+  return { doctors: branch.length ? branch : doctors, all: true, chosen: true };
+}

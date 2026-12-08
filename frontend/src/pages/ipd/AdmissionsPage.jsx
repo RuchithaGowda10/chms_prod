@@ -13,7 +13,7 @@ import { ipdApi, fmtDateTime, TRIAGE, ARRIVAL_MODES } from "../../api/ipd";
 import { ROUTES } from "../../config/routes.config";
 import { HoldBedDialog } from "./StayDetails";
 import PatientPicker, { phoneError } from "../../components/front-desk/PatientPicker";
-import { PatientLine, StayBadge, Tabs, labelOf, useIpdOptions, useIpdRole } from "./common";
+import { PatientLine, StayBadge, Tabs, doctorsOfDepartment, labelOf, useIpdOptions, useIpdRole } from "./common";
 
 const VIEWS = [
   { value: "AQ,RQ", label: "Requests" },
@@ -117,6 +117,18 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
                                      reason: "", is_mlc: false, attendant_name: "", attendant_phone: "", expected_discharge_date: "" });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const inDept = doctorsOfDepartment(options, form.branch_department);
+  // a doctor asking for their own patient starts at their own department
+  useEffect(() => {
+    if (!role.doctorOnly || form.branch_department || !options) return;
+    const me = (options.doctors || []).find(d => String(d.staff_id) === String(role.userId));
+    const mine = (options.departments || []).find(p => (me?.places || []).some(([b, dep]) => b === p.branch_id && dep === p.department_id));
+    if (mine) setForm(f => (f.branch_department ? f : { ...f, branch_department: String(mine.branch_department_id) }));
+  }, [options, role.doctorOnly, role.userId, form.branch_department]);
+  const chooseDept = (value) => setForm(f => {
+    const keep = doctorsOfDepartment(options, value).doctors.some(d => String(d.staff_id) === String(f.attending_doctor));
+    return { ...f, branch_department: value, attending_doctor: keep ? f.attending_doctor : "" };
+  });
 
   useEffect(() => {
     if (q.trim().length < 2) { setFound([]); return; }
@@ -174,15 +186,15 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
       </Section>
       <Section title="Stay">
         <Field label="Department" required>
-          <select value={form.branch_department} onChange={e => set("branch_department", e.target.value)}>
+          <select value={form.branch_department} onChange={e => chooseDept(e.target.value)}>
             <option value="">Choose…</option>
             {(options?.departments || []).map(d => <option key={d.branch_department_id} value={d.branch_department_id}>{d.name} · {d.branch}</option>)}
           </select>
         </Field>
-        <Field label="Attending doctor" required>
-          <select value={form.attending_doctor} onChange={e => set("attending_doctor", e.target.value)}>
-            <option value="">Choose…</option>
-            {(options?.doctors || []).map(d => <option key={d.staff_id} value={d.staff_id}>Dr. {d.name}</option>)}
+        <Field label="Attending doctor" required hint={!inDept.chosen ? "Choose the department first." : inDept.all ? "No doctor is set up in this department yet: the branch's doctors are shown." : undefined}>
+          <select value={form.attending_doctor} disabled={!inDept.chosen} onChange={e => set("attending_doctor", e.target.value)}>
+            <option value="">{inDept.chosen ? "Choose…" : "Choose the department first"}</option>
+            {inDept.doctors.map(d => <option key={d.staff_id} value={d.staff_id}>Dr. {d.name}</option>)}
           </select>
         </Field>
         <Field label="Admission type" hint={unregistered ? "Emergency, as the patient is not registered yet." : undefined}>
@@ -337,6 +349,11 @@ export function AskDoctorDialog({ options, onClose, onDone }) {
   const [form, setForm] = useState({ branch_department: "", doctor: "", note: "", triage: "R", is_mlc: false, guardian_missing: false,
                                      attendant_name: "", attendant_phone: "", arrival: { mode: "walk_in", brought_by_name: "", brought_by_phone: "", brought_by_relation: "" } });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const inDept = doctorsOfDepartment(options, form.branch_department);
+  const chooseDept = (value) => setForm(f => {
+    const keep = doctorsOfDepartment(options, value).doctors.some(d => String(d.staff_id) === String(f.doctor));
+    return { ...f, branch_department: value, doctor: keep ? f.doctor : "" };
+  });
   const setArr = (k, v) => setForm(f => ({ ...f, arrival: { ...f.arrival, [k]: v } }));
   const [busy, setBusy] = useState(false);
 
@@ -391,15 +408,15 @@ export function AskDoctorDialog({ options, onClose, onDone }) {
       </Section>
       <Section title="Ask">
         <Field label="Department" required>
-          <select value={form.branch_department} onChange={e => set("branch_department", e.target.value)}>
+          <select value={form.branch_department} onChange={e => chooseDept(e.target.value)}>
             <option value="">Choose…</option>
             {(options?.departments || []).map(d => <option key={d.branch_department_id} value={d.branch_department_id}>{d.name} · {d.branch}</option>)}
           </select>
         </Field>
-        <Field label="Doctor" required>
-          <select value={form.doctor} onChange={e => set("doctor", e.target.value)}>
-            <option value="">Choose…</option>
-            {(options?.doctors || []).map(d => <option key={d.staff_id} value={d.staff_id}>Dr. {d.name}</option>)}
+        <Field label="Doctor" required hint={!inDept.chosen ? "Choose the department first." : inDept.all ? "No doctor is set up in this department yet: the branch's doctors are shown." : undefined}>
+          <select value={form.doctor} disabled={!inDept.chosen} onChange={e => set("doctor", e.target.value)}>
+            <option value="">{inDept.chosen ? "Choose…" : "Choose the department first"}</option>
+            {inDept.doctors.map(d => <option key={d.staff_id} value={d.staff_id}>Dr. {d.name}</option>)}
           </select>
         </Field>
         <Field label="Attendant"><input value={form.attendant_name} onChange={e => set("attendant_name", e.target.value)} /></Field>

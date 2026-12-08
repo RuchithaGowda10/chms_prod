@@ -279,9 +279,17 @@ class OptionsView(IPDView):
                                      for s in attach_logins(StaffUser.objects.using(db).filter(role_q(role), is_active=True))),
                                     key=lambda row: row["name"].lower())
         places = BranchDepartment.objects.using(db).filter(is_active=True, department__is_active=True).select_related("branch", "department")
+        # where each doctor works (branch, department), so a screen lists only the doctors of the chosen department
+        from apps.hospital_setup.models import StaffBranchAssignment
+        # (a doctor's department is on their staff record; an assignment may name another department at that branch)
+        own_department = dict(StaffUser.objects.using(db).filter(role_q("doctor")).values_list("pk", "department_id"))
+        works_at = {}
+        for staff_id, branch_id, department_id in StaffBranchAssignment.objects.using(db).values_list("staff_id", "branch_id", "department_id"):
+            works_at.setdefault(staff_id, []).append([branch_id, department_id or own_department.get(staff_id)])
         return success(data={
-            "departments": [{"branch_department_id": p.pk, "name": p.department.name, "branch_id": p.branch_id, "branch": p.branch.name} for p in places],
-            "doctors": staff("doctor"), "nurses": staff("nurse"),
+            "departments": [{"branch_department_id": p.pk, "name": p.department.name, "department_id": p.department_id, "branch_id": p.branch_id,
+                             "branch": p.branch.name} for p in places],
+            "doctors": [{**d, "places": works_at.get(d["staff_id"], [])} for d in staff("doctor")], "nurses": staff("nurse"),
             "rooms": [{"room_id": r.pk, "name": r.name, "room_type_id": r.room_type_id, "room_type": r.room_type.name, "floor": r.floor.name,
                        "branch_id": r.floor.branch_id} for r in Room.objects.using(db).filter(is_active=True).select_related("floor", "room_type")],
             "room_types": [{"room_type_id": t.pk, "name": t.name, "bed_charge_id": t.bed_charge_id}
