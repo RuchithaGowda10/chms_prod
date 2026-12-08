@@ -537,7 +537,8 @@ function VisitStep({ patient, appointment, isNew, onCreated, onContinue }) {
   const [types, setTypes] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [slots, setSlots] = useState([]);
-  const [f, setF] = useState({ department: "", doctor: "", type: "opd", slot: "", reason: "", date: todayLocal(), triage: "", arrival: "walk_in", mlc: false });
+  const [searchParams] = useSearchParams();
+  const [f, setF] = useState({ department: "", doctor: "", type: searchParams.get("type") === "emergency" ? "emergency" : "opd", slot: "", reason: "", date: todayLocal(), triage: "", arrival: "walk_in", mlc: false });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const today = todayLocal();

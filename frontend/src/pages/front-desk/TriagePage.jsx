@@ -1,88 +1,149 @@
-/** pages/front-desk/TriagePage.jsx */
+/** pages/front-desk/TriagePage.jsx — the front desk's emergency desk. An emergency is seen now, whatever the booking slots say, so this is not
+ *  an availability list: it is today's emergency patients, most urgent first (Red, Amber, Green, then by token), with what the desk does next —
+ *  start an emergency visit, ask a doctor to admit, record someone brought in dead, set the triage, or close a visit the patient left. */
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { UserPlus, BedDouble, Cross, RefreshCw } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
-import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
 import { PageShell } from "../../components/common/PageShell";
-import { useApi } from "../../hooks/useApi";
+import FrontDeskHeader from "../../components/front-desk/FrontDeskHeader";
+import { useListPager } from "../../components/common/PaginationControls";
+import { askConfirm } from "../../components/common/ConfirmHost";
+import { BroughtDeadDialog, TriageBadge, TriageSelect } from "../../components/front-desk/IntakeControls";
+import { AskDoctorDialog } from "../ipd/AdmissionsPage";
+import { useIpdOptions } from "../ipd/common";
 import { useAuth } from "../../hooks/useAuth";
+import { useToast } from "../../hooks/useToast";
+import apiClient from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import { ROUTES } from "../../config/routes.config";
+import { ipdApi, ARRIVAL_MODES } from "../../api/ipd";
+import { APPOINTMENT_STATUS_BADGE as BADGE } from "../../constants/badges";
+import { appointmentStatusLabel } from "../../constants/appointmentStatus";
 import { todayLocal } from "../../utils/dates";
 
-const TODAY = todayLocal();
+const OPEN = ["scheduled", "waiting", "vitals_done", "in_progress"];
+const time = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—");
+
+/** Loaded only when IPD is licensed: the ask dialog needs the IPD departments and doctors. */
+function AskDoctor({ onClose, onDone }) {
+  const options = useIpdOptions();
+  return <AskDoctorDialog options={options} onClose={onClose} onDone={onDone} />;
+}
 
 export function TriagePageContent({ embedded = false } = {}) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const branchId = user?.branch_id;
+  const { toastSuccess, toastApiError } = useToast();
+  const ipd = !!user?.ipd_enabled;
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [asked, setAsked] = useState(0);
+  const [showClosed, setShowClosed] = useState(false);
+  const [dialog, setDialog] = useState(null);       // "ask" | "dead"
+  const [busy, setBusy] = useState(null);
 
-  const { data: departments, isLoading } = useApi(API_ENDPOINTS.ORG.DEPARTMENTS_AVAILABILITY, {
-    params: { branch_id: branchId, date: TODAY },
-    skip: !branchId,
-    pollMs: 30000,
-  });
+  const load = useCallback(() => {
+    apiClient.get(API_ENDPOINTS.OPD.APPOINTMENTS, { params: { date: todayLocal(), type: "emergency", page_size: 100 } })
+      .then(({ data }) => { setRows(data?.results || []); setFailed(false); })
+      .catch(() => { setFailed(true); setRows(r => r || []); });
+    if (ipd) ipdApi.admissions({ status: "AQ" }).then(list => setAsked((list || []).length)).catch(() => setAsked(0));
+  }, [ipd]);
+  useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
 
-  const list = departments || [];
+  const shown = (rows || []).filter(a => showClosed || OPEN.includes(a.status));
+  const [pageRows, pager] = useListPager(shown, 10, "emergency patients");
+  const counts = { R: 0, A: 0, G: 0, none: 0 };
+  (rows || []).filter(a => OPEN.includes(a.status)).forEach(a => { counts[a.intake?.triage || "none"] += 1; });
+
+  async function markLeft(a) {
+    if (!(await askConfirm({ title: `${a.patient_name || "The patient"} left without being seen?`, message: "The visit is closed as left without being seen.", confirmLabel: "Mark left", cancelLabel: "Back" }))) return;
+    setBusy(a.appointment_id);
+    try { await apiClient.post(API_ENDPOINTS.OPD.APPT_STATUS(a.appointment_id), { status: "left" }); toastSuccess("Marked as left without being seen."); load(); }
+    catch (e) { toastApiError(e, "Could not update the visit."); }
+    finally { setBusy(null); }
+  }
+  const closeDialog = () => setDialog(null);
+  const doneDialog = () => { setDialog(null); load(); };
 
   const content = (
-    <div className="intake-workspace">
-      <div className="panel" style={{ marginTop: embedded ? 0 : 14 }}>
-        <div className="panel-head">
-          <h2>Walk-in triage — who's available right now</h2>
-          <span className="chip chip-new">new</span>
-        </div>
-
-        <div className="section">
-          {isLoading && <div className="fine">Checking today's availability…</div>}
-
-          <div className="avail-list">
-            {list.map((d) => (
-              <div key={d.department_id} className={"avail-row" + (d.is_available_today ? "" : " none")}>
-                <div>
-                  <div className="avail-dept">{d.department_name}</div>
-                  <div className="avail-meta">
-                    {d.doctors_free_today > 0
-                      ? `${d.doctors_free_today} doctor${d.doctors_free_today > 1 ? "s" : ""} free · next slot today`
-                      : d.next_available_date
-                      ? `No doctor free until ${new Date(d.next_available_date).toLocaleDateString()}${d.next_available_time ? `, ${d.next_available_time}` : ""}`
-                      : "No upcoming availability found"}
-                  </div>
-                </div>
-                <div className="avail-actions">
-                  {d.is_available_today ? (
-                    <button
-                      className="primary-btn"
-                      onClick={() => navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { departmentHint: d.department_name } })}
-                    >
-                      Book OPD →
-                    </button>
-                  ) : (
-                    <button className="secondary-btn" disabled>Book OPD →</button>
-                  )}
-                </div>
-              </div>
-            ))}
-
-            {!isLoading && list.length === 0 && (
-              <div className="fine">No departments configured for this branch yet.</div>
-            )}
-          </div>
-        </div>
-
-        <div className="btnbar" style={{ background: "transparent" }}>
-          <div className="fine">
-            OPD registration was never mandatory — when no doctor is free, front desk can send the
-            walk-in straight to Emergency instead of queueing them for a slot that doesn't exist yet.
-          </div>
-        </div>
+    <>
+      <div className="em-actions">
+        <button className="btn-primary" onClick={() => navigate(`${ROUTES.FRONT_DESK.ARRIVAL}?type=emergency`)}><UserPlus size={15} aria-hidden="true" /> New emergency visit</button>
+        {ipd && <button className="btn-outline" onClick={() => setDialog("ask")}><BedDouble size={15} aria-hidden="true" /> Ask a doctor to admit</button>}
+        <button className="btn-outline" onClick={() => setDialog("dead")}><Cross size={15} aria-hidden="true" /> Brought in dead</button>
       </div>
-    </div>
+
+      {asked > 0 && (
+        <div className="callout" role="status" style={{ marginBottom: 14 }}>
+          <div style={{ flex: 1 }}>
+            <div className="callout-title">{asked} emergency admission{asked > 1 ? "s" : ""} waiting for a doctor to confirm</div>
+            <div className="callout-body">Once the doctor confirms, admit the patient from Admissions.</div>
+          </div>
+          <button className="btn-outline btn-sm" onClick={() => navigate(ROUTES.IPD.ADMISSIONS)}>Open Admissions</button>
+        </div>
+      )}
+
+      <div className="card" style={{ padding: 0 }}>
+        <div className="em-head">
+          <div className="em-counts" aria-label="Emergency patients waiting, by triage">
+            <span className="badge badge--error">Red {counts.R}</span>
+            <span className="badge badge--warning">Amber {counts.A}</span>
+            <span className="badge badge--success">Green {counts.G}</span>
+            {counts.none > 0 && <span className="badge badge--neutral">Not triaged {counts.none}</span>}
+          </div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <label className="em-toggle"><input type="checkbox" checked={showClosed} onChange={e => setShowClosed(e.target.checked)} /> Show finished and closed</label>
+            <button className="btn-ghost btn-sm" onClick={load} aria-label="Refresh"><RefreshCw size={14} aria-hidden="true" /></button>
+          </div>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table className="data-table">
+            <thead><tr><th>Triage</th><th>Token</th><th>Patient</th><th>Came</th><th>Doctor</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {rows == null && <tr><td colSpan={7} className="em-empty">Loading today's emergency patients…</td></tr>}
+              {rows != null && failed && <tr><td colSpan={7} className="em-empty">Could not load the emergency patients. <button className="btn-ghost btn-sm" onClick={load}>Try again</button></td></tr>}
+              {rows != null && !failed && shown.length === 0 && (
+                <tr><td colSpan={7} className="em-empty">{rows.length ? "No emergency patient is waiting. Tick “Show finished and closed” to see today's earlier ones." : "No emergency patients today. Use “New emergency visit” when one arrives."}</td></tr>
+              )}
+              {pageRows.map(a => {
+                const open = OPEN.includes(a.status);
+                return (
+                  <tr key={a.appointment_id}>
+                    <td>{open ? <TriageSelect appt={a} onSaved={load} /> : <TriageBadge level={a.intake?.triage} />}</td>
+                    <td style={{ fontWeight: 700 }}>{a.token_number}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{a.patient_name || "—"}</div>
+                      <div className="em-muted">{a.patient_uhid || ""}{a.chief_complaint ? ` · ${a.chief_complaint}` : ""}</div>
+                      {a.intake?.mlc && <span className="badge badge--error" style={{ marginTop: 4 }}>MLC {a.intake.mlc.number || ""}</span>}
+                    </td>
+                    <td>{time(a.created_at)}<div className="em-muted">{ARRIVAL_MODES[a.intake?.arrival?.mode] || ""}</div></td>
+                    <td>{a.doctor_name ? `Dr. ${a.doctor_name.replace(/^Dr\.?\s*/i, "")}` : "—"}</td>
+                    <td><span className={`badge ${BADGE[a.status] || "badge--neutral"}`}>{appointmentStatusLabel(a.status)}</span></td>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      {["waiting", "vitals_done"].includes(a.status) && (
+                        <button className="btn-outline btn-sm" disabled={busy === a.appointment_id} onClick={() => markLeft(a)}>Left without being seen</button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {pager}
+      </div>
+
+      {dialog === "ask" && <AskDoctor onClose={closeDialog} onDone={doneDialog} />}
+      {dialog === "dead" && <BroughtDeadDialog onClose={closeDialog} onDone={doneDialog} />}
+    </>
   );
 
   if (embedded) return content;
   return (
     <PageShell title="">
-      <FrontDeskHeader title="Emergency triage" subtitle="Who is available right now, so an emergency walk-in goes to the right doctor." />
+      <FrontDeskHeader title="Emergency"
+        subtitle="Emergency patients are seen now, without a booking slot. Most urgent first: Red, then Amber, then Green." />
       {content}
     </PageShell>
   );

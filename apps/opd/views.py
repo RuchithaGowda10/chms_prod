@@ -156,6 +156,11 @@ class AppointmentListCreateView(OnceOnly, APIView):
         if appt_status:
             qs = qs.filter(status=appt_status)
 
+        # Visit type (e.g. ?type=emergency for the emergency desk)
+        type_param = request.query_params.get("type")
+        if type_param:
+            qs = qs.filter(appointment_type=type_param)
+
         # Doctor / room filters — same query param names as
         doctor_param = request.query_params.get("doctor_id")
         if doctor_param:

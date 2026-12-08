@@ -328,7 +328,7 @@ function CancelDialog({ stay, options, onClose, onDone }) {
 
 /** The front desk, with an emergency arrival: who it is (found or what is known), how urgent, how they came, and which doctor to ask.
  *  The doctor confirms it into an admission request (or declines it); the desk then admits as usual. */
-function AskDoctorDialog({ options, onClose, onDone }) {
+export function AskDoctorDialog({ options, onClose, onDone }) {
   const { toastSuccess, toastApiError } = useToast();
   const [patient, setPatient] = useState(null);
   const [unregistered, setUnregistered] = useState(false);
