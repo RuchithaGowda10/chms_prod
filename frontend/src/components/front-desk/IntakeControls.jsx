@@ -7,6 +7,7 @@ import { useToast } from "../../hooks/useToast";
 import apiClient from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import { TRIAGE, ARRIVAL_MODES } from "../../api/ipd";
+import PatientPicker, { phoneError } from "./PatientPicker";
 
 export function TriageBadge({ level }) {
   const t = TRIAGE[level];
@@ -36,9 +37,7 @@ const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.g
 
 export function BroughtDeadDialog({ onClose, onDone }) {
   const { toastSuccess, toastApiError } = useToast();
-  const [doctors, setDoctors] = useState([]);
-  const [q, setQ] = useState("");
-  const [found, setFound] = useState([]);
+  const [doctors, setDoctors] = useState(null);
   const [patient, setPatient] = useState(null);
   const [reg, setReg] = useState({ full_name: "", gender: "", age_years: "" });
   const [form, setForm] = useState({ doctor: "", is_mlc: true });
@@ -49,12 +48,6 @@ export function BroughtDeadDialog({ onClose, onDone }) {
   useEffect(() => {
     apiClient.get(API_ENDPOINTS.ORG.DOCTORS).then(({ data }) => setDoctors(data?.data || data || [])).catch(() => setDoctors([]));
   }, []);
-  useEffect(() => {
-    if (q.trim().length < 2) { setFound([]); return undefined; }
-    const t = setTimeout(() => apiClient.get("/api/v1/patients/search/", { params: { q } })
-      .then(({ data }) => setFound((data?.data || data)?.results || [])).catch(() => setFound([])), 300);
-    return () => clearTimeout(t);
-  }, [q]);
 
   async function save() {
     setBusy(true);
@@ -66,7 +59,8 @@ export function BroughtDeadDialog({ onClose, onDone }) {
     } catch (e) { toastApiError(e, "Could not record this."); }
     finally { setBusy(false); }
   }
-  const ready = (patient || reg.full_name.trim()) && form.doctor && death.declared_at && death.declared_by.trim();
+  const phoneErr = phoneError(arrival.brought_by_phone);
+  const ready = (patient || reg.full_name.trim()) && form.doctor && death.declared_at && death.declared_by.trim() && !phoneErr;
   const name = (d) => `${d.first_name || ""} ${d.last_name || ""}`.trim() || d.full_name || d.email;
 
   return (
@@ -74,31 +68,18 @@ export function BroughtDeadDialog({ onClose, onDone }) {
       footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Cancel</button>
                <button className="btn-primary ad-btn" onClick={save} disabled={busy || !ready}>Record</button></>}>
       <Section title="Who">
-        {patient ? (
-          <Field label="Patient" wide><div><b>{patient.full_name}</b> · {patient.uhid} <button className="btn-outline btn-sm" onClick={() => setPatient(null)}>Change</button></div></Field>
-        ) : (
-          <>
-            <Field label="Find a registered patient" wide>
-              <div>
-                <input type="search" placeholder="Name, UHID, mobile or date of birth" value={q} onChange={e => setQ(e.target.value)} />
-                {found.slice(0, 5).map(p => (
-                  <button key={p.patient_id} type="button" className="btn-ghost btn-sm" style={{ display: "block", textAlign: "left", marginTop: 4 }} onClick={() => setPatient(p)}>
-                    <b>{p.full_name}</b> · {p.uhid}{p.mobile ? ` · ${p.mobile}` : ""}
-                  </button>
-                ))}
-              </div>
-            </Field>
-            <Field label="Or: name or description" required><input value={reg.full_name} placeholder="e.g. Unknown male, about 50" onChange={e => setReg(r => ({ ...r, full_name: e.target.value }))} /></Field>
-            <Field label="Sex"><select value={reg.gender} onChange={e => setReg(r => ({ ...r, gender: e.target.value }))}><option value="">Not known</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option></select></Field>
-            <Field label="Age (years)"><input type="number" min="0" max="130" value={reg.age_years} onChange={e => setReg(r => ({ ...r, age_years: e.target.value }))} /></Field>
-          </>
-        )}
+        <Field label="Registered patient" wide><PatientPicker value={patient} onChange={setPatient} autoFocus /></Field>
+        {!patient && <>
+          <Field label="Or, if not registered: name or description" required><input value={reg.full_name} placeholder="e.g. Unknown male, about 50" onChange={e => setReg(r => ({ ...r, full_name: e.target.value }))} /></Field>
+          <Field label="Sex"><select value={reg.gender} onChange={e => setReg(r => ({ ...r, gender: e.target.value }))}><option value="">Not known</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option></select></Field>
+          <Field label="Age (years)"><input type="number" min="0" max="130" value={reg.age_years} onChange={e => setReg(r => ({ ...r, age_years: e.target.value }))} /></Field>
+        </>}
       </Section>
       <Section title="Death">
         <Field label="Doctor on duty" required>
-          <select value={form.doctor} onChange={e => setForm(f => ({ ...f, doctor: e.target.value }))}>
-            <option value="">Choose…</option>
-            {doctors.map(d => <option key={d.staff_user_id} value={d.staff_user_id}>Dr. {name(d)}</option>)}
+          <select value={form.doctor} disabled={doctors == null} onChange={e => setForm(f => ({ ...f, doctor: e.target.value }))}>
+            <option value="">{doctors == null ? "Loading doctors…" : doctors.length ? "Choose…" : "No doctors set up"}</option>
+            {(doctors || []).map(d => <option key={d.staff_user_id} value={d.staff_user_id}>Dr. {name(d)}</option>)}
           </select>
         </Field>
         <Field label="Declared by" required><input value={death.declared_by} placeholder="Doctor's name" onChange={e => setDeath(d => ({ ...d, declared_by: e.target.value }))} /></Field>
@@ -116,7 +97,7 @@ export function BroughtDeadDialog({ onClose, onDone }) {
           </select>
         </Field>
         <Field label="Brought by"><input value={arrival.brought_by_name} onChange={e => setArrival(a => ({ ...a, brought_by_name: e.target.value }))} /></Field>
-        <Field label="Their phone"><input inputMode="numeric" value={arrival.brought_by_phone} onChange={e => setArrival(a => ({ ...a, brought_by_phone: e.target.value }))} /></Field>
+        <Field label="Their phone" error={phoneErr}><input inputMode="numeric" maxLength={10} value={arrival.brought_by_phone} onChange={e => setArrival(a => ({ ...a, brought_by_phone: e.target.value }))} /></Field>
         <Field label="Relation"><input value={arrival.brought_by_relation} onChange={e => setArrival(a => ({ ...a, brought_by_relation: e.target.value }))} /></Field>
       </Section>
     </Dialog>

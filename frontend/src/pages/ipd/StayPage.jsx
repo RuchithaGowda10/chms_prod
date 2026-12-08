@@ -17,9 +17,9 @@ import { BillTab, DischargeTab, InsuranceTab, LabTab, MedicinesTab, NotesTab, Pr
 
 const OPEN = ["AD", "DI"];
 const TABS = [
-  { value: "notes", label: "Notes" }, { value: "vitals", label: "Readings" }, { value: "medicines", label: "Medicines" },
+  { value: "notes", label: "Notes" }, { value: "details", label: "Other details" }, { value: "vitals", label: "Readings" }, { value: "medicines", label: "Medicines" },
   { value: "procedures", label: "Procedures" }, { value: "lab", label: "Lab tests" }, { value: "bill", label: "Bill" }, { value: "insurance", label: "Insurance" },
-  { value: "discharge", label: "Discharge" }, { value: "details", label: "Other details" },
+  { value: "discharge", label: "Discharge" },
 ];
 const BACK = { to: ROUTES.IPD.ADMISSIONS, label: "All inpatients" };
 

@@ -34,6 +34,9 @@
 .ad-req { color: var(--color-error); }
 .ad-field input, .ad-field select, .ad-field textarea { width: 100%; box-sizing: border-box; min-height: 42px; padding: 9px 12px; font: inherit; font-size: 14px; color: var(--color-text); background: var(--color-surface); border: 1.5px solid var(--color-border); border-radius: 10px; outline: none; transition: border-color .15s, box-shadow .15s; }
 .ad-field textarea { min-height: 84px; resize: vertical; }
+/* a tick box inside a field: the box at its natural size, its words beside it */
+.ad-field input[type="checkbox"], .ad-field input[type="radio"] { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; accent-color: var(--color-primary); flex: none; box-shadow: none; }
+.ad-field label:has(> input[type="checkbox"]), .ad-field label:has(> input[type="radio"]) { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; min-height: 42px; }
 .ad-field input:focus, .ad-field select:focus, .ad-field textarea:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
 .ad-field--error input, .ad-field--error select, .ad-field--error textarea { border-color: var(--color-error); }
 .ad-hint { font-size: 12px; color: var(--color-text-muted); }
@@ -61,3 +64,13 @@
 
 /* the buttons of a form inside a Dialog, kept in view while the form scrolls */
 .ad-sticky-actions { position: sticky; bottom: -8px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin: 14px -24px -8px; padding: 14px 24px; background: color-mix(in srgb, var(--color-text) 3%, var(--color-surface)); border-top: 1px solid var(--color-border); }
+
+/* PatientPicker (components/front-desk/PatientPicker.jsx) */
+.pp { display: grid; gap: 6px; }
+.pp-results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--color-border); border-radius: 8px; max-height: 240px; overflow-y: auto; }
+.pp-results li + li { border-top: 1px solid var(--color-border); }
+.pp-item { display: block; width: 100%; text-align: left; padding: 8px 10px; background: none; border: 0; cursor: pointer; font-size: 13px; color: inherit; }
+.pp-item:hover, .pp-item:focus-visible { background: var(--color-primary-light); outline: none; }
+.pp-note { padding: 8px 10px; font-size: 13px; color: var(--color-text-muted); }
+.pp-new { justify-self: start; }
+.pp-chosen { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }

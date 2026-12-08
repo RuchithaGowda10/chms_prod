@@ -12,6 +12,7 @@ import { http, unwrap } from "../../api/http";
 import { ipdApi, fmtDateTime, TRIAGE, ARRIVAL_MODES } from "../../api/ipd";
 import { ROUTES } from "../../config/routes.config";
 import { HoldBedDialog } from "./StayDetails";
+import PatientPicker, { phoneError } from "../../components/front-desk/PatientPicker";
 import { PatientLine, StayBadge, Tabs, labelOf, useIpdOptions, useIpdRole } from "./common";
 
 const VIEWS = [
@@ -333,19 +334,14 @@ function AskDoctorDialog({ options, onClose, onDone }) {
   const [unregistered, setUnregistered] = useState(false);
   const [newPatient, setNewPatient] = useState({ full_name: "", gender: "", age_years: "", mobile: "" });
   const setNew = (k, v) => setNewPatient(n => ({ ...n, [k]: v }));
-  const [q, setQ] = useState("");
-  const [found, setFound] = useState([]);
   const [form, setForm] = useState({ branch_department: "", doctor: "", note: "", triage: "R", is_mlc: false, guardian_missing: false,
                                      attendant_name: "", attendant_phone: "", arrival: { mode: "walk_in", brought_by_name: "", brought_by_phone: "", brought_by_relation: "" } });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const setArr = (k, v) => setForm(f => ({ ...f, arrival: { ...f.arrival, [k]: v } }));
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (q.trim().length < 2) { setFound([]); return undefined; }
-    const t = setTimeout(() => http.get("/api/v1/patients/search/", { params: { q } }).then(r => setFound(unwrap(r)?.results || [])).catch(() => setFound([])), 300);
-    return () => clearTimeout(t);
-  }, [q]);
+  const errs = { mobile: unregistered ? phoneError(newPatient.mobile) : "", brought_by_phone: phoneError(form.arrival.brought_by_phone), attendant_phone: phoneError(form.attendant_phone) };
+  const hasErr = Object.values(errs).some(Boolean);
 
   async function save() {
     setBusy(true);
@@ -361,30 +357,18 @@ function AskDoctorDialog({ options, onClose, onDone }) {
   return (
     <Dialog title="Emergency: ask a doctor to admit" subtitle="The doctor confirms the admission; then you admit the patient and give a bed." icon={Siren} onClose={onClose} busy={busy} size="lg"
       footer={<><button className="btn-outline ad-btn" onClick={onClose} disabled={busy}>Cancel</button>
-               <button className="btn-primary ad-btn" onClick={save} disabled={busy || !ready}>Ask the doctor</button></>}>
+               <button className="btn-primary ad-btn" onClick={save} disabled={busy || !ready || hasErr}>Ask the doctor</button></>}>
       <Section title="Patient" hint={unregistered ? "Enter what is known; register them fully when you admit." : undefined}>
         {unregistered ? (
           <>
             <Field label="Name or description" required><input value={newPatient.full_name} placeholder="e.g. Unknown male, about 40" onChange={e => setNew("full_name", e.target.value)} /></Field>
             <Field label="Sex"><select value={newPatient.gender} onChange={e => setNew("gender", e.target.value)}><option value="">Not known</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option></select></Field>
             <Field label="Age (years)"><input type="number" min="0" max="130" value={newPatient.age_years} onChange={e => setNew("age_years", e.target.value)} /></Field>
-            <Field label="Mobile"><input inputMode="numeric" value={newPatient.mobile} onChange={e => setNew("mobile", e.target.value)} /></Field>
+            <Field label="Mobile" error={errs.mobile}><input inputMode="numeric" maxLength={10} value={newPatient.mobile} onChange={e => setNew("mobile", e.target.value)} /></Field>
             <Field label=" " wide><button type="button" className="btn-ghost btn-sm" onClick={() => setUnregistered(false)}>Find a registered patient instead</button></Field>
           </>
-        ) : patient ? (
-          <Field label="Patient" wide><div><b>{patient.full_name}</b> · {patient.uhid} <button className="btn-outline ipd-btn-sm" onClick={() => setPatient(null)}>Change</button></div></Field>
         ) : (
-          <Field label="Find patient" wide>
-            <div>
-              <input type="search" autoFocus placeholder="Name, UHID, mobile or date of birth" value={q} onChange={e => setQ(e.target.value)} />
-              {found.slice(0, 6).map(p => (
-                <button key={p.patient_id} type="button" className="ipd-item" style={{ display: "block", width: "100%", textAlign: "left", marginTop: 6, cursor: "pointer" }} onClick={() => setPatient(p)}>
-                  <b>{p.full_name}</b> · {p.uhid}{p.mobile ? ` · ${p.mobile}` : ""}
-                </button>
-              ))}
-              <button type="button" className="btn-outline btn-sm" style={{ marginTop: 8 }} onClick={() => setUnregistered(true)}>Not registered: enter what is known</button>
-            </div>
-          </Field>
+          <Field label="Patient" wide><PatientPicker value={patient} onChange={setPatient} onNotRegistered={() => setUnregistered(true)} autoFocus /></Field>
         )}
       </Section>
       <Section title="What happened">
@@ -400,7 +384,7 @@ function AskDoctorDialog({ options, onClose, onDone }) {
         </Field>
         <Field label="Note for the doctor" required wide><textarea value={form.note} placeholder="e.g. Road accident, head injury, came by ambulance" onChange={e => set("note", e.target.value)} /></Field>
         <Field label="Brought by"><input value={form.arrival.brought_by_name} onChange={e => setArr("brought_by_name", e.target.value)} /></Field>
-        <Field label="Their phone"><input inputMode="numeric" value={form.arrival.brought_by_phone} onChange={e => setArr("brought_by_phone", e.target.value)} /></Field>
+        <Field label="Their phone" error={errs.brought_by_phone}><input inputMode="numeric" maxLength={10} value={form.arrival.brought_by_phone} onChange={e => setArr("brought_by_phone", e.target.value)} /></Field>
         <Field label="Relation"><input value={form.arrival.brought_by_relation} onChange={e => setArr("brought_by_relation", e.target.value)} /></Field>
         <Field label="Medico-legal case"><label><input type="checkbox" checked={form.is_mlc} onChange={e => set("is_mlc", e.target.checked)} /> MLC (an MLC number is given)</label></Field>
         <Field label="No guardian with the patient"><label><input type="checkbox" checked={form.guardian_missing} onChange={e => set("guardian_missing", e.target.checked)} /> Guardian to be found</label></Field>
@@ -419,7 +403,7 @@ function AskDoctorDialog({ options, onClose, onDone }) {
           </select>
         </Field>
         <Field label="Attendant"><input value={form.attendant_name} onChange={e => set("attendant_name", e.target.value)} /></Field>
-        <Field label="Attendant phone"><input inputMode="numeric" value={form.attendant_phone} onChange={e => set("attendant_phone", e.target.value)} /></Field>
+        <Field label="Attendant phone" error={errs.attendant_phone}><input inputMode="numeric" maxLength={10} value={form.attendant_phone} onChange={e => set("attendant_phone", e.target.value)} /></Field>
       </Section>
     </Dialog>
   );

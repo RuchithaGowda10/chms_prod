@@ -6,6 +6,7 @@ import { BedDouble } from "lucide-react";
 import { Dialog, Field, Section } from "../../components/common/Dialog";
 import { useToast } from "../../hooks/useToast";
 import { ipdApi, fmtDateTime } from "../../api/ipd";
+import { phoneError } from "../../components/front-desk/PatientPicker";
 
 const CARE = { WD: "Ward", HD: "High dependency", IC: "ICU", NI: "Neonatal ICU" };
 const ISOLATION = { airborne: "Airborne", droplet: "Droplet", contact: "Contact", protective: "Protective (reverse)" };
@@ -30,6 +31,14 @@ export function DetailsTab({ stay, canEdit, onSaved }) {
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const sub = (sec, k, v) => setF(x => ({ ...x, [sec]: { ...x[sec], [k]: v } }));
   const ro = !canEdit;
+  const dirty = JSON.stringify(f) !== JSON.stringify(blank(d)) || isMlc !== !!stay.is_mlc;
+  const errs = {
+    custody_station: f.custody.in_custody && !f.custody.police_station.trim() ? "Give the police station." : "",
+    officer_phone: f.custody.in_custody ? phoneError(f.custody.officer_phone) : "",
+    attendants: f.attendants.map(a => phoneError(a.phone)),
+  };
+  const hasErr = !!(errs.custody_station || errs.officer_phone || errs.attendants.some(Boolean));
+  const showMaternity = ["F", "Female"].includes(stay.patient?.gender) || !!d.maternity;
 
   async function save() {
     setBusy(true);
@@ -72,9 +81,9 @@ export function DetailsTab({ stay, canEdit, onSaved }) {
       <Section title="Police custody">
         <Field label="In custody"><label><input type="checkbox" disabled={ro} checked={!!f.custody.in_custody} onChange={e => sub("custody", "in_custody", e.target.checked)} /> The patient is in police custody</label></Field>
         {f.custody.in_custody && <>
-          <Field label="Police station" required><input disabled={ro} value={f.custody.police_station} onChange={e => sub("custody", "police_station", e.target.value)} /></Field>
+          <Field label="Police station" required error={errs.custody_station}><input disabled={ro} value={f.custody.police_station} onChange={e => sub("custody", "police_station", e.target.value)} /></Field>
           <Field label="Escorting officer"><input disabled={ro} value={f.custody.officer_name} onChange={e => sub("custody", "officer_name", e.target.value)} /></Field>
-          <Field label="Officer's phone"><input disabled={ro} inputMode="numeric" value={f.custody.officer_phone} onChange={e => sub("custody", "officer_phone", e.target.value)} /></Field>
+          <Field label="Officer's phone" error={errs.officer_phone}><input disabled={ro} inputMode="numeric" maxLength={10} value={f.custody.officer_phone} onChange={e => sub("custody", "officer_phone", e.target.value)} /></Field>
           <Field label="Case number"><input disabled={ro} value={f.custody.case_number} onChange={e => sub("custody", "case_number", e.target.value)} /></Field>
         </>}
       </Section>
@@ -86,6 +95,7 @@ export function DetailsTab({ stay, canEdit, onSaved }) {
                 value={a[k] || ""} onChange={e => set("attendants", f.attendants.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))} />
             ))}
             {!ro && <button type="button" className="btn-ghost btn-sm" onClick={() => set("attendants", f.attendants.filter((_, j) => j !== i))}>Remove</button>}
+            {errs.attendants[i] && <small className="ad-error" role="alert" style={{ flexBasis: "100%" }}>Phone: {errs.attendants[i]}</small>}
           </div>
         ))}
         {!ro && f.attendants.length < 10 && <div style={{ gridColumn: "1 / -1" }}><button type="button" className="btn-outline btn-sm" onClick={() => set("attendants", [...f.attendants, { name: "" }])}>Add attendant</button></div>}
@@ -98,7 +108,7 @@ export function DetailsTab({ stay, canEdit, onSaved }) {
           <Field label="Doctor who decided"><input disabled={ro} value={f.consent_exception.decided_by} onChange={e => sub("consent_exception", "decided_by", e.target.value)} /></Field>
         </>}
       </Section>
-      <Section title="Maternity">
+      {showMaternity && <Section title="Maternity">
         <Field label="Last period"><input type="date" disabled={ro} value={f.maternity.lmp} onChange={e => sub("maternity", "lmp", e.target.value)} /></Field>
         <Field label="Expected delivery"><input type="date" disabled={ro} value={f.maternity.edd} onChange={e => sub("maternity", "edd", e.target.value)} /></Field>
         {["gravida", "para", "living", "abortions"].map(k => (
@@ -106,8 +116,14 @@ export function DetailsTab({ stay, canEdit, onSaved }) {
         ))}
         <Field label="Blood group"><input disabled={ro} maxLength={3} value={f.maternity.blood_group} onChange={e => sub("maternity", "blood_group", e.target.value)} /></Field>
         <Field label="High risk"><label><input type="checkbox" disabled={ro} checked={!!f.maternity.high_risk} onChange={e => sub("maternity", "high_risk", e.target.checked)} /> High-risk pregnancy</label></Field>
-      </Section>
-      {canEdit && <div className="ipd-row-end"><button className="btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={save}>Save details</button></div>}
+      </Section>}
+      {canEdit && (
+        <div className="ipd-row-end">
+          {!dirty && <span className="ipd-muted">No changes to save.</span>}
+          {dirty && <button className="btn-outline" disabled={busy} onClick={() => { setF(blank(d)); setIsMlc(!!stay.is_mlc); }}>Undo changes</button>}
+          <button className="btn-primary" disabled={busy || !dirty || hasErr} aria-busy={busy || undefined} onClick={save}>Save details</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -115,10 +131,10 @@ export function DetailsTab({ stay, canEdit, onSaved }) {
 /** Hold a free bed for a requested stay until it is admitted (let go after the hospital's reservation hours). */
 export function HoldBedDialog({ stay, onClose, onDone }) {
   const { toastSuccess, toastApiError } = useToast();
-  const [beds, setBeds] = useState([]);
+  const [beds, setBeds] = useState(null);
   const [bed, setBed] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { ipdApi.beds({ branch: stay.branch_id }).then(b => setBeds((b?.beds || []).filter(x => x.occupancy === "free"))).catch(() => setBeds([])); }, [stay.branch_id]);
+  useEffect(() => { ipdApi.beds({ branch: stay.branch_id }).then(b => setBeds((b?.beds || []).filter(x => x.occupancy === "free"))).catch(e => { setBeds([]); toastApiError(e, "Could not load the free beds."); }); }, [stay.branch_id, toastApiError]);
   async function go(value) {
     setBusy(true);
     try { const r = await ipdApi.reserveBed(stay.admission_id, value); toastSuccess(r.message || "Done."); onDone(); }
@@ -133,10 +149,10 @@ export function HoldBedDialog({ stay, onClose, onDone }) {
         <button className="btn-primary ad-btn" disabled={busy || !bed} onClick={() => go(bed)}>Hold this bed</button></>}>
       <Section title="Bed">
         {stay.bed && <Field label="Held now" wide>{stay.bed.label}{stay.bed_held_until ? ` · until ${fmtDateTime(stay.bed_held_until)}` : ""}</Field>}
-        <Field label="Free bed" wide>
-          <select value={bed} onChange={e => setBed(e.target.value)}>
-            <option value="">Choose…</option>
-            {beds.map(b => <option key={b.bed_id} value={b.bed_id}>{b.label} · {b.room_type}{b.is_icu ? " · ICU" : ""}{b.is_isolation ? " · isolation" : ""}</option>)}
+        <Field label="Free bed" wide hint={beds?.length === 0 ? "No bed is free right now. Free one on the bed board, or try again later." : undefined}>
+          <select value={bed} disabled={!beds?.length} onChange={e => setBed(e.target.value)}>
+            <option value="">{beds == null ? "Loading free beds…" : beds.length ? "Choose…" : "No free bed"}</option>
+            {(beds || []).map(b => <option key={b.bed_id} value={b.bed_id}>{b.label} · {b.room_type}{b.is_icu ? " · ICU" : ""}{b.is_isolation ? " · isolation" : ""}</option>)}
           </select>
         </Field>
       </Section>
