@@ -3,7 +3,7 @@ import logging
 import time
 from apps.hospital_master.models import Schedule, ScheduleRule
 from apps.documents.lib_documents import text, staff_name
-from datetime import date
+from django.utils import timezone
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.views import APIView
@@ -587,7 +587,7 @@ class PatientVaccinationAdministerView(APIView):
         given_on, err = parse_date(d.get("administered_date"), "administered_date", "Administered date")
         if err:
             return err
-        given_on = given_on or date.today()
+        given_on = given_on or timezone.localdate()
         if record is None and _already_recorded(patient, name, given_on, d.get("dose_number") or None):
             return error(_DUPLICATE, status=409)
         fields = {"administered_date": given_on, "dose_number": d.get("dose_number") or None, **_given(request)}

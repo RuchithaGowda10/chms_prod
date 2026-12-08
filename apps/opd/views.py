@@ -14,6 +14,7 @@ from rest_framework.response import Response
 
 from core.api.permissions import IsHospitalStaff as IsHospitalStaff, IsDoctor, IsDoctorOrNurse
 from core.api.pagination import paginate_queryset
+from core.api.idempotency import OnceOnly
 from core.api.response import error as api_error, not_found as api_not_found, forbidden as api_forbidden, success
 
 from core.api.dropdown_views import DropdownListCreateView, DropdownDetailView
@@ -117,7 +118,7 @@ def _lock_doctor(db, doctor_id):
     return StaffUser.objects.using(db).select_for_update().filter(pk=doctor_id).first()
 
 
-class AppointmentListCreateView(APIView):
+class AppointmentListCreateView(OnceOnly, APIView):
     """GET  — Today's OPD queue. Doctors see their own; admin sees all."""
     permission_classes = [IsHospitalStaff]
 
@@ -126,7 +127,7 @@ class AppointmentListCreateView(APIView):
         qs = _appointments(db)
 
         # Filter by date
-        appt_date = _query_date(request, "date", date.today())
+        appt_date = _query_date(request, "date", timezone.localdate())
         qs = qs.filter(scheduled_date=appt_date)
 
         # Doctor sees only their queue unless admin. Checks acts_as too, not
@@ -213,15 +214,15 @@ class AppointmentListCreateView(APIView):
         scheduled_time = data.get("scheduled_time")
         if scheduled_time:
             taken = Appointment.objects.using(db).filter(
-                scheduled_date=data.get("scheduled_date", date.today()),
+                scheduled_date=data.get("scheduled_date", timezone.localdate()),
                 doctor_id=doctor.pk,
                 scheduled_time=scheduled_time,
             ).exclude(status="cancelled").exists()
             if taken:
                 return api_error(message="That slot was just taken. Please pick another.", status=409)
 
-        appt_date = data.get("scheduled_date", date.today())
-        if appt_date < date.today():
+        appt_date = data.get("scheduled_date", timezone.localdate())
+        if appt_date < timezone.localdate():
             return api_error("Can't book a date in the past.")
 
         # An appointment belongs to the branch the request names (or the requester works at); the place is the department at that branch
@@ -249,7 +250,7 @@ class AppointmentListCreateView(APIView):
 
         # Only a same-day booking means the patient is physically here now —
         initial_status = (
-            Appointment.STATUS_WAITING if appt_date == date.today()
+            Appointment.STATUS_WAITING if appt_date == timezone.localdate()
             else Appointment.STATUS_SCHEDULED
         )
         doctor_id = data.pop("doctor_id")
@@ -377,7 +378,7 @@ class AppointmentUpcomingView(APIView):
             qs = qs.filter(doctor_id=request.user.pk)
 
 
-        date_from = _query_date(request, "date_from", date.today())
+        date_from = _query_date(request, "date_from", timezone.localdate())
         qs = qs.filter(scheduled_date__gte=date_from)
         date_to = _query_date(request, "date_to")
         if date_to:
@@ -482,7 +483,7 @@ class OPDStatsView(APIView):
             days = min(max(int(request.query_params.get("days", 7)), 1), 30)
         except ValueError:
             days = 7
-        today = date.today()
+        today = timezone.localdate()
         start = today - timedelta(days=days - 1)
 
         qs = Appointment.objects.using(db).filter(
@@ -516,7 +517,7 @@ class MonitoringListView(APIView):
 
     def get(self, request):
         db = request.hospital_db
-        mon_date = request.query_params.get("date", str(date.today()))
+        mon_date = request.query_params.get("date", str(timezone.localdate()))
 
         encounters = (OPDEncounter.objects.using(db)
                       .select_related("appointment__patient")
@@ -716,7 +717,7 @@ class EncounterChargesView(APIView):
         return Response(InvoiceSerializer(invoice).data, status=status.HTTP_201_CREATED)
 
 
-class AppointmentRescheduleView(APIView):
+class AppointmentRescheduleView(OnceOnly, APIView):
     """POST /api/v1/opd/appointments/<id>/reschedule/  {scheduled_date, scheduled_time?}"""
     permission_classes = [IsHospitalStaff]
 
@@ -740,7 +741,7 @@ class AppointmentRescheduleView(APIView):
         except ValueError:
             return api_error("Invalid date.")
 
-        if new_date < date.today():
+        if new_date < timezone.localdate():
             return api_error("Can't reschedule to a date in the past.")
 
         if _has_visit_that_day(db, appt.patient_id, appt.doctor_id, new_date, exclude_pk=appt.pk):
@@ -1361,7 +1362,7 @@ def _reconstruct_shared_reference(enc, db):
     history = PatientService.get_shared_history(awpid=patient.awpid)
 
     # Don't reference this same visit's own not-yet-signed data — only
-    cutoff = enc.appointment.scheduled_date if getattr(enc, "appointment", None) else date.today()
+    cutoff = enc.appointment.scheduled_date if getattr(enc, "appointment", None) else timezone.localdate()
 
     def before_cutoff(items, date_field):
         out = []

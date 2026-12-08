@@ -18,7 +18,7 @@ class DepartmentsByBranchTests(HospitalDBTestCase):
         self.south, _ = make_branch(self.db, "South")
         self.admin = make_staff(self.db, "hospital_admin", phone="9000000001")
         self.hospital = Hospital.objects.using("default").create(name="T", hospital_code="t-departments", db_name=self.db)
-        Subscription.objects.using("default").create(hospital=self.hospital, license_tier="enterprise", status="active", max_branches=10)
+        Subscription.objects.using("default").create(hospital=self.hospital, status="active", max_branches=10)
 
     def call(self, view, method, data=None, **kw):
         return self.call_view(view.as_view(), method, "/api/v1/org/departments/", user_id=self.admin.pk, role="hospital_admin", data=data,
@@ -115,7 +115,7 @@ class StaffGroupAndPlaceTests(HospitalDBTestCase):
         self.north_paeds = BranchDepartment.objects.using(self.db).create(branch=self.north, department=self.paeds, floor=self.north_general.floor)
         self.south_paeds = BranchDepartment.objects.using(self.db).create(branch=self.south, department=self.paeds, floor=self.south_general.floor)
         self.hospital = Hospital.objects.using("default").create(name="T", hospital_code="t-structure", db_name=self.db)
-        Subscription.objects.using("default").create(hospital=self.hospital, license_tier="enterprise", status="active")
+        Subscription.objects.using("default").create(hospital=self.hospital, status="active")
         self.admin = make_staff(self.db, "hospital_admin", phone="9000000001", place=self.north_general)
 
     def invite(self, **data):

@@ -13,6 +13,7 @@ import logging
 import os
 import re
 from datetime import date, datetime
+from django.utils import timezone
 from typing import Callable, Optional
 
 from .clinical_rules import evaluate_lab, resolve_analyte
@@ -279,7 +280,7 @@ def normalise(raw: dict, dob: Optional[date], upload_date: date, cfg=None) -> di
     cfg = cfg or load_config()
     ranges = cfg["growth"]["plausible_ranges"]
     warnings = []
-    today = date.today()
+    today = timezone.localdate()
 
     def valid_date(d):
         if d is None:
@@ -460,7 +461,7 @@ def extract_document(text: str, doc_type: str, dob: Optional[date], upload_date:
     from .clinical_rules import is_adult
     cfg = cfg or load_config()
     llm = llm or ollama_chat
-    adult = bool(dob) and is_adult((date.today() - dob).days, cfg)
+    adult = bool(dob) and is_adult((timezone.localdate() - dob).days, cfg)
     prompt = system_prompt(adult)
     results = []
     for chunk in _chunks(text or ""):

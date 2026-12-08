@@ -1,5 +1,6 @@
 """apps/hospital_patients/views.py"""
 
+from django.utils import timezone
 import logging
 import re
 
@@ -7,6 +8,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
 from core.api.response import success, created, error, not_found
+from core.api.idempotency import OnceOnly
 from core.api.pagination import paginate_queryset
 from core import storage as blob_storage
 
@@ -23,7 +25,7 @@ from apps.hospital_patients.services import PatientService
 from apps.hospital_patients.models import HospitalPatient
 
 
-class PatientRegisterView(APIView):
+class PatientRegisterView(OnceOnly, APIView):
     """POST /api/v1/patients/register/"""
     permission_classes = [IsAuthenticated, IsFrontDesk | IsHospitalStaff]
 
@@ -58,10 +60,18 @@ class PatientRegisterView(APIView):
 
 
 class PatientLookupView(APIView):
-    """GET /api/v1/patients/lookup/?mobile="""
+    """GET /api/v1/patients/lookup/?mobile= — the person with this mobile; or ?full_name=&date_of_birth=&gender= — {matches: [...]}, this
+    hospital's patients who may be the same person (PatientService.possible_matches)."""
     permission_classes = [IsAuthenticated, IsFrontDesk | IsHospitalStaff]
 
     def get(self, request):
+        if "full_name" in request.query_params:
+            from apps.hospital_patients.services import _search_date
+            dob = (request.query_params.get("date_of_birth") or "").strip()
+            born = _search_date(dob) if dob else None
+            matches = PatientService.possible_matches(request.query_params.get("full_name"), born, request.query_params.get("gender") or "",
+                                                      request.hospital_db)
+            return success(data={"matches": matches})
         mobile = (request.query_params.get("mobile") or "").strip()
         if len(mobile) < 6:
             return success(data={"exists_in_network": False, "already_registered_here": False})
@@ -163,7 +173,6 @@ class PatientActivityStatusView(APIView):
     permission_classes = [IsAuthenticated, IsHospitalStaff]
 
     def patch(self, request, pk):
-        from datetime import date
         status = request.data.get("activity_status")
         if status not in (HospitalPatient.ACTIVITY_ACTIVE, HospitalPatient.ACTIVITY_INACTIVE):
             return error("activity_status must be A (active) or NA (inactive).", errors={"activity_status": "Invalid."})
@@ -173,7 +182,7 @@ class PatientActivityStatusView(APIView):
         patient.activity_status = status
         fields = ["activity_status", "updated_at"]
         if status == HospitalPatient.ACTIVITY_ACTIVE:
-            patient.last_activity_on = date.today()
+            patient.last_activity_on = timezone.localdate()
             fields.append("last_activity_on")
         patient.save(using=request.hospital_db, update_fields=fields)
         from apps.hospital_setup.compliance_services import log_action

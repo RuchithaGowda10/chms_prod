@@ -8,7 +8,7 @@ import logging
 import secrets
 import string
 import time
-from datetime import date
+from django.utils import timezone
 from math import atan2, cos, radians, sin, sqrt
 
 from django.conf import settings
@@ -22,7 +22,7 @@ def age_years_months(dob):
     """Returns (years, months) elapsed from dob to today, or None if dob is"""
     if not dob:
         return None
-    today = date.today()
+    today = timezone.localdate()
     years = today.year - dob.year
     months = today.month - dob.month
     if today.day < dob.day:
@@ -51,7 +51,7 @@ _MAX_RETRIES = 10
 
 def generate_awpid() -> str:
     """Generate a unique AWPID string."""
-    date_part = date.today().strftime("%Y%m%d")
+    date_part = timezone.localdate().strftime("%Y%m%d")
     suffix = "".join(secrets.choice(_CHARSET) for _ in range(_SUFFIX_LENGTH))
     return f"AWPID-{date_part}-{suffix}"
 

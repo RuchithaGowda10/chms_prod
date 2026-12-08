@@ -1,6 +1,6 @@
 """Vaccination roadmaps (a child's real records laid over a schedule's rules) and schedules as the API returns them."""
 
-from datetime import date
+from django.utils import timezone
 
 from apps.hospital_master.models import Schedule
 
@@ -25,7 +25,7 @@ def same_name(a, b):
     return (a or "").strip().lower() == (b or "").strip().lower()
 def merge(rules, records, *, date_of_birth, same_slot, matched, open_slot):
     """One entry per rule, in rule order, then the records that matched no rule (extra=True)."""
-    age_days = (date.today() - date_of_birth).days if date_of_birth else None
+    age_days = (timezone.localdate() - date_of_birth).days if date_of_birth else None
     used, roadmap = set(), []
     for rule in rules:
         record = next((r for r in records if r.pk not in used and same_slot(rule, r)), None)

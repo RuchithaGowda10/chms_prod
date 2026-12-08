@@ -109,7 +109,7 @@ def process_document(document, llm=None, force=False):
 
     text = ig.doc_text(document)
     extraction.refresh_from_db()
-    reason = ("no date of birth" if dob is None else "outside the configured age scope" if ig.MAX_AGE_DAYS and (date.today() - dob).days > ig.MAX_AGE_DAYS
+    reason = ("no date of birth" if dob is None else "outside the configured age scope" if ig.MAX_AGE_DAYS and (timezone.localdate() - dob).days > ig.MAX_AGE_DAYS
               else "no extracted text" if len(text.strip()) < 20 else "")
     if reason:
         extraction.status, extraction.normalised = DocumentExtraction.Status.SKIPPED, {"extractor_version": EXTRACTOR_VERSION, "skipped": reason}
@@ -263,7 +263,7 @@ def rebuild_patient(patient_id):
 
     ClinicalEvent.objects.bulk_update(rows, ["condition_group", "category"])
 
-    recurrent = {r["group"]: r for r in detect_recurrence(episodes, dob, date.today(), cfg) if r["is_recurrent"]}
+    recurrent = {r["group"]: r for r in detect_recurrence(episodes, dob, timezone.localdate(), cfg) if r["is_recurrent"]}
     RecurrenceFlag.objects.filter(patient=patient).exclude(condition_group__in=recurrent).delete()
     for group, r in recurrent.items():
         RecurrenceFlag.objects.update_or_create(patient=patient, condition_group=group, defaults={
@@ -359,7 +359,7 @@ def build_timeline_payload(patient, p_from, p_to, audience="guardian", hospital_
     known_sex = ig.patient_sex(patient)
     own = {"source_hospital_id": hospital_id} if hospital_id is not None else {}
     own_admission = {"document__source_hospital_id": hospital_id} if hospital_id is not None else {}
-    today = date.today()
+    today = timezone.localdate()
     adult_now = is_adult((today - dob).days, cfg)
 
     event_rows = list(ClinicalEvent.objects.filter(confirmed_q(), patient=patient, event_type="DIAGNOSIS", event_date__isnull=False, **own).exclude(verification_status="rejected"))

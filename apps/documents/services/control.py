@@ -6,6 +6,7 @@ a status stays valid until the next assessment, so the timeline draws coloured s
 the condition's bar. Rules live in config["control_rules"] - nothing here is model judgement.
 """
 from datetime import date, timedelta
+from django.utils import timezone
 from typing import Dict, List
 
 from .clinical_rules import band_status, oncology_groups
@@ -57,7 +58,7 @@ def assess_control(episodes, labs: List[dict], vitals: List[dict], cfg=None) -> 
             window = timedelta(days=rule.get("window_days", 365))
             # re-assess at each flare and 12 months after it (when it drops out of the window)
             points = sorted({ep.start, *flares, *(f + window for f in flares)})
-            today = date.today()
+            today = timezone.localdate()
             for p in points:
                 if p < ep.start or p > today:
                     continue

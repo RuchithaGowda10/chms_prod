@@ -16,7 +16,7 @@ ALLOWED = {
     p.IsNurse: {"nurse"},
     p.IsFrontDesk: {"front_desk"},
     p.IsPatient: {"patient"},
-    p.IsHospitalStaff: {"hospital_admin", "doctor", "nurse", "front_desk"},
+    p.IsHospitalStaff: {"hospital_admin", "doctor", "nurse", "front_desk", "lab_tech"},
     p.IsDoctorOrNurse: {"doctor", "nurse"},
     p.IsDoctorOrFrontDesk: {"doctor", "front_desk"},
 }
@@ -42,15 +42,9 @@ class RolePermissionMatrixTests(SimpleTestCase):
 
 class FeatureAndTierTests(SimpleTestCase):
 
-    def test_require_tier_orders_the_tiers(self):
-        perm = p.RequireTier("pro")()
-        has = lambda tier: perm.has_permission(request_for("doctor", subscription=SimpleNamespace(license_tier=tier)), None)
-        self.assertFalse(has("starter"))
-        self.assertFalse(has("growth"))
-        self.assertTrue(has("pro"))
-        self.assertTrue(has("enterprise"))
-        self.assertFalse(has("mystery"))
-
-    def test_require_tier_rejects_an_unknown_tier_name(self):
-        with self.assertRaises(ValueError):
-            p.RequireTier("platinum")
+    def test_require_ipd_follows_the_licence(self):
+        perm = p.RequireIPD()
+        has = lambda sub: perm.has_permission(request_for("doctor", subscription=sub), None)
+        self.assertTrue(has(SimpleNamespace(ipd_enabled=True)))
+        self.assertFalse(has(SimpleNamespace(ipd_enabled=False)))
+        self.assertFalse(has(None))

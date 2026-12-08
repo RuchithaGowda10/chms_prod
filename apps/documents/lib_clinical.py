@@ -1,5 +1,5 @@
 """Laboratory trends, medicine history, data gaps and plain-language test results for one patient, built from the same rows as the timeline."""
-from datetime import date
+from django.utils import timezone
 
 from . import integration as ig
 from .lib_documents import awaiting_review_q, confirmed_q, display_name
@@ -82,7 +82,7 @@ def data_gaps(patient, hospital_id=None):
     undated = events.filter(event_date__isnull=True).count()
     unread_vaccines = ImmunizationRecord.objects.filter(patient=patient, vaccines=[]).count()
     last = GrowthMeasurement.objects.filter(confirmed_q(), patient=patient, is_rejected=False).order_by("-measured_on").values_list("measured_on", flat=True).first()
-    months_since = ((date.today() - last).days // 30) if last else None
+    months_since = ((timezone.localdate() - last).days // 30) if last else None
     items = []
     if counts["FAILED"]:
         items.append({"level": "warning", "text": f"{counts['FAILED']} report(s) could not be read and are missing from this timeline.", "documents": failed})
@@ -98,8 +98,8 @@ def data_gaps(patient, hospital_id=None):
         items.append({"level": "info", "text": f"{unread_vaccines} vaccine entry(ies) were not recognised and are not counted."})
     if last is None:
         items.append({"level": "warning", "text": "No weight or height has been recorded."})
-    elif months_since and months_since >= 12 and dob and (date.today() - dob).days < 6574:
+    elif months_since and months_since >= 12 and dob and (timezone.localdate() - dob).days < 6574:
         items.append({"level": "info", "text": f"No weight or height recorded in the last {months_since} months (last on {last.isoformat()})."})
-    if not BirthHistory.objects.filter(patient=patient).exists() and dob and (date.today() - dob).days < 365 * 6:
+    if not BirthHistory.objects.filter(patient=patient).exists() and dob and (timezone.localdate() - dob).days < 365 * 6:
         items.append({"level": "info", "text": "Birth history (gestation, birth weight, NICU stay) is not on file."})
     return {"reports": counts, "items": items}

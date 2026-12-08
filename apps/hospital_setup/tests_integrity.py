@@ -15,7 +15,7 @@ class UserGroupTests(HospitalDBTestCase):
     def test_a_role_gets_its_modules_and_a_group_permission_adds_more(self):
         branch, place = make_branch(self.hospital_alias)
         nurse = make_staff(self.hospital_alias, "nurse", phone="9000000042", place=place)
-        self.assertEqual(get_effective_modules(nurse, self.hospital_alias), {"patients", "opd"})
+        self.assertEqual(get_effective_modules(nurse, self.hospital_alias), {"patients", "opd", "ipd"})
         UserPermission.objects.using(self.hospital_alias).create(user_group=nurse.user_group, branch_department=place, modules=UserPermission.pack(["billing"]))
         self.assertIn("billing", get_effective_modules(nurse, self.hospital_alias))
         admin = make_staff(self.hospital_alias, "hospital_admin", phone="9000000043")

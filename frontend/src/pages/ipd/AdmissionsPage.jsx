@@ -146,7 +146,7 @@ export function RequestDialog({ options, onClose, onDone, patient: given }) {
         ) : patient ? (
           <Field label="Patient" wide><div><b>{patient.full_name || patient.name}</b> · {patient.uhid} {!given && <button className="btn-outline ipd-btn-sm" onClick={() => setPatient(null)}>Change</button>}</div></Field>
         ) : (
-          <Field label="Find the patient" hint="Name, mobile or UHID" wide>
+          <Field label="Find the patient" hint="Name, mobile, UHID or date of birth (dd-mm-yyyy)" wide>
             <div>
               <input aria-label="Type at least 2 letters" value={q} onChange={e => setQ(e.target.value)} placeholder="Type at least 2 letters" />
               {found.slice(0, 8).map(p => (
@@ -254,7 +254,7 @@ function AdmitDialog({ stay, options, onClose, onDone }) {
               <Field label=" " wide><button type="button" className="btn-ghost btn-sm" onClick={() => setWho(null)}>Search again</button></Field>
             </>
           ) : (
-            <Field label="Find the patient" hint="Name, mobile or UHID" wide>
+            <Field label="Find the patient" hint="Name, mobile, UHID or date of birth (dd-mm-yyyy)" wide>
               <div>
                 <input aria-label="Find the patient by name, mobile or UHID" value={q} onChange={e => setQ(e.target.value)} placeholder="Type at least 2 letters" />
                 {found.slice(0, 8).map(p => (

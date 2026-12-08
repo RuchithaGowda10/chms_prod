@@ -8,7 +8,8 @@ import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import datetime
+from django.utils import timezone
 
 from apps.documents import ocr
 from apps.documents.models import CHOOSABLE_TYPES, PICKABLE_TYPES, CLASSIFIER_HOSPITAL, CLASSIFIER_RULES, DOCUMENT_TYPES, DocumentBatch, DocumentClassification, DocumentExtraction, HUMAN_CLASSIFIED, ISSUED, MedicalDocument, NOT_CLASSIFIED, REVIEW_REQUIRED, RULE_CLASSIFIED
@@ -48,7 +49,7 @@ def parse_date(value, field, label, *, allow_future=False):
         parsed = datetime.strptime(str(value), "%Y-%m-%d").date()
     except (ValueError, TypeError):
         return None, error(f"{label} must be a valid date.", errors={field: "Enter a valid date."})
-    if parsed.year < 1900 or (parsed > date.today() and not allow_future):
+    if parsed.year < 1900 or (parsed > timezone.localdate() and not allow_future):
         return None, error(f"{label} ({parsed.isoformat()}) doesn't look right — please check the date.",
                            errors={field: "Check the date — it is out of range."})
     return parsed, None

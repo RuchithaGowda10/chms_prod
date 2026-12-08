@@ -12,7 +12,7 @@ minutes. The one-time id is stored on the record, so a link makes one record at 
 import logging
 import re
 import secrets
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 from django.core import signing
@@ -191,7 +191,7 @@ def confirmation_text(config, channel, *, mobile="", staff=""):
 def _age(dob):
     if not hasattr(dob, "year"):
         return None
-    today = date.today()
+    today = timezone.localdate()
     return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
 
 

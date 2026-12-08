@@ -98,7 +98,7 @@ def _parse_period(request, dob):
         return None, None
     try:
         p_to = date.fromisoformat(request.query_params.get("to")) if request.query_params.get("to") \
-            else date.today()
+            else timezone.localdate()
         p_from = date.fromisoformat(request.query_params.get("from")) if request.query_params.get("from") \
             else dob
     except ValueError:
@@ -175,7 +175,7 @@ class GrowthMeasurementIn(serializers.Serializer):
             v = attrs.get(k)
             if v is not None and not (rng[k][0] <= float(v) <= rng[k][1]):
                 raise serializers.ValidationError({k: f"Outside plausible range {rng[k]}"})
-        if attrs["measured_on"] > date.today():
+        if attrs["measured_on"] > timezone.localdate():
             raise serializers.ValidationError({"measured_on": "Cannot be in the future"})
         return attrs
 
@@ -197,7 +197,7 @@ class PatientGrowthView(PatientAccess, APIView):
         own = {"source_hospital_id": hospital_id} if hospital_id is not None else {}
         bh = BirthHistory.objects.filter(confirmed_q(), patient=patient).first()
         corrected = growth_dob(dob, bh)
-        age_now = age_in_months(dob, date.today())
+        age_now = age_in_months(dob, timezone.localdate())
         column = {"head_circ_cm": "head_circumference_cm"}.get(indicator, indicator)
         z_field, pct_field = {"weight_kg": ("weight_z", "weight_pct"),
                               "height_cm": ("height_z", "height_pct"),
@@ -243,7 +243,7 @@ class ImmunizationIn(serializers.Serializer):
     def validate(self, attrs):
         if not resolve_vaccines(attrs["vaccine_text"]):
             raise serializers.ValidationError({"vaccine_text": "Vaccine not recognised"})
-        if attrs["given_on"] > date.today():
+        if attrs["given_on"] > timezone.localdate():
             raise serializers.ValidationError({"given_on": "Cannot be in the future"})
         return attrs
 
@@ -263,10 +263,10 @@ class PatientImmunizationView(PatientAccess, APIView):
                  for v in ImmunizationRecord.objects.filter(confirmed_q(), patient_id=patient.pk, verification_status__in=SHOWN_VACCINES,
                                                             administered_date__isnull=False)]
         cfg = load_config()
-        if is_adult(age_in_days(dob, date.today()), cfg):
-            st = adult_immunization_status(dob, given, date.today(), chronic_groups_of(patient, cfg), cfg)
+        if is_adult(age_in_days(dob, timezone.localdate()), cfg):
+            st = adult_immunization_status(dob, given, timezone.localdate(), chronic_groups_of(patient, cfg), cfg)
         else:
-            st = immunization_status(dob, given, date.today())
+            st = immunization_status(dob, given, timezone.localdate())
             st["profile"] = "pediatric"
         labels = cfg.get("patient_labels", {})
         for r in st["rows"]:
@@ -373,7 +373,7 @@ class VitalIn(serializers.Serializer):
     def validate(self, attrs):
         if (attrs.get("systolic") is None) != (attrs.get("diastolic") is None):
             raise serializers.ValidationError("Enter both systolic and diastolic BP")
-        if attrs["measured_on"] > date.today():
+        if attrs["measured_on"] > timezone.localdate():
             raise serializers.ValidationError({"measured_on": "Cannot be in the future"})
         return attrs
 
@@ -468,7 +468,7 @@ class PatientMedicationsView(PatientAccess, APIView):
         if err:
             return err
         cfg = load_config()
-        courses = medication_courses(patient, date.today(), cfg, {})
+        courses = medication_courses(patient, timezone.localdate(), cfg, {})
         allergies = summarise_allergies([
             {"substance": a.substance, "category": a.category, "reaction": a.reaction, "severity": a.severity, "status": a.status,
              "recorded_on": a.recorded_on, "document_id": a.document_id, "id": a.pk}

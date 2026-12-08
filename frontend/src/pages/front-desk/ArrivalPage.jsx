@@ -30,6 +30,7 @@ import { todayLocal } from "../../utils/dates";
 import { sanitizeMobileInput, isValidMobile } from "../../utils/validation";
 import { openDataUrlInNewTab } from "../../utils/fileViewer";
 import "../../styles/arrival.css";
+import PossibleMatches from "../../components/front-desk/PossibleMatches";
 
 const STEPS = [
   { key: "search",   label: "Search" },
@@ -203,7 +204,7 @@ function SearchStep({ initialQuery, nudge, onSelect, onRegister }) {
         <form className="arv-search-row" style={{ marginTop: 16 }} onSubmit={e => { e.preventDefault(); run(q, true); }}>
           <div className="arv-field">
             <label className="arv-label" htmlFor="arv-q">Search patient</label>
-            <input id="arv-q" ref={inputRef} className="arv-input" value={q} onChange={e => { setQ(e.target.value); setError(""); }} placeholder="e.g. 98765 43210, UHID or name" onKeyDown={onSearchKey}
+            <input id="arv-q" ref={inputRef} className="arv-input" value={q} onChange={e => { setQ(e.target.value); setError(""); }} placeholder="e.g. 98765 43210, UHID, name or 21-03-1990" onKeyDown={onSearchKey}
               aria-invalid={error ? true : undefined} aria-describedby="arv-q-note" autoComplete="off" />
             <div id="arv-q-note" className={error ? "arv-err" : "arv-hint"} role={error ? "alert" : undefined}>{error || (fresh ? (choices > 0 ? "Press ↑ ↓ to choose, Enter to select." : "Nothing found. Press Enter to register a new patient.") : "Tip: use the mobile number first. Results appear as you type.")}</div>
           </div>
@@ -513,6 +514,9 @@ function RegisterStep({ prefill, onRegistered, onBackToSearch, onOpenExisting })
 
         <div className="arv-note ok">The patient ID is generated when you save. No visit or invoice is created at this step.</div>
       </section>
+
+      <PossibleMatches fullName={form.full_name} dateOfBirth={form.date_of_birth} gender={form.gender} useLabel="Find this patient"
+        onUse={m => onOpenExisting(m.uhid)} />
 
       <div className="arv-actions">
         <button type="button" className="btn-outline arv-btn" onClick={onBackToSearch}>Back to search</button>

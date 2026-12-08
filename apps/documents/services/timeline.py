@@ -9,6 +9,7 @@ Lane order (each lane appears only when it has data in the period):
 """
 import re
 from datetime import date
+from django.utils import timezone
 from typing import List, Optional
 
 from .clinical_rules import age_in_days, expand_groups, format_age, is_adult, oncology_groups
@@ -209,7 +210,7 @@ def build_timeline(*, dob: date, sex: str, p_from: date, p_to: date,
 
     def adult_chronic_extras(ep):
         """Control bands, flare-ups, procedures and medicines drawn on an adult's chronic condition lane."""
-        segs = control_segments(control.get(ep.group, []), min(p_to, date.today()), tone_map, labels if audience == "guardian" else {})
+        segs = control_segments(control.get(ep.group, []), min(p_to, timezone.localdate()), tone_map, labels if audience == "guardian" else {})
         segs = [s for s in segs if s["to"] >= p_from.isoformat() and s["from"] <= p_to.isoformat()]
         # control is drawn from diagnosis onwards: an LDL or eGFR taken years before the condition was diagnosed says nothing about how it was controlled
         # (the reading still sets the status at diagnosis, so the band is clipped, not dropped)

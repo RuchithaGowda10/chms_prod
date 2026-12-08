@@ -1,5 +1,6 @@
 """apps/hospital_patients/serializers.py"""
 
+from django.utils import timezone
 from django.core.validators import RegexValidator
 from rest_framework import serializers
 from core.api.serializers import PkModelSerializer
@@ -63,8 +64,7 @@ class PatientRegisterSerializer(serializers.Serializer):
     preferred_language = serializers.CharField(max_length=10, default="en")
 
     def validate_date_of_birth(self, value):
-        from datetime import date
-        if value is not None and (value > date.today() or value.year < date.today().year - 130):
+        if value is not None and (value > timezone.localdate() or value.year < timezone.localdate().year - 130):
             raise serializers.ValidationError("Enter a real date of birth: not in the future and not more than 130 years ago.")
         return value
 
@@ -121,8 +121,7 @@ class PatientEditSerializer(serializers.Serializer):
         return value
 
     def validate_date_of_birth(self, value):
-        from datetime import date
-        if value > date.today() or value.year < date.today().year - 130:
+        if value > timezone.localdate() or value.year < timezone.localdate().year - 130:
             raise serializers.ValidationError("Enter a real date of birth: not in the future and not more than 130 years ago.")
         return value
 

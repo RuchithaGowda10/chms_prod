@@ -217,6 +217,16 @@ class EmergencyAdmissionTests(HospitalDBTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic(using=self.db):
             Admission.objects.using(self.db).filter(pk=stay.pk).update(status=Admission.STATUS_ADMITTED, admitted_at=timezone.now())
 
+    def test_a_failed_admission_leaves_no_shared_record_behind(self):
+        from apps.patients.models import Patient
+        stay = self._request()
+        before = Patient.objects.using("default").count()
+        # a deposit with no payment mode fails after the patient was registered: everything is undone, in both databases
+        with self.assertRaisesMessage(IPDError, "Choose how the deposit was paid"), transaction.atomic(using=self.db):
+            services.admit(self.db, 1, stay, self.desk.pk, register={"full_name": "Unknown female", "gender": "F"}, deposit={"amount": "100"})
+        self.assertEqual(Patient.objects.using("default").count(), before)
+        self.assertIsNone(Admission.objects.using(self.db).get(pk=stay.pk).patient_id)
+
     def test_the_desk_registers_a_patient_with_no_mobile_and_admits_without_the_deposit(self):
         from decimal import Decimal
         from apps.patients.models import Patient

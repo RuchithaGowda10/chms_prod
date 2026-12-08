@@ -28,6 +28,17 @@ def _normalize_gender(gender_raw: str) -> str:
     return _GENDER_MAP.get(gender_raw.lower(), gender_raw[:1].upper())
 
 
+def _search_date(word):
+    """A date of birth typed in a search box (21-03-1990, 21/03/1990, 21.03.1990 or 1990-03-21), or None for any other word."""
+    from datetime import datetime
+    for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(word, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
 class PatientService:
 
     @staticmethod
@@ -167,17 +178,21 @@ class PatientService:
                 f"Patient already registered at this hospital — UHID {existing.uhid}. Use their existing record."
             )
 
-        # ── Generate UHID ─────────────────────────────────────────────────
-        uhid, _ = NextNumber.next(branch.pk, "uhid", db_name)
-
-        # ── Create the hospital's own patient row (who the patient is lives in the shared record above) ──
-        patient = HospitalPatient.objects.using(db_name).create(
-            awpid=identity.awpid,
-            uhid=uhid,
-            created_by_id=getattr(getattr(request, "user", None), "id", None),
-        )
-        from apps.patients.patient_lifecycle import link_hospital
-        link_hospital(identity.awpid, hospital_id)
+        # ── Generate UHID and create the hospital's own patient row (who the patient is lives in the shared record above) ──
+        try:
+            uhid, _ = NextNumber.next(branch.pk, "uhid", db_name)
+            patient = HospitalPatient.objects.using(db_name).create(
+                awpid=identity.awpid,
+                uhid=uhid,
+                created_by_id=getattr(getattr(request, "user", None), "id", None),
+            )
+            from apps.patients.patient_lifecycle import link_hospital
+            link_hospital(identity.awpid, hospital_id)
+        except Exception:
+            if created:
+                PatientService.discard_new_identity(identity.awpid)
+            raise
+        patient._new_identity = created    # a caller that rolls its own work back then calls discard_new_identity
         logger.info(
             "Patient registered: awpid=%s uhid=%s branch=%s (new_identity=%s, dependent=%s)",
             identity.awpid, uhid, branch.name, created, is_dependent,
@@ -207,12 +222,27 @@ class PatientService:
             identity = Patient.objects.using("default").create(
                 awpid=generate_unique_awpid(), full_name=full_name, mobile=None, date_of_birth=data.get("date_of_birth") or None,
                 gender=_normalize_gender(data.get("gender") or ""), created_by="hospital", source_hospital_id=hospital_id)
-        uhid, _ = NextNumber.next(branch_id, "uhid", db_name)
-        patient = HospitalPatient.objects.using(db_name).create(awpid=identity.awpid, uhid=uhid, created_by_id=user_id)
-        from apps.patients.patient_lifecycle import link_hospital
-        link_hospital(identity.awpid, hospital_id)
+        try:
+            uhid, _ = NextNumber.next(branch_id, "uhid", db_name)
+            patient = HospitalPatient.objects.using(db_name).create(awpid=identity.awpid, uhid=uhid, created_by_id=user_id)
+            from apps.patients.patient_lifecycle import link_hospital
+            link_hospital(identity.awpid, hospital_id)
+        except Exception:
+            PatientService.discard_new_identity(identity.awpid)
+            raise
+        patient._new_identity = True    # the caller may still roll its own work back: it then calls discard_new_identity
         logger.info("Emergency patient registered without a mobile: awpid=%s uhid=%s", identity.awpid, uhid)
         return patient
+
+    @staticmethod
+    def discard_new_identity(awpid: str, hospital_id=None):
+        """Undo a shared patient record made a moment ago when the hospital side of the registration did not go through, so no shared
+        record is left without a hospital. Only a record made by a hospital that no hospital holds yet (and no one signed in to) is removed."""
+        try:
+            Patient.objects.using("default").filter(awpid=awpid, created_by="hospital", last_login__isnull=True).filter(
+                Q(hospital_counts=[]) | Q(hospital_counts__isnull=True) | Q(hospital_counts=[hospital_id])).delete()
+        except Exception:
+            logger.exception("Could not remove the unused shared record %s after a failed registration", awpid)
 
     # ── Dependents / family members ─────────────────────────────────────
     @staticmethod
@@ -465,6 +495,38 @@ class PatientService:
             "family_members": family_members,
         }
 
+    @staticmethod
+    def possible_matches(full_name: str, date_of_birth, gender: str, db_name: str, limit: int = 5) -> list:
+        """This hospital's patients who may be the person being registered: the same date of birth and a shared name word, or (with no date
+        of birth) the same full name. Sex is used only to rule out: a different recorded sex is not a match. Shown before saving, so the
+        desk can use the existing record instead of making a second one (emergency patients often have no mobile to match on)."""
+        name = " ".join((full_name or "").split())
+        words = [w for w in name.split() if len(w) >= 3]
+        if not name:
+            return []
+        shared = Patient.objects.using("default")
+        if date_of_birth:
+            if not words:
+                return []
+            by_name = Q()
+            for w in words:
+                by_name |= Q(full_name__icontains=w)
+            shared = shared.filter(by_name, date_of_birth=date_of_birth)
+        else:
+            shared = shared.filter(full_name__iexact=name)
+        gender = _normalize_gender(gender or "")
+        if gender:
+            shared = shared.filter(Q(gender=gender) | Q(gender=""))
+        people = {p.awpid: p for p in shared.only("awpid", "full_name", "date_of_birth", "gender", "mobile")[:50]}
+        here = HospitalPatient.objects.using(db_name).filter(awpid__in=list(people), is_active=True).order_by("-registered_at")[:limit]
+        out = []
+        for hp in here:
+            p = people[hp.awpid]
+            out.append({"patient_id": hp.pk, "uhid": hp.uhid, "full_name": p.full_name, "gender": p.gender or "",
+                        "date_of_birth": p.date_of_birth.isoformat() if p.date_of_birth else None,
+                        "mobile_last4": (p.mobile or "")[-4:]})
+        return out
+
     # ── Search ────────────────────────────────────────────────────────────
     @staticmethod
     def search(query: str, branch_id: int | None, db_name: str):
@@ -478,6 +540,11 @@ class PatientService:
 
         combined = Q()
         for word in query.split():
+            born = _search_date(word)
+            if born is not None:
+                # a date of birth typed as 21-03-1990, 21/03/1990 or 1990-03-21
+                combined &= Q(awpid__in=list(Patient.objects.using("default").filter(date_of_birth=born).values_list("awpid", flat=True)))
+                continue
             in_shared_record = list(
                 Patient.objects.using("default").filter(
                     Q(full_name__icontains=word) | Q(awpid__icontains=word) | Q(mobile__startswith=word)

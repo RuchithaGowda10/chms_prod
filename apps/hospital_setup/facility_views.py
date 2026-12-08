@@ -466,17 +466,17 @@ class DepartmentAvailabilityView(APIView):
     permission_classes = [IsAuthenticated, IsHospitalStaff]
 
     def get(self, request):
-        from datetime import date as _date, timedelta as _timedelta, datetime as _datetime
+        from datetime import timedelta as _timedelta, datetime as _datetime
 
         db = request.hospital_db
         branch_id = request.query_params.get("branch_id") or request.user.branch_id
         date_param = request.query_params.get("date")
         try:
-            target_date = _datetime.strptime(date_param, "%Y-%m-%d").date() if date_param else _date.today()
+            target_date = _datetime.strptime(date_param, "%Y-%m-%d").date() if date_param else timezone.localdate()
         except ValueError:
             return error("Invalid date — use YYYY-MM-DD.", errors={"date": "Invalid format."})
 
-        now_time = timezone.localtime().time() if target_date == _date.today() else None
+        now_time = timezone.localtime().time() if target_date == timezone.localdate() else None
 
         places = (BranchDepartment.objects.using(db).filter(is_active=True, department__is_active=True)
                   .select_related("department"))

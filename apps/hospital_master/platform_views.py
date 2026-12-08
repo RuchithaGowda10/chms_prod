@@ -3,7 +3,7 @@
 from django.conf import settings
 import re
 import logging
-from datetime import date
+from django.utils import timezone
 
 from django.utils.text import slugify
 from rest_framework.views import APIView
@@ -505,7 +505,7 @@ class PlatformStatsView(APIView):
         from apps.opd.models import Appointment
 
         hospitals = list(Hospital.objects.all())
-        today = date.today()
+        today = timezone.localdate()
         month_start = today.replace(day=1)
 
         totals = {"doctors": 0, "staff": 0, "patients": 0, "appointments_today": 0}
@@ -565,7 +565,7 @@ class HospitalOverviewView(APIView):
                 "staff": StaffUser.objects.using(hospital.db_name).filter(is_active=True).count(),
                 "patients": HospitalPatient.objects.using(hospital.db_name).count(),
                 "appointments_today": Appointment.objects.using(hospital.db_name).filter(
-                    scheduled_date=date.today()).count(),
+                    scheduled_date=timezone.localdate()).count(),
             }
         except Exception as exc:
             logger.warning("Overview failed for %s: %s", hospital.db_name, exc)

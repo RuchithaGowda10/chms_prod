@@ -6,6 +6,7 @@ import apiClient from "../../services/api.client";
 import API_ENDPOINTS from "../../config/api.config";
 import { sanitizeMobileInput, isValidMobile } from "../../utils/validation";
 import { formatAgeYM } from "../../utils/age";
+import PossibleMatches from "./PossibleMatches";
 
 function approximateDobFromAge(age) {
   const n = Number(age);
@@ -71,6 +72,14 @@ export default function QuickRegisterModal({ open, onClose, onRegistered, branch
   function resetForm() {
     setFullName(""); setMobile(""); setAge(""); setGender("");
     setRelationship("child"); setPatientIs("self"); setCallerName("");
+  }
+
+  // A possible match the desk recognises: carry on with that patient instead of registering them again.
+  async function useExisting(match) {
+    try {
+      const { data: res } = await apiClient.get(API_ENDPOINTS.PATIENTS.DETAIL(match.patient_id));
+      onRegistered(res?.data || res);
+    } catch (err) { toastApiError(err, "Could not open that patient."); }
   }
 
   async function submit(e) {
@@ -263,6 +272,8 @@ export default function QuickRegisterModal({ open, onClose, onRegistered, branch
               </select>
             </div>
           )}
+
+          <PossibleMatches fullName={fullName} dateOfBirth={knownDob || ""} gender={gender} onUse={useExisting} />
 
           {error && (
             <div style={{ fontSize: 12.5, color: "var(--color-error)", marginBottom: 12 }}>{error}</div>

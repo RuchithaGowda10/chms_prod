@@ -132,7 +132,7 @@ export default function DoctorPatientsPage() {
                 type="text"
                 value={query}
                 onChange={e => onQueryChange(e.target.value)}
-                placeholder="Search by name, UHID, or mobile number…"
+                placeholder="Search by name, UHID, mobile or date of birth (dd-mm-yyyy)…"
                 style={{
                   width: "100%", boxSizing: "border-box",
                   padding: "10px 14px 10px 38px",

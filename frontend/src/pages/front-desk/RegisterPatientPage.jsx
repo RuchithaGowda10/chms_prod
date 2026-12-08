@@ -16,6 +16,7 @@ import PaginationControls from "../../components/common/PaginationControls";
 import { formatAgeYM } from "../../utils/age";
 import { sanitizeMobileInput, isValidMobile } from "../../utils/validation";
 import { ROUTES } from "../../config/routes.config";
+import PossibleMatches from "../../components/front-desk/PossibleMatches";
 import {
   Search, Contact, Phone, Building2, Shield, Smartphone,
   AlertTriangle, User, Siren, Baby,
@@ -888,6 +889,11 @@ export function RegisterPatientPageContent({ embedded = false } = {}) {
               ))}
             </div>
           </SectionCard>
+
+          {!form.is_dependent && (
+            <PossibleMatches fullName={form.full_name} dateOfBirth={form.date_of_birth} gender={form.gender} useLabel="Book for this patient"
+              onUse={m => navigate(ROUTES.FRONT_DESK.APPOINTMENTS, { state: { prefillQuery: m.uhid } })} />
+          )}
 
           {/* Submit row */}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, paddingBottom: 32 }}>

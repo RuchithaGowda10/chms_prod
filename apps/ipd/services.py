@@ -268,14 +268,26 @@ def admit(db, hospital_id, admission, user_id, *, bed=None, deposit=None, patien
     when a bed is free now, the bed. An emergency request for someone not registered yet needs them first: a registered patient the desk found
     (`patient`), or the details to register them with (`register`: full_name, gender?, date_of_birth?, mobile?). An emergency stay never waits
     for its deposit: it can be taken later on the bill."""
-    from apps.billing.services import add_payment, money
-    from apps.hospital_setup.models import NextNumber
-
     admission = _lock(db, admission)
     if admission.status != Admission.STATUS_REQUESTED:
         raise IPDError("Only a requested stay can be admitted.")
     if admission.patient_id is None:
         admission.patient = _patient_for_request(db, hospital_id, admission, user_id, patient, register)
+        if getattr(admission.patient, "_new_identity", False):
+            # registered just now: if the admission does not go through, the hospital's side is rolled back, so remove the shared record too
+            try:
+                return _admit(db, hospital_id, admission, user_id, bed, deposit)
+            except Exception:
+                from apps.hospital_patients.services import PatientService
+                PatientService.discard_new_identity(admission.patient.awpid, hospital_id)
+                raise
+    return _admit(db, hospital_id, admission, user_id, bed, deposit)
+
+
+def _admit(db, hospital_id, admission, user_id, bed, deposit):
+    from apps.billing.services import add_payment, money
+    from apps.hospital_setup.models import NextNumber
+
     settings = ipd_settings(hospital_id)
     asked = charges.deposit_asked(settings, bed)
     paid_now = money((deposit or {}).get("amount"))

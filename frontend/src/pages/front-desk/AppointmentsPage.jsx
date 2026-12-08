@@ -419,7 +419,7 @@ export function AppointmentsPageContent({ embedded = false }) {
                     color: "var(--color-text-muted)", pointerEvents: "none",
                   }} />
                   <input className="form-input" style={{ paddingLeft: 32 }}
-                    placeholder="Search by name, mobile number or UHID" aria-label="Find the patient to book"
+                    placeholder="Search by name, mobile, UHID or date of birth (dd-mm-yyyy)" aria-label="Find the patient to book"
                     value={patientQuery}
                     onFocus={() => setSearchOpen(true)}
                     onChange={e => setPatientQuery(e.target.value)} />

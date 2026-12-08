@@ -16,6 +16,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.throttling import ScopedRateThrottle
 from apps.documents.lib_roadmap import rules_for
 from core.api.permissions import IsPatient
+from core.api.idempotency import OnceOnly
 from core.api.response import success, error, not_found
 from core.api.pagination import page_payload, paginate_list, paginate_queryset
 from apps.hospital_master.services import parameters_of
@@ -488,7 +489,7 @@ class PortalNextTokenView(APIView):
 
         db = hospital.db_name
         ensure_hospital_db(db)
-        target_date = request.query_params.get("date") or str(date.today())
+        target_date = request.query_params.get("date") or str(timezone.localdate())
 
         from django.db.models import Max
         from apps.hospital_setup.branch_utils import primary_place
@@ -509,7 +510,7 @@ def _generic_slot_grid():
         t = dtime(start_h, 0)
         while t < dtime(end_h, 0):
             slots.append(t.strftime("%H:%M"))
-            t = (datetime.combine(date.today(), t) + timedelta(minutes=settings.DEFAULT_SLOT_MINUTES)).time()
+            t = (datetime.combine(timezone.localdate(), t) + timedelta(minutes=settings.DEFAULT_SLOT_MINUTES)).time()
     return slots
 def _slot_grid(doctor_id, db, slot_date):
     """Per-doctor, per-day time grid — reads the doctor's own configured"""
@@ -522,7 +523,7 @@ def _slot_grid(doctor_id, db, slot_date):
     try:
         weekday = date.fromisoformat(slot_date).weekday()
     except ValueError:
-        weekday = date.today().weekday()
+        weekday = timezone.localdate().weekday()
 
     day = next((row for row in room_utils.hours_of(schedule) if row["day_of_week"] == weekday), None)
     if not day or not day["is_available"]:
@@ -533,7 +534,7 @@ def _slot_grid(doctor_id, db, slot_date):
     step = max(schedule.slot_duration_minutes, 1)
     while t < day["end_time"]:
         slots.append(t.strftime("%H:%M"))
-        t = (datetime.combine(date.today(), t) + timedelta(minutes=step)).time()
+        t = (datetime.combine(timezone.localdate(), t) + timedelta(minutes=step)).time()
     return slots
 class PortalSlotListView(APIView):
     """GET /api/v1/portal/hospitals/<hospital_id>/doctors/<doctor_id>/slots/?date=YYYY-MM-DD"""
@@ -549,7 +550,7 @@ class PortalSlotListView(APIView):
 
         db = hospital.db_name
         ensure_hospital_db(db)
-        slot_date = request.query_params.get("date") or str(date.today())
+        slot_date = request.query_params.get("date") or str(timezone.localdate())
 
         booked = {
             t.strftime("%H:%M")
@@ -572,7 +573,7 @@ class PortalSlotListView(APIView):
         return Response({"results": results})
 # ── Booking ──────────────────────────────────────────────────────────────────
 
-class PortalBookView(APIView):
+class PortalBookView(OnceOnly, APIView):
     permission_classes = [IsPatient]
 
     def post(self, request):
@@ -585,7 +586,7 @@ class PortalBookView(APIView):
         d = request.data
         hospital_id       = d.get("hospital_id")
         doctor_id       = d.get("doctor_id")
-        scheduled_date  = d.get("scheduled_date") or str(date.today())
+        scheduled_date  = d.get("scheduled_date") or str(timezone.localdate())
         scheduled_time  = (d.get("scheduled_time") or "").strip() or None
         chief_complaint = (d.get("chief_complaint") or "").strip()
         payment_preference = d.get("payment_preference") or Appointment.PAYMENT_PAY_AT_DESK
@@ -612,9 +613,9 @@ class PortalBookView(APIView):
             requested_date = date.fromisoformat(scheduled_date)
         except ValueError:
             return Response({"error": "Invalid date."}, status=400)
-        if requested_date < date.today():
+        if requested_date < timezone.localdate():
             return Response({"error": "Can't book a date in the past."}, status=400)
-        if requested_date > date.today() + timedelta(days=settings.BOOKING_WINDOW_DAYS):
+        if requested_date > timezone.localdate() + timedelta(days=settings.BOOKING_WINDOW_DAYS):
             return Response({"error": f"Appointments can only be booked up to {settings.BOOKING_WINDOW_DAYS} days in advance."}, status=400)
 
         # scheduled_time is optional — the patient portal is token/queue-based
@@ -721,7 +722,7 @@ class PortalBookView(APIView):
             )
 
         # A booking is activity: a patient the hospital had marked inactive is active again.
-        HospitalPatient.objects.using(db).filter(pk=patient.pk).update(activity_status=HospitalPatient.ACTIVITY_ACTIVE, last_activity_on=date.today())
+        HospitalPatient.objects.using(db).filter(pk=patient.pk).update(activity_status=HospitalPatient.ACTIVITY_ACTIVE, last_activity_on=timezone.localdate())
 
         booking = PatientBooking.objects.using("default").create(
             booked_by=acct,
@@ -904,7 +905,7 @@ class PortalBookingDetailView(APIView):
         if booking is None:
             return not_found("Booking not found.")
 
-        row = _booking_row(booking, str(date.today()))
+        row = _booking_row(booking, str(timezone.localdate()))
         clinical = _visit_clinical_empty()
         documents = []
         if booking.hospital_id:
@@ -1188,7 +1189,7 @@ def _bookings_scope(request, qs):
         qs = qs.filter(patient__awpid=awpid)
     segment = request.query_params.get("segment")
     if segment in ("upcoming", "past"):
-        not_started = Q(status__in=_QUEUE_PENDING) & Q(scheduled_date__gte=date.today() - timedelta(days=1))
+        not_started = Q(status__in=_QUEUE_PENDING) & Q(scheduled_date__gte=timezone.localdate() - timedelta(days=1))
         qs = qs.filter(not_started) if segment == "upcoming" else qs.exclude(not_started)
     return qs
 
@@ -1244,7 +1245,7 @@ class PortalMyBookingsView(APIView):
             qs = qs.order_by("-scheduled_date", "-pk")
         bookings, meta = paginate_queryset(request, qs)
 
-        today = str(date.today())
+        today = str(timezone.localdate())
         results = [_booking_row(b, today) for b in bookings]
         # A row is healed as it is read (the front desk can move or finish a visit after the ledger row was written), so the page is put in order by what
         # its rows say now: by date, then, for the grouped Past list, by how the visit ended (the second sort keeps the date order inside a group).
@@ -1304,9 +1305,9 @@ class PortalRescheduleBookingView(APIView):
             new_date = date.fromisoformat(str(new_date_raw))
         except ValueError:
             return error("Invalid date.")
-        if new_date < date.today():
+        if new_date < timezone.localdate():
             return error("Can't reschedule to a date in the past.")
-        if new_date > date.today() + timedelta(days=settings.BOOKING_WINDOW_DAYS):
+        if new_date > timezone.localdate() + timedelta(days=settings.BOOKING_WINDOW_DAYS):
             return error(f"Appointments can only be booked up to {settings.BOOKING_WINDOW_DAYS} days in advance.")
 
         ensure_hospital_db(booking.hospital.db_name)
@@ -1906,7 +1907,7 @@ class PortalProfileView(APIView):
                     dob = datetime.strptime(dob, "%Y-%m-%d").date()
                 except ValueError:
                     return error("Date of birth must be YYYY-MM-DD.", errors={"date_of_birth": "Invalid format."})
-                if dob > date.today():
+                if dob > timezone.localdate():
                     return error("Date of birth can't be in the future.", errors={"date_of_birth": "Invalid."})
             acct.date_of_birth = dob
             fields.append("date_of_birth")

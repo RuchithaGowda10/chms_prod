@@ -3,6 +3,7 @@
 import logging
 import math
 from datetime import date
+from django.utils import timezone
 from decimal import Decimal
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ def sync_encounter_to_hie(encounter, db, patient, hospital_id=None):
         logger.warning("HIE sync skipped for encounter %s: %s has no shared patient.", encounter.pk, patient.awpid)
         return
     source_hospital_id = hospital_id or resolve_source_hospital_id(db)
-    seen_on = getattr(getattr(encounter, "appointment", None), "scheduled_date", None) or date.today()
+    seen_on = getattr(getattr(encounter, "appointment", None), "scheduled_date", None) or timezone.localdate()
 
     # OPDEncounter.diagnoses is a JSON list of {code, description}
     for diag in (encounter.diagnoses or []):

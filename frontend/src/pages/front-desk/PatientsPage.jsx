@@ -75,7 +75,7 @@ export default function FrontDeskPatientsPage() {
             </span>
             <input
               className="form-input" style={{ maxWidth: 280 }}
-              placeholder="Search by name, UHID or mobile" aria-label="Search patients by name, UHID or mobile" type="search" autoFocus onKeyDown={onSearchKey}
+              placeholder="Search by name, UHID, mobile or date of birth" aria-label="Search patients by name, UHID, mobile or date of birth (dd-mm-yyyy)" type="search" autoFocus onKeyDown={onSearchKey}
               value={query} onChange={e => setQuery(e.target.value)}
             />
           </div>

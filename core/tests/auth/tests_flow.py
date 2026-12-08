@@ -24,7 +24,7 @@ class AuthenticationTests(HospitalDBTestCase):
         db = self.hospital_alias
         self.hospital = Hospital.objects.using("default").create(name="Auth H", hospital_code="auth-h", db_name=db)
         self.sub = Subscription.objects.using("default").create(
-            hospital=self.hospital, license_tier="starter", status="active",
+            hospital=self.hospital, status="active",
         )
         _branch, place = make_branch(db)
         self.staff = make_staff(db, "doctor", email="a@x.test", phone="9000000030", place=place)
