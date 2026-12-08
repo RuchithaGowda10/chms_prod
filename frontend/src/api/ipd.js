@@ -70,7 +70,7 @@ export const ipdApi = {
 };
 
 export const STAY_STATUS = {
-  AQ: { label: "Asked of doctor", badge: "badge--error" },
+  AQ: { label: "Pending physician confirmation", badge: "badge--error" },
   RQ: { label: "Requested", badge: "badge--warning" }, AD: { label: "Admitted", badge: "badge--success" },
   DI: { label: "Discharging", badge: "badge--primary" },
   DC: { label: "Discharged", badge: "badge--neutral" }, CN: { label: "Cancelled", badge: "badge--error" },
@@ -85,8 +85,8 @@ export const fmtDateTime = (iso) => iso ? new Date(iso).toLocaleString("en-IN", 
 export const fmtTime = (iso) => iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—";
 
 export const TRIAGE = {
-  R: { label: "Red: immediate", short: "Red", badge: "badge--error" },
-  A: { label: "Amber: urgent", short: "Amber", badge: "badge--warning" },
-  G: { label: "Green: can wait", short: "Green", badge: "badge--success" },
+  R: { label: "Red (immediate)", short: "Red", badge: "badge--error" },
+  A: { label: "Amber (urgent)", short: "Amber", badge: "badge--warning" },
+  G: { label: "Green (non-urgent)", short: "Green", badge: "badge--success" },
 };
-export const ARRIVAL_MODES = { walk_in: "Walked in", ambulance: "Ambulance", police: "Brought by police", referred: "Referred" };
+export const ARRIVAL_MODES = { walk_in: "Walk-in", ambulance: "Ambulance", police: "Police", referred: "Referral" };

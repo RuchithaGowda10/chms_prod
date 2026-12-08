@@ -363,7 +363,7 @@ def ask_doctor(db, hospital_id, *, patient, new_patient, branch_department, doct
     if not note:                                              # the stay still needs a first reason: what the desk did give
         from apps.opd.intake import ARRIVAL_MODES, TRIAGE
         known = [TRIAGE.get(details.get("triage"), "").split(":")[0], ARRIVAL_MODES.get((details.get("arrival") or {}).get("mode"), "")]
-        note = "Emergency arrival" + (": " + ", ".join(k for k in known if k) if any(known) else "")
+        note = "Emergency attendance" + (": " + ", ".join(k for k in known if k) if any(known) else "")
     from django.db import IntegrityError
     try:
         with transaction.atomic(using=db):

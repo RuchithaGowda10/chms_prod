@@ -16,7 +16,7 @@ import { PatientLine, humanize, useIpdRole } from "./common";
 const STATES = [
   { key: "free",     label: "Free",           hint: "Ready for a patient" },
   { key: "occupied", label: "Occupied",       hint: "A patient is in it" },
-  { key: "reserved", label: "Held",           hint: "Kept for a patient about to be admitted" },
+  { key: "reserved", label: "Reserved",       hint: "Reserved for a pending admission" },
   { key: "cleaning", label: "Being cleaned",  hint: "Patient left; mark it cleaned when ready" },
   { key: "blocked",  label: "Blocked",        hint: "Cannot be used for now" },
 ];
@@ -175,7 +175,7 @@ function BedCard({ bed, canManage, canGive, busy, anyBusy, onGive, onBlock, onCl
         {head}
         <PatientLine patient={a.patient} />
         <small>{a.admission_number}{a.attending_doctor ? ` · Dr. ${a.attending_doctor}` : ""}</small>
-        {bed.occupancy === "reserved" ? <small>Held for a requested admission</small> : <small>In since {fmtDateTime(a.since)}</small>}
+        {bed.occupancy === "reserved" ? <small>Reserved for a pending admission</small> : <small>In since {fmtDateTime(a.since)}</small>}
         <span className="ipd-bed-open">Open stay →</span>
       </Link>
     );

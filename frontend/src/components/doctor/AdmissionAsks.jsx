@@ -36,24 +36,24 @@ export default function AdmissionAsks() {
     <section className="doc-asks" aria-labelledby="doc-asks-h">
       <div className="doc-asks-head">
         <Siren size={18} aria-hidden="true" />
-        <h2 id="doc-asks-h">{asks.length === 1 ? "The front desk is asking you to admit a patient" : `The front desk is asking you to admit ${asks.length} patients`}</h2>
+        <h2 id="doc-asks-h">{`Emergency admission requests pending your confirmation (${asks.length})`}</h2>
       </div>
       {asks.map(a => (
         <div key={a.admission_id} className="doc-ask">
           <div className="doc-ask-main">
             <div className="doc-ask-who">
               <TriageBadge level={a.triage} />
-              <b>{a.patient?.name || "Unknown"}</b>
+              <b>{a.patient?.name || "Unidentified patient"}</b>
               <span className="doc-ask-muted">
-                {a.patient?.not_registered ? "not registered yet" : a.patient?.uhid}
+                {a.patient?.not_registered ? "Unregistered" : a.patient?.uhid}
                 {a.patient?.gender ? ` · ${a.patient.gender}` : ""}
-                {a.patient?.age_years != null ? ` · about ${a.patient.age_years} y` : ""}
+                {a.patient?.age_years != null ? ` · approx. ${a.patient.age_years} yrs` : ""}
               </span>
               {a.is_mlc && <span className="badge badge--error">MLC</span>}
             </div>
             <div>{a.ask?.note || a.reason}</div>
             <div className="doc-ask-muted">
-              {a.department}{a.details?.arrival?.mode ? ` · ${ARRIVAL_MODES[a.details.arrival.mode] || a.details.arrival.mode}` : ""} · asked by {a.ask?.asked_by || "the front desk"} at {fmtDateTime(a.ask?.at || a.requested_at)}
+              {a.department}{a.details?.arrival?.mode ? ` · ${ARRIVAL_MODES[a.details.arrival.mode] || a.details.arrival.mode}` : ""} · Raised by {a.ask?.asked_by || "Front desk"} at {fmtDateTime(a.ask?.at || a.requested_at)}
             </div>
           </div>
           <div className="doc-ask-actions">

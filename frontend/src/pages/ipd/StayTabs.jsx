@@ -34,7 +34,7 @@ function useAct() {
 // ── notes ──
 
 const NOTE_LABEL = { AN: "Admission note", DR: "Doctor's note", NS: "Nursing note", HO: "Handover", CN: "Consent" };
-const CONSENT_KINDS = { GN: "Admission and treatment", PR: "Procedure", AN: "Anaesthesia", BL: "Blood transfusion", HR: "High-risk", EX: "Emergency exception (no consent possible)", RF: "Refused", WD: "Withdrawn" };
+const CONSENT_KINDS = { GN: "Admission and treatment", PR: "Procedure", AN: "Anaesthesia", BL: "Blood transfusion", HR: "High-risk", EX: "Emergency exception (consent not obtainable)", RF: "Refused", WD: "Withdrawn" };
 const AN_REQUIRED = ["chief_complaints", "general_examination"];
 
 export function NotesTab({ stay, open, options }) {

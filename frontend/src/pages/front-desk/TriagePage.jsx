@@ -60,10 +60,10 @@ export function TriagePageContent({ embedded = false } = {}) {
   const asked = stays.filter(a => a.status === "AQ").length;
 
   async function markLeft(a) {
-    if (!(await askConfirm({ title: `${a.patient_name || "The patient"} left without being seen?`, message: "The visit is closed as left without being seen.", confirmLabel: "Mark left", cancelLabel: "Back" }))) return;
+    if (!(await askConfirm({ title: "Mark as left without being seen (LWBS)?", message: `${a.patient_name || "The patient"}'s visit will be closed with the status Left without being seen.`, confirmLabel: "Confirm", cancelLabel: "Cancel" }))) return;
     setBusy(a.appointment_id);
-    try { await apiClient.post(API_ENDPOINTS.OPD.APPT_STATUS(a.appointment_id), { status: "left" }); toastSuccess("Marked as left without being seen."); load(); }
-    catch (e) { toastApiError(e, "Could not update the visit."); }
+    try { await apiClient.post(API_ENDPOINTS.OPD.APPT_STATUS(a.appointment_id), { status: "left" }); toastSuccess("Visit closed: left without being seen."); load(); }
+    catch (e) { toastApiError(e, "Unable to update the visit."); }
     finally { setBusy(null); }
   }
   const closeDialog = () => setDialog(null);
@@ -72,38 +72,38 @@ export function TriagePageContent({ embedded = false } = {}) {
   const content = (
     <>
       <div className="em-actions">
-        <button className="btn-primary" onClick={() => navigate(`${ROUTES.FRONT_DESK.ARRIVAL}?type=emergency`)}><UserPlus size={15} aria-hidden="true" /> New emergency visit</button>
-        {ipd && <button className="btn-outline" onClick={() => setDialog("ask")}><BedDouble size={15} aria-hidden="true" /> Ask a doctor to admit</button>}
-        <button className="btn-outline" onClick={() => setDialog("dead")}><Cross size={15} aria-hidden="true" /> Brought in dead</button>
+        <button className="btn-primary" onClick={() => navigate(`${ROUTES.FRONT_DESK.ARRIVAL}?type=emergency`)}><UserPlus size={15} aria-hidden="true" /> Register emergency attendance</button>
+        {ipd && <button className="btn-outline" onClick={() => setDialog("ask")}><BedDouble size={15} aria-hidden="true" /> Request emergency admission</button>}
+        <button className="btn-outline" onClick={() => setDialog("dead")}><Cross size={15} aria-hidden="true" /> Record brought in dead</button>
       </div>
 
       {asked > 0 && (
         <div className="callout" role="status" style={{ marginBottom: 14 }}>
           <div style={{ flex: 1 }}>
-            <div className="callout-title">{asked} emergency admission{asked > 1 ? "s" : ""} waiting for a doctor to confirm</div>
-            <div className="callout-body">The doctor sees it in their Admissions requests. Once confirmed, it shows here as Ready to admit.</div>
+            <div className="callout-title">Emergency admission requests pending physician confirmation: {asked}</div>
+            <div className="callout-body">Confirmed requests are listed below as Ready for admission.</div>
           </div>
         </div>
       )}
 
       {stays.length > 0 && (
         <div className="card" style={{ padding: 0, marginBottom: 16 }}>
-          <div className="em-head"><b>To be admitted</b><span className="em-muted">Asked of a doctor, or requested and ready to admit</span></div>
+          <div className="em-head"><b>Pending admissions</b><span className="em-muted">Awaiting physician confirmation or ready for admission</span></div>
           <div style={{ overflowX: "auto" }}>
             <table className="data-table">
-              <thead><tr><th>Triage</th><th>Patient</th><th>What happened</th><th>Doctor</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th>Triage</th><th>Patient</th><th>Presenting complaint</th><th>Doctor</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {stays.map(a => (
                   <tr key={a.admission_id}>
                     <td><TriageBadge level={a.triage} /></td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{a.patient?.name || "—"}</div>
-                      <div className="em-muted">{a.patient?.not_registered ? "Not registered yet" : a.patient?.uhid}</div>
+                      <div className="em-muted">{a.patient?.not_registered ? "Unregistered" : a.patient?.uhid}</div>
                       {a.is_mlc && <span className="badge badge--error" style={{ marginTop: 4 }}>MLC {a.mlc_number || ""}</span>}
                     </td>
                     <td className="em-muted" style={{ maxWidth: 260 }}>{a.ask?.note || a.reason}</td>
                     <td>{a.attending_doctor ? `Dr. ${a.attending_doctor}` : "—"}<div className="em-muted">{a.department}</div></td>
-                    <td><span className={`badge ${a.status === "AQ" ? "badge--warning" : "badge--success"}`}>{a.status === "AQ" ? "Waiting for the doctor" : "Ready to admit"}</span></td>
+                    <td><span className={`badge ${a.status === "AQ" ? "badge--warning" : "badge--success"}`}>{a.status === "AQ" ? "Pending physician confirmation" : "Ready for admission"}</span></td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       <button className={a.status === "RQ" ? "btn-primary btn-sm" : "btn-outline btn-sm"} onClick={() => navigate(ROUTES.IPD.ADMISSIONS)}>{a.status === "RQ" ? "Admit" : "Open"}</button>
                     </td>
@@ -117,25 +117,25 @@ export function TriagePageContent({ embedded = false } = {}) {
 
       <div className="card" style={{ padding: 0 }}>
         <div className="em-head">
-          <div className="em-counts" aria-label="Emergency patients waiting, by triage">
+          <div className="em-counts" aria-label="Active emergency patients by triage category">
             <span className="badge badge--error">Red {counts.R}</span>
             <span className="badge badge--warning">Amber {counts.A}</span>
             <span className="badge badge--success">Green {counts.G}</span>
-            {counts.none > 0 && <span className="badge badge--neutral">Not triaged {counts.none}</span>}
+            {counts.none > 0 && <span className="badge badge--neutral">Untriaged {counts.none}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <label className="em-toggle"><input type="checkbox" checked={showClosed} onChange={e => setShowClosed(e.target.checked)} /> Show finished and closed</label>
+            <label className="em-toggle"><input type="checkbox" checked={showClosed} onChange={e => setShowClosed(e.target.checked)} /> Include completed and closed</label>
             <button className="btn-ghost btn-sm" onClick={load} aria-label="Refresh"><RefreshCw size={14} aria-hidden="true" /></button>
           </div>
         </div>
         <div style={{ overflowX: "auto" }}>
           <table className="data-table">
-            <thead><tr><th>Triage</th><th>Token</th><th>Patient</th><th>Came</th><th>Doctor</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Triage</th><th>Token</th><th>Patient</th><th>Arrival</th><th>Doctor</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
-              {rows == null && <tr><td colSpan={7} className="em-empty">Loading today's emergency patients…</td></tr>}
-              {rows != null && failed && <tr><td colSpan={7} className="em-empty">Could not load the emergency patients. <button className="btn-ghost btn-sm" onClick={load}>Try again</button></td></tr>}
+              {rows == null && <tr><td colSpan={7} className="em-empty">Loading emergency attendances…</td></tr>}
+              {rows != null && failed && <tr><td colSpan={7} className="em-empty">Unable to load emergency attendances. <button className="btn-ghost btn-sm" onClick={load}>Try again</button></td></tr>}
               {rows != null && !failed && shown.length === 0 && (
-                <tr><td colSpan={7} className="em-empty">{rows.length ? "No emergency OPD patient is waiting. Tick “Show finished and closed” to see today's earlier ones." : "No emergency OPD visits today. Use “New emergency visit” when one arrives."}</td></tr>
+                <tr><td colSpan={7} className="em-empty">{rows.length ? "No active emergency attendances. Select “Include completed and closed” to view earlier attendances today." : "No emergency attendances recorded today."}</td></tr>
               )}
               {pageRows.map(a => {
                 const open = OPEN.includes(a.status);
@@ -153,7 +153,7 @@ export function TriagePageContent({ embedded = false } = {}) {
                     <td><span className={`badge ${BADGE[a.status] || "badge--neutral"}`}>{appointmentStatusLabel(a.status)}</span></td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       {["waiting", "vitals_done"].includes(a.status) && (
-                        <button className="btn-outline btn-sm" disabled={busy === a.appointment_id} onClick={() => markLeft(a)}>Left without being seen</button>
+                        <button className="btn-outline btn-sm" disabled={busy === a.appointment_id} onClick={() => markLeft(a)}>Mark LWBS</button>
                       )}
                     </td>
                   </tr>
@@ -174,7 +174,7 @@ export function TriagePageContent({ embedded = false } = {}) {
   return (
     <PageShell title="">
       <FrontDeskHeader title="Emergency"
-        subtitle="Emergency patients are seen now, without a booking slot. Most urgent first: Red, then Amber, then Green." />
+        subtitle="Emergency attendances for today, prioritised by triage category (Red, Amber, Green). No appointment slot is required." />
       {content}
     </PageShell>
   );

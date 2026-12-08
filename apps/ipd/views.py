@@ -592,7 +592,7 @@ class AskDoctorView(IPDView):
         with transaction.atomic(using=db):
             stay = services.ask_doctor(db, request.user.hospital_id, patient=patient, new_patient=request.data.get("new_patient"), branch_department=place,
                                        doctor_id=request.data.get("doctor"), asked_by=request.user, data=request.data)
-        return created(data=admission_row(_admission(request, stay.pk)), message="The doctor has been asked.")
+        return created(data=admission_row(_admission(request, stay.pk)), message="Admission request sent to the physician.")
 
 
 class ConfirmAskView(_StayAction):
@@ -601,7 +601,7 @@ class ConfirmAskView(_StayAction):
 
     def act(self, request, db, stay):
         services.confirm_ask(db, request.user.hospital_id, stay, request.user.pk, request.data)
-        return None, "Admission requested. The front desk can admit now."
+        return None, "Admission confirmed. The patient is ready for admission."
 
 
 class StayDetailsView(_StayAction):
@@ -622,9 +622,9 @@ class ReserveBedView(_StayAction):
         bed = _bed_from(request, db, required=False)
         if bed is None:
             services.release_bed_hold(db, services._lock(db, stay), "")
-            return None, "The bed is no longer held."
+            return None, "Bed reservation released."
         services.reserve_bed(db, request.user.hospital_id, stay, bed, request.user.pk)
-        return None, "Bed held for this patient."
+        return None, "Bed reserved."
 
 
 class AdmitView(_StayAction):

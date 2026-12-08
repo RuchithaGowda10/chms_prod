@@ -131,7 +131,7 @@ function RescheduleModal({ appt, onClose, onDone }) {
 }
 
 // What the desk is told after changing a visit's status.
-const STATUS_DONE = { waiting: "Marked as arrived. The patient is now waiting.", cancelled: "Appointment cancelled.", no_show: "Marked as did not come.", left: "Marked as left without being seen." };
+const STATUS_DONE = { waiting: "Marked as arrived. The patient is now waiting.", cancelled: "Appointment cancelled.", no_show: "Marked as did not come.", left: "Visit closed: left without being seen." };
 
 export function QueuePageContent({ embedded = false }) {
   const { toastSuccess, toastInfo, toastApiError } = useToast();
@@ -256,7 +256,7 @@ export function QueuePageContent({ embedded = false }) {
             actions={<button className="btn-primary" style={{ fontSize: 12 }} onClick={() => navigate(ROUTES.FRONT_DESK.ARRIVAL)}>+ Patient arrival</button>} />
         )}
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
-          <button type="button" className="btn-outline btn-sm" onClick={() => setBroughtDead(true)}>Record: brought in dead</button>
+          <button type="button" className="btn-outline btn-sm" onClick={() => setBroughtDead(true)}>Record brought in dead</button>
         </div>
         {broughtDead && <BroughtDeadDialog onClose={() => setBroughtDead(false)} onDone={() => { setBroughtDead(false); refetch(); }} />}
 
@@ -459,9 +459,9 @@ export function QueuePageContent({ embedded = false }) {
                         )}
                         {["waiting", "vitals_done"].includes(a.status) && (
                           <button className="btn-outline btn-sm" disabled={busy === a.appointment_id}
-                            title="The patient went away before the doctor saw them"
-                            onClick={async () => { if (await askConfirm({ title: `${a.patient_name || "The patient"} left without being seen?`, message: "The visit is closed as left without being seen.", confirmLabel: "Mark left", cancelLabel: "Back" })) moveStatus(a.appointment_id, "left"); }}>
-                            Left without being seen
+                            title="Patient left before consultation"
+                            onClick={async () => { if (await askConfirm({ title: "Mark as left without being seen (LWBS)?", message: `${a.patient_name || "The patient"}'s visit will be closed with the status Left without being seen.`, confirmLabel: "Confirm", cancelLabel: "Cancel" })) moveStatus(a.appointment_id, "left"); }}>
+                            Mark LWBS
                           </button>
                         )}
                         {a.status === "no_show" && (

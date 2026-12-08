@@ -71,7 +71,7 @@ export default function StayPage() {
   const p = stay.patient || {};
   const actions = (
     <>
-      {stay.status === "RQ" && role.isDesk && <button className="btn-outline" onClick={() => setDialog("hold")}><BedDouble size={15} aria-hidden="true" /> {stay.bed ? "Change held bed" : "Hold a bed"}</button>}
+      {stay.status === "RQ" && role.isDesk && <button className="btn-outline" onClick={() => setDialog("hold")}><BedDouble size={15} aria-hidden="true" /> {stay.bed ? "Change reserved bed" : "Reserve bed"}</button>}
       {open && (role.isDesk || role.isNurse) && <button className="btn-outline" onClick={() => setDialog("bed")}><BedDouble size={15} aria-hidden="true" /> {stay.bed ? "Move to another bed" : "Give a bed"}</button>}
       {open && (role.isDoctor || role.isDesk) && <button className="btn-outline" onClick={() => setDialog("department")}><ArrowRightLeft size={15} aria-hidden="true" /> Move department</button>}
       {stay.status === "AD" && role.isDoctor && <button className="btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={startDischarge}><LogOut size={15} aria-hidden="true" /> Start discharge</button>}
@@ -90,7 +90,7 @@ export default function StayPage() {
               {stay.is_mlc && <span className="badge badge--error">Medico-legal case{stay.mlc_number ? ` · ${stay.mlc_number}` : ""}</span>}
               {stay.details?.custody?.in_custody && <span className="badge badge--error">Police custody</span>}
               {stay.details?.isolation && <span className="badge badge--warning">Isolation</span>}
-              {stay.details?.guardian_missing && <span className="badge badge--warning">No guardian yet</span>}
+              {stay.details?.guardian_missing && <span className="badge badge--warning">Guardian not present</span>}
             </div>
             <dl className="ipd-facts">
               <Fact label="Patient">{p.not_registered ? <span className="ipd-warn">Not registered yet{p.age_years != null ? ` · about ${p.age_years} years` : ""}</span> : p.uhid}{p.gender ? ` · ${p.gender}` : ""}</Fact>

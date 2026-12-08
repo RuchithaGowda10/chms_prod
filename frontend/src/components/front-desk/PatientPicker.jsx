@@ -20,7 +20,7 @@ export function usePatientSearch(q) {
 }
 
 /** `value` is the chosen patient (or null); `onNotRegistered` adds the "enter what is known" choice. */
-export default function PatientPicker({ value, onChange, onNotRegistered, notRegisteredLabel = "Not registered: enter what is known", autoFocus }) {
+export default function PatientPicker({ value, onChange, onNotRegistered, notRegisteredLabel = "Unregistered patient: enter available details", autoFocus }) {
   const [q, setQ] = useState("");
   const { rows, loading } = usePatientSearch(q);
   if (value) {
@@ -54,4 +54,4 @@ export default function PatientPicker({ value, onChange, onNotRegistered, notReg
 }
 
 /** A 10-digit mobile, or empty: the message to show, or "". */
-export const phoneError = (v) => (v && String(v).replace(/\D/g, "").length !== 10 ? "Enter a 10-digit number, or leave it empty." : "");
+export const phoneError = (v) => (v && String(v).replace(/\D/g, "").length !== 10 ? "Enter a valid 10-digit number or leave blank." : "");

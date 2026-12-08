@@ -642,18 +642,18 @@ function VisitStep({ patient, appointment, isNew, onCreated, onContinue }) {
         </div>
         {emergency && (
           <div className="arv-grid cols-3">
-            <Field label="Triage" htmlFor="arv-v-triage" hint="Red is seen first in the doctor's queue.">
+            <Field label="Triage category" htmlFor="arv-v-triage" hint="Red cases are prioritised in the physician's queue.">
               <select id="arv-v-triage" className="arv-select" value={f.triage} onChange={set("triage")}>
-                <option value="">Not triaged yet</option>
+                <option value="">Not triaged</option>
                 {Object.entries(TRIAGE).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
               </select>
             </Field>
-            <Field label="How they came" htmlFor="arv-v-arrival">
+            <Field label="Mode of arrival" htmlFor="arv-v-arrival">
               <select id="arv-v-arrival" className="arv-select" value={f.arrival} onChange={set("arrival")}>
                 {Object.entries(ARRIVAL_MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <Field label="Medico-legal case" htmlFor="arv-v-mlc" hint="Gives an MLC number.">
+            <Field label="Medico-legal case" htmlFor="arv-v-mlc" hint="An MLC number is issued.">
               <label><input id="arv-v-mlc" type="checkbox" checked={f.mlc} onChange={e => setF(x => ({ ...x, mlc: e.target.checked }))} /> MLC</label>
             </Field>
           </div>

@@ -50,7 +50,7 @@ class AskDoctorTests(HospitalDBTestCase):
 
     def test_the_ask_needs_a_note_and_one_open_stay_per_patient(self):
         stay = self._ask(note="", arrival={"mode": "ambulance"})
-        self.assertEqual(stay.reason, "Emergency arrival: Red, Ambulance")
+        self.assertEqual(stay.reason, "Emergency attendance: Red, Ambulance")
         self.assertEqual(stay.details["ask"]["note"], "")
         patient = make_patient(self.db, "AW-Q-1")
         services.cancel(self.db, stay, self.desk.pk, services.OptionList.objects.using(self.db).filter(
