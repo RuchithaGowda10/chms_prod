@@ -49,9 +49,12 @@ class AskDoctorTests(HospitalDBTestCase):
         self.assertEqual(stay.requested_by_id, self.doctor.pk)
 
     def test_the_ask_needs_a_note_and_one_open_stay_per_patient(self):
-        with self.assertRaisesMessage(IPDError, "Say what happened"):
-            self._ask(note="")
+        stay = self._ask(note="", arrival={"mode": "ambulance"})
+        self.assertEqual(stay.reason, "Emergency arrival: Red, Ambulance")
+        self.assertEqual(stay.details["ask"]["note"], "")
         patient = make_patient(self.db, "AW-Q-1")
+        services.cancel(self.db, stay, self.desk.pk, services.OptionList.objects.using(self.db).filter(
+            list_type=services.OptionList.LIST_CANCEL_REASON).values_list("value", flat=True).first())
         self._ask(patient=patient)
         with self.assertRaisesMessage(IPDError, "already has an open stay"):
             self._ask(patient=patient)

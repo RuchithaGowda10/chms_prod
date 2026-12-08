@@ -38,7 +38,7 @@ export function TriagePageContent({ embedded = false } = {}) {
   const ipd = !!user?.ipd_enabled;
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [asked, setAsked] = useState(0);
+  const [stays, setStays] = useState([]);       // emergency admissions asked of a doctor (AQ) or requested (RQ), not yet admitted
   const [showClosed, setShowClosed] = useState(false);
   const [dialog, setDialog] = useState(null);       // "ask" | "dead"
   const [busy, setBusy] = useState(null);
@@ -47,7 +47,8 @@ export function TriagePageContent({ embedded = false } = {}) {
     apiClient.get(API_ENDPOINTS.OPD.APPOINTMENTS, { params: { date: todayLocal(), type: "emergency", page_size: 100 } })
       .then(({ data }) => { setRows(data?.results || []); setFailed(false); })
       .catch(() => { setFailed(true); setRows(r => r || []); });
-    if (ipd) ipdApi.admissions({ status: "AQ" }).then(list => setAsked((list || []).length)).catch(() => setAsked(0));
+    if (ipd) ipdApi.admissions({ status: "AQ,RQ" }).then(list => setStays((list || []).filter(a => a.status === "AQ" || a.admission_type === "emergency" || a.triage)))
+      .catch(() => setStays([]));
   }, [ipd]);
   useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
 
@@ -55,6 +56,8 @@ export function TriagePageContent({ embedded = false } = {}) {
   const [pageRows, pager] = useListPager(shown, 10, "emergency patients");
   const counts = { R: 0, A: 0, G: 0, none: 0 };
   (rows || []).filter(a => OPEN.includes(a.status)).forEach(a => { counts[a.intake?.triage || "none"] += 1; });
+  stays.forEach(a => { counts[a.triage || "none"] += 1; });
+  const asked = stays.filter(a => a.status === "AQ").length;
 
   async function markLeft(a) {
     if (!(await askConfirm({ title: `${a.patient_name || "The patient"} left without being seen?`, message: "The visit is closed as left without being seen.", confirmLabel: "Mark left", cancelLabel: "Back" }))) return;
@@ -78,9 +81,37 @@ export function TriagePageContent({ embedded = false } = {}) {
         <div className="callout" role="status" style={{ marginBottom: 14 }}>
           <div style={{ flex: 1 }}>
             <div className="callout-title">{asked} emergency admission{asked > 1 ? "s" : ""} waiting for a doctor to confirm</div>
-            <div className="callout-body">Once the doctor confirms, admit the patient from Admissions.</div>
+            <div className="callout-body">The doctor sees it in their Admissions requests. Once confirmed, it shows here as Ready to admit.</div>
           </div>
-          <button className="btn-outline btn-sm" onClick={() => navigate(ROUTES.IPD.ADMISSIONS)}>Open Admissions</button>
+        </div>
+      )}
+
+      {stays.length > 0 && (
+        <div className="card" style={{ padding: 0, marginBottom: 16 }}>
+          <div className="em-head"><b>To be admitted</b><span className="em-muted">Asked of a doctor, or requested and ready to admit</span></div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="data-table">
+              <thead><tr><th>Triage</th><th>Patient</th><th>What happened</th><th>Doctor</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>
+                {stays.map(a => (
+                  <tr key={a.admission_id}>
+                    <td><TriageBadge level={a.triage} /></td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{a.patient?.name || "—"}</div>
+                      <div className="em-muted">{a.patient?.not_registered ? "Not registered yet" : a.patient?.uhid}</div>
+                      {a.is_mlc && <span className="badge badge--error" style={{ marginTop: 4 }}>MLC {a.mlc_number || ""}</span>}
+                    </td>
+                    <td className="em-muted" style={{ maxWidth: 260 }}>{a.ask?.note || a.reason}</td>
+                    <td>{a.attending_doctor ? `Dr. ${a.attending_doctor}` : "—"}<div className="em-muted">{a.department}</div></td>
+                    <td><span className={`badge ${a.status === "AQ" ? "badge--warning" : "badge--success"}`}>{a.status === "AQ" ? "Waiting for the doctor" : "Ready to admit"}</span></td>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <button className={a.status === "RQ" ? "btn-primary btn-sm" : "btn-outline btn-sm"} onClick={() => navigate(ROUTES.IPD.ADMISSIONS)}>{a.status === "RQ" ? "Admit" : "Open"}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -104,7 +135,7 @@ export function TriagePageContent({ embedded = false } = {}) {
               {rows == null && <tr><td colSpan={7} className="em-empty">Loading today's emergency patients…</td></tr>}
               {rows != null && failed && <tr><td colSpan={7} className="em-empty">Could not load the emergency patients. <button className="btn-ghost btn-sm" onClick={load}>Try again</button></td></tr>}
               {rows != null && !failed && shown.length === 0 && (
-                <tr><td colSpan={7} className="em-empty">{rows.length ? "No emergency patient is waiting. Tick “Show finished and closed” to see today's earlier ones." : "No emergency patients today. Use “New emergency visit” when one arrives."}</td></tr>
+                <tr><td colSpan={7} className="em-empty">{rows.length ? "No emergency OPD patient is waiting. Tick “Show finished and closed” to see today's earlier ones." : "No emergency OPD visits today. Use “New emergency visit” when one arrives."}</td></tr>
               )}
               {pageRows.map(a => {
                 const open = OPEN.includes(a.status);

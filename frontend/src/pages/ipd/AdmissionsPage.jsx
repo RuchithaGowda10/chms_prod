@@ -68,7 +68,7 @@ export default function AdmissionsPage() {
               {rows?.length === 0 && <tr><td colSpan={8} className="ipd-muted" style={{ textAlign: "center", padding: 32 }}>{q ? `No stay matches "${q}".` : EMPTY[view] || "No stays here."}</td></tr>}
               {pageRows.map(a => (
                 <tr key={a.admission_id}>
-                  <td><Link to={ROUTES.IPD.STAY(a.admission_id)}><PatientLine patient={a.patient} /></Link>{a.patient?.not_registered && <span className="badge badge--error" style={{ marginLeft: 6 }}>Not registered yet</span>}{a.to_complete?.length > 0 && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Details to complete</span>}{a.is_readmission && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Re-admission</span>}{a.is_mlc && <span className="badge badge--error" style={{ marginLeft: 6 }}>MLC{a.mlc_number ? ` ${a.mlc_number}` : ""}</span>}{a.triage && TRIAGE[a.triage] && <span className={`badge ${TRIAGE[a.triage].badge}`} style={{ marginLeft: 6 }}>{TRIAGE[a.triage].short}</span>}{a.ask?.note && a.status === "AQ" && <div className="ipd-muted">Desk: {a.ask.note}</div>}{a.bed_held_until && <div className="ipd-muted">Bed held till {fmtDateTime(a.bed_held_until)}</div>}</td>
+                  <td><Link to={ROUTES.IPD.STAY(a.admission_id)}><PatientLine patient={a.patient} /></Link>{a.patient?.not_registered && <span className="badge badge--error" style={{ marginLeft: 6 }}>Not registered yet</span>}{a.to_complete?.length > 0 && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Details to complete</span>}{a.is_readmission && <span className="badge badge--warning" style={{ marginLeft: 6 }}>Re-admission</span>}{a.is_mlc && <span className="badge badge--error" style={{ marginLeft: 6 }}>MLC{a.mlc_number ? ` ${a.mlc_number}` : ""}</span>}{a.triage && TRIAGE[a.triage] && <span className={`badge ${TRIAGE[a.triage].badge}`} style={{ marginLeft: 6 }}>{TRIAGE[a.triage].short}</span>}{a.status === "AQ" && <div className="ipd-muted">Desk: {a.ask?.note || a.reason || "Emergency arrival"}</div>}{a.bed_held_until && <div className="ipd-muted">Bed held till {fmtDateTime(a.bed_held_until)}</div>}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{a.admission_number || "—"}</td>
                   <td><StayBadge status={a.status} awaitingBed={a.awaiting_bed} /></td>
                   <td>{a.bed?.label || "—"}</td>
@@ -369,7 +369,7 @@ export function AskDoctorDialog({ options, onClose, onDone }) {
     } catch (e) { toastApiError(e, "Could not ask the doctor."); }
     finally { setBusy(false); }
   }
-  const ready = (unregistered ? newPatient.full_name.trim() : patient) && form.branch_department && form.doctor && form.note.trim();
+  const ready = (unregistered ? newPatient.full_name.trim() : patient) && form.branch_department && form.doctor;
 
   return (
     <Dialog title="Emergency: ask a doctor to admit" subtitle="The doctor confirms the admission; then you admit the patient and give a bed." icon={Siren} onClose={onClose} busy={busy} size="lg"
@@ -399,7 +399,7 @@ export function AskDoctorDialog({ options, onClose, onDone }) {
             {Object.entries(ARRIVAL_MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
         </Field>
-        <Field label="Note for the doctor" required wide><textarea value={form.note} placeholder="e.g. Road accident, head injury, came by ambulance" onChange={e => set("note", e.target.value)} /></Field>
+        <Field label="Note for the doctor" wide hint="Optional. What happened, if known; the doctor gives the reason for admission when confirming."><textarea value={form.note} placeholder="e.g. Road accident, head injury, came by ambulance" onChange={e => set("note", e.target.value)} /></Field>
         <Field label="Brought by"><input value={form.arrival.brought_by_name} onChange={e => setArr("brought_by_name", e.target.value)} /></Field>
         <Field label="Their phone" error={errs.brought_by_phone}><input inputMode="numeric" maxLength={10} value={form.arrival.brought_by_phone} onChange={e => setArr("brought_by_phone", e.target.value)} /></Field>
         <Field label="Relation"><input value={form.arrival.brought_by_relation} onChange={e => setArr("brought_by_relation", e.target.value)} /></Field>
