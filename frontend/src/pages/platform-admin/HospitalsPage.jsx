@@ -11,6 +11,7 @@ import {
   SUB_STATUS_META,
   StatusBadge, SubStatusBadge, IpdBadge,
 } from "./shared";
+import PaginationControls from "../../components/common/PaginationControls";
 
 const COLUMNS = [
   { key: "name",    label: "Hospital" },
@@ -59,10 +60,8 @@ export default function HospitalsPage() {
     return () => clearTimeout(t);
   }, [search, ipdFilter, statusFilter, fetchAll]);
 
-  useEffect(() => {
-    if (page !== 1) fetchAll(page, search, ipdFilter, statusFilter);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page]);
+  // A page chosen in the pager loads that page (page 1 after a filter change is loaded above).
+  const pickPage = (p) => { setPage(p); fetchAll(p, search, ipdFilter, statusFilter); };
 
   function toggleSort(key) {
     if (sortKey === key) {
@@ -183,21 +182,7 @@ export default function HospitalsPage() {
           )}
         </div>
 
-        {pagination && pagination.total_pages > 1 && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, marginTop: 20 }}>
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={!pagination.has_previous}
-              style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, border: "1.5px solid var(--color-border)", background: "var(--color-surface)", color: "var(--color-text)", cursor: pagination.has_previous ? "pointer" : "not-allowed", opacity: pagination.has_previous ? 1 : 0.5 }}>
-              ← Previous
-            </button>
-            <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-              Page {pagination.page} of {pagination.total_pages} · {pagination.total_count} hospitals
-            </span>
-            <button onClick={() => setPage(p => Math.min(pagination.total_pages, p + 1))} disabled={!pagination.has_next}
-              style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, border: "1.5px solid var(--color-border)", background: "var(--color-surface)", color: "var(--color-text)", cursor: pagination.has_next ? "pointer" : "not-allowed", opacity: pagination.has_next ? 1 : 0.5 }}>
-              Next →
-            </button>
-          </div>
-        )}
+        <PaginationControls pagination={pagination} page={page} pageSize={20} onPageChange={pickPage} label="hospitals" />
       </PageShell>
     </AppShell>
   );

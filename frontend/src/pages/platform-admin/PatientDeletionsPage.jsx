@@ -1,5 +1,6 @@
 /** pages/platform-admin/PatientDeletionsPage.jsx — account deletion requests to review, and the nightly batch runs. */
 import { useState, useEffect, useCallback } from "react";
+import { useListPager } from "../../components/common/PaginationControls";
 import { askConfirm } from "../../components/common/ConfirmHost";
 import { AppShell }  from "../../components/layout/AppShell";
 import { PageShell } from "../../components/common/PageShell";
@@ -50,6 +51,9 @@ export default function PatientDeletionsPage() {
   const th = { textAlign: "left", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--color-text-muted)", padding: "8px 12px" };
   const td = { fontSize: 13, padding: "9px 12px", borderTop: "1px solid var(--color-border)", verticalAlign: "top" };
 
+  const [pageRequests, requestsPager] = useListPager(requests, 10, "requests");
+  const [pageBatches, batchesPager] = useListPager(batches, 10, "batch runs");
+
   return (
     <AppShell>
       <PageShell title="Patient deletions">
@@ -70,7 +74,7 @@ export default function PatientDeletionsPage() {
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr><th style={th}>Patient</th><th style={th}>Requested</th><th style={th}>Request</th><th style={th}>Account</th><th style={th}>Hospitals copied</th><th style={th}>Note</th><th style={th} /></tr></thead>
               <tbody>
-                {requests.map(r => (
+                {pageRequests.map(r => (
                   <tr key={r.id}>
                     <td style={td}><strong>{r.patient_name}</strong>{r.is_dependent && " (child)"}<div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{r.awpid}</div></td>
                     <td style={td}>{when(r.requested_at)}</td>
@@ -86,6 +90,7 @@ export default function PatientDeletionsPage() {
               </tbody>
             </table>
           )}
+          {!loading && requestsPager}
         </div>
 
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
@@ -94,7 +99,7 @@ export default function PatientDeletionsPage() {
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr><th style={th}>Started</th><th style={th}>Finished</th><th style={th}>Status</th><th style={th}>Problems</th><th style={th}>What it did</th></tr></thead>
               <tbody>
-                {batches.map(b => {
+                {pageBatches.map(b => {
                   const s = b.details?.summary || {};
                   const inactive = Object.values(s.dormancy || {}).reduce((n, h) => n + (h?.marked_inactive || 0), 0);
                   return (
@@ -110,6 +115,7 @@ export default function PatientDeletionsPage() {
               </tbody>
             </table>
           )}
+          {batchesPager}
         </div>
       </PageShell>
     </AppShell>

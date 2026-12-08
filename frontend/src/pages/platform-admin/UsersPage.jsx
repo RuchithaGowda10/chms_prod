@@ -7,6 +7,7 @@ import apiClient     from "../../services/api.client";
 import { useToast }  from "../../hooks/useToast";
 import API_ENDPOINTS from "../../config/api.config";
 import { STAFF_ROLE_LABELS as ROLE_LABELS } from "../../constants/labels";
+import PaginationControls from "../../components/common/PaginationControls";
 
 
 const ROLES = Object.keys(ROLE_LABELS);
@@ -56,10 +57,8 @@ export default function UsersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, roleFilter, statusFilter, hospitalFilter]);
 
-  useEffect(() => {
-    if (page !== 1) fetchUsers(page);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page]);
+  // A page chosen in the pager loads that page (page 1 after a filter change is loaded above).
+  const pickPage = (p) => { setPage(p); fetchUsers(p); };
 
   async function toggleActive(u) {
     const key = `${u.hospital_id}:${u.staff_user_id}`;
@@ -203,21 +202,7 @@ export default function UsersPage() {
           )}
         </div>
 
-        {pagination && pagination.total_pages > 1 && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, marginTop: 20 }}>
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={!pagination.has_previous}
-              style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, border: "1.5px solid var(--color-border)", background: "var(--color-surface)", color: "var(--color-text)", cursor: pagination.has_previous ? "pointer" : "not-allowed", opacity: pagination.has_previous ? 1 : 0.5 }}>
-              ← Previous
-            </button>
-            <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-              Page {pagination.page} of {pagination.total_pages} · {pagination.total_count} users
-            </span>
-            <button onClick={() => setPage(p => Math.min(pagination.total_pages, p + 1))} disabled={!pagination.has_next}
-              style={{ padding: "7px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, border: "1.5px solid var(--color-border)", background: "var(--color-surface)", color: "var(--color-text)", cursor: pagination.has_next ? "pointer" : "not-allowed", opacity: pagination.has_next ? 1 : 0.5 }}>
-              Next →
-            </button>
-          </div>
-        )}
+        <PaginationControls pagination={pagination} page={page} pageSize={50} onPageChange={pickPage} label="users" />
       </PageShell>
     </AppShell>
   );
