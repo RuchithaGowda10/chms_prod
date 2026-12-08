@@ -338,8 +338,6 @@ class RoomTypeListCreateView(DropdownListCreateView):
     model = RoomType
     serializer_class = RoomTypeSerializer
     identity_field = model_field = "name"
-    identity_field = "value"
-    model_field = "value"
 
 
 class RoomTypeDetailView(DropdownDetailView):
@@ -347,8 +345,6 @@ class RoomTypeDetailView(DropdownDetailView):
     model = RoomType
     serializer_class = RoomTypeSerializer
     identity_field = model_field = "name"
-    identity_field = "value"
-    model_field = "value"
     # Nothing in the backend branches on a specific room type value
     system_can_deactivate = True
 
